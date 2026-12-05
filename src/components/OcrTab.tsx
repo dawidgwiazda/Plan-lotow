@@ -134,6 +134,11 @@ export const OcrTab: React.FC<OcrTabProps> = ({ onApplyOcrResult, onShowToast })
       }
 
       if (!res.ok || !data || data.error) {
+        if ((res.status === 404 || res.status === 405) && !data) {
+          throw new Error(
+            'Skaner OCR wymaga serwera backendowego. Na statycznym hostingu GitHub Pages działają w 100% wszystkie funkcje offline (Kalendarz, Loty, Podgląd 9:16 PNG, Udostępnianie i Import).'
+          );
+        }
         throw new Error(data?.error || `Błąd serwera OCR (HTTP ${res.status}). Spróbuj ponownie.`);
       }
 
