@@ -1,0 +1,298 @@
+import {
+  BASE_ACCENT_COLOR,
+  DAY_ACCENT_PALETTE,
+  HIGHLIGHT_TARGETS,
+  PL_DAYS,
+  PL_MONTHS_GEN,
+  type Flight,
+  type HighlightColor,
+  type HighlightTargets,
+  type ScheduleDay,
+  type ScheduleState,
+} from './types';
+
+export function emptyHighlightTargets(defaults: Partial<HighlightTargets> = {}): HighlightTargets {
+  return {
+    card: Boolean(defaults.card),
+    sp: Boolean(defaults.sp),
+    time: Boolean(defaults.time),
+    route: Boolean(defaults.route),
+    crew: Boolean(defaults.crew),
+    task: Boolean(defaults.task),
+  };
+}
+
+export function sanitizeHighlightColor(val: unknown): HighlightColor {
+  if (val === '#F59E0B' || val === '#EF4444') return val;
+  if (typeof val === 'string') {
+    const norm = val.trim().toLowerCase();
+    if (norm === '#f59e0b' || norm === 'amber' || norm === 'yellow') return '#F59E0B';
+    if (norm === '#ef4444' || norm === 'red') return '#EF4444';
+  }
+  return '';
+}
+
+export function hasActiveHighlights(flight: Pick<Flight, 'highlightColor' | 'highlightTargets'>): boolean {
+  if (!flight.highlightColor) return false;
+  const t = flight.highlightTargets;
+  return HIGHLIGHT_TARGETS.some((item) => Boolean(t?.[item.key]));
+}
+
+export function getAutoDayColor(dayIndex: number, totalDays: number): string {
+  return totalDays <= 1
+    ? BASE_ACCENT_COLOR
+    : DAY_ACCENT_PALETTE[dayIndex % DAY_ACCENT_PALETTE.length];
+}
+
+export function pluralizeFlights(n: number): string {
+  const abs = Math.abs(n);
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  if (abs === 1) return '1 lot';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} loty`;
+  return `${n} lotów`;
+}
+
+export function pluralizeDays(n: number): string {
+  return Math.abs(n) === 1 ? '1 dzień' : `${n} dni`;
+}
+
+export function isValidIsoDate(isoStr: unknown): isoStr is string {
+  if (typeof isoStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return false;
+  const [y, m, d] = isoStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+export function parseIsoDate(isoStr?: string | null): Date {
+  if (!isValidIsoDate(isoStr)) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+  const [y, m, d] = isoStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function toIsoDate(dateObj: Date): string {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getIsoWeekNumber(dateObj: Date): number {
+  const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+export function formatDayHeaderLabel(isoStr: string): string {
+  const d = parseIsoDate(isoStr);
+  return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]}`;
+}
+
+export function formatDayHeaderFull(isoStr: string): string {
+  const d = parseIsoDate(isoStr);
+  return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()} • TYDZIEŃ ${getIsoWeekNumber(d)}`;
+}
+
+export function formatDayHeaderCanvas(isoStr: string): string {
+  const d = parseIsoDate(isoStr);
+  return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()} • TYDZ. ${getIsoWeekNumber(d)}`;
+}
+
+export function cleanBackupSp(val: unknown): string {
+  return String(val ?? '')
+    .trim()
+    .replace(/^[zZ]\s+/, '')
+    .trim();
+}
+
+export function formatSpDisplay(sp: string, reserveSp?: string): string {
+  const main = (sp || '').trim() || '---';
+  const cleanRes = cleanBackupSp(reserveSp);
+  return cleanRes ? `${main} / Z ${cleanRes}` : main;
+}
+
+export function formatFlightTimeDisplay(f: Pick<Flight, 'startTime' | 'endTime'>): string {
+  const s = (f.startTime || '').trim();
+  const e = (f.endTime || '').trim();
+  if (!s && !e) return '--:--';
+  return s && e ? `${s} – ${e}` : s || e;
+}
+
+/**
+ * Displays ONLY the route (never mixes task/info into route).
+ */
+export function formatFlightRouteOnly(f: Pick<Flight, 'route'>): string {
+  const r = (f.route || '').trim();
+  return r || '—';
+}
+
+export function formatFlightTaskOnly(f: Pick<Flight, 'task'>): string {
+  return (f.task || '').trim();
+}
+
+export function formatFlightSummaryCompact(f: Pick<Flight, 'route' | 'task'>): string {
+  const r = (f.route || '').trim();
+  const t = (f.task || '').trim();
+  if (r && t) return `${r} • ${t}`;
+  return r || t || '—';
+}
+
+export function computeScheduleSubtitle(days: ScheduleDay[]): string {
+  if (!days || days.length === 0) return '';
+  const first = parseIsoDate(days[0].date);
+  const week = getIsoWeekNumber(first);
+  if (days.length === 1) {
+    return `${PL_DAYS[first.getDay()]}, ${first.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} ${first.getFullYear()} / TYDZIEŃ ${week}`;
+  }
+  const last = parseIsoDate(days[days.length - 1].date);
+  const lastWeek = getIsoWeekNumber(last);
+  const weekSuffix = week === lastWeek ? `TYDZIEŃ ${week}` : `TYDZ. ${week}–${lastWeek}`;
+  const dayNames = `${PL_DAYS[first.getDay()]} – ${PL_DAYS[last.getDay()]}`;
+  if (first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear()) {
+    return `${dayNames}, ${first.getDate()}–${last.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} ${first.getFullYear()} / ${weekSuffix}`;
+  }
+  if (first.getFullYear() === last.getFullYear()) {
+    return `${dayNames}, ${first.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} – ${last.getDate()} ${PL_MONTHS_GEN[last.getMonth()]} ${last.getFullYear()} / ${weekSuffix}`;
+  }
+  return `${dayNames}, ${first.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} ${first.getFullYear()} – ${last.getDate()} ${PL_MONTHS_GEN[last.getMonth()]} ${last.getFullYear()} / ${weekSuffix}`;
+}
+
+export function formatDatesListHuman(isoDates: string[]): string {
+  if (!isoDates || isoDates.length === 0) return 'Brak wybranego dnia';
+  return isoDates.length === 1
+    ? formatDayHeaderFull(isoDates[0])
+    : isoDates.map(formatDayHeaderLabel).join(' • ');
+}
+
+export function cloneFlights(flights?: Flight[]): Flight[] {
+  if (!Array.isArray(flights)) return [];
+  return flights.map((f) => ({
+    ...f,
+    highlightColor: sanitizeHighlightColor(f.highlightColor),
+    highlightTargets: emptyHighlightTargets(f.highlightTargets),
+  }));
+}
+
+export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
+  const byDate = new Map<string, ScheduleDay>();
+  for (const day of days) {
+    const iso = isValidIsoDate(day.date) ? day.date : toIsoDate(new Date());
+    const existing = byDate.get(iso);
+    if (existing) {
+      existing.flights.push(...cloneFlights(day.flights));
+    } else {
+      byDate.set(iso, {
+        id: day.id || `day_${iso}`,
+        date: iso,
+        flights: cloneFlights(day.flights),
+      });
+    }
+  }
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function getInitialEmptyState(referenceDate: Date = new Date()): ScheduleState {
+  return {
+    showSingleDayHeader: false,
+    days: [{ id: `day_${Date.now()}`, date: toIsoDate(referenceDate), flights: [] }],
+    statuses: [],
+  };
+}
+
+/**
+ * Builds a 17-day reference calendar table (-4 days to +12 days around referenceDate)
+ * so Gemini Vision OCR maps weekday headers like "Sobota" / "Niedziela" to exact YYYY-MM-DD dates.
+ */
+export function build17DayCalendarTable(referenceDate: Date = new Date()): string {
+  const base = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const rows: string[] = [];
+  for (let offset = -4; offset <= 12; offset++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + offset);
+    const iso = toIsoDate(d);
+    const weekday = PL_DAYS[d.getDay()];
+    const week = getIsoWeekNumber(d);
+    const tag = offset === 0 ? ' (DZIŚ)' : offset === 1 ? ' (JUTRO)' : '';
+    rows.push(`${iso} | ${weekday}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()} | TYDZIEŃ ${week}${tag}`);
+  }
+  return rows.join('\n');
+}
+
+export function stripJsonMarkdownFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+export interface RawOcrFlight {
+  sp?: unknown;
+  reserveSp?: unknown;
+  startTime?: unknown;
+  endTime?: unknown;
+  isArrivalOnly?: unknown;
+  route?: unknown;
+  task?: unknown;
+  crew?: unknown;
+}
+
+export interface RawOcrPayload {
+  days?: Array<{
+    date?: unknown;
+    flights?: RawOcrFlight[];
+  }>;
+  statuses?: unknown[];
+}
+
+export function normalizeOcrPayload(
+  raw: RawOcrPayload,
+  fallbackIsoDate: string,
+  idPrefix = `ocr_${Date.now()}`
+): { days: ScheduleDay[]; statuses: string[] } {
+  const rawDays = Array.isArray(raw.days) ? raw.days : [];
+  const mappedDays: ScheduleDay[] = rawDays
+    .map((d, dIdx) => ({
+      id: `day_${idPrefix}_${dIdx}`,
+      date: isValidIsoDate(d?.date) ? d.date : fallbackIsoDate,
+      flights: Array.isArray(d?.flights)
+        ? d.flights.map((f, fIdx) => {
+            const rawStart = String(f?.startTime ?? '').trim();
+            const rawEnd = String(f?.endTime ?? '').trim();
+            const isArr = Boolean(f?.isArrivalOnly);
+            const arrValue = rawEnd || rawStart;
+            return {
+              id: `fl_${idPrefix}_${dIdx}_${fIdx}`,
+              sp: String(f?.sp ?? '---').trim() || '---',
+              reserveSp: cleanBackupSp(f?.reserveSp),
+              startTime: isArr ? '' : rawStart,
+              endTime: isArr
+                ? arrValue
+                  ? arrValue.includes('↓')
+                    ? arrValue
+                    : `${arrValue} ↓`
+                  : ''
+                : rawEnd,
+              route: String(f?.route ?? '').trim(),
+              task: String(f?.task ?? '').trim(),
+              crew: String(f?.crew ?? '').trim(),
+              highlightColor: '' as HighlightColor,
+              highlightTargets: emptyHighlightTargets(),
+            };
+          })
+        : [],
+    }))
+    .filter((d) => d.flights.length > 0);
+
+  const statuses = Array.isArray(raw.statuses)
+    ? [...new Set(raw.statuses.map((s) => String(s ?? '').trim()).filter(Boolean))]
+    : [];
+
+  return {
+    days: mergeDaysByDate(mappedDays),
+    statuses,
+  };
+}

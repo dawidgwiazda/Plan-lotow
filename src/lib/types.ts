@@ -1,0 +1,114 @@
+export type TabId = 'calendar' | 'flights' | 'preview' | 'ocr';
+
+export type HighlightColor = '' | '#F59E0B' | '#EF4444';
+
+export type HighlightTargetKey = 'card' | 'sp' | 'time' | 'route' | 'crew' | 'task';
+
+export interface HighlightTargets {
+  card: boolean;
+  sp: boolean;
+  time: boolean;
+  route: boolean;
+  crew: boolean;
+  task: boolean;
+}
+
+export interface Flight {
+  id: string;
+  sp: string;
+  reserveSp: string;
+  startTime: string;
+  endTime: string;
+  route: string;
+  task: string;
+  crew: string;
+  highlightColor: HighlightColor;
+  highlightTargets: HighlightTargets;
+}
+
+export interface ScheduleDay {
+  id: string;
+  date: string; // YYYY-MM-DD
+  flights: Flight[];
+}
+
+export interface ScheduleState {
+  showSingleDayHeader: boolean;
+  days: ScheduleDay[];
+  statuses: string[];
+}
+
+export interface ArchiveEntry {
+  date: string;
+  flights: Flight[];
+  updatedAt: number;
+}
+
+export type ArchiveMap = Record<string, ArchiveEntry>;
+
+export const STORAGE_KEY = 'harmonogram_lotow_prod_v1';
+export const ARCHIVE_STORAGE_KEY = 'harmonogram_lotow_archive_prod_v1';
+
+export const BASE_ACCENT_COLOR = '#38BDF8';
+export const DAY_ACCENT_PALETTE = ['#38BDF8', '#34D399', '#A78BFA', '#F472B6'] as const;
+
+export const HIGHLIGHT_COLORS: ReadonlyArray<{ hex: HighlightColor; label: string }> = [
+  { hex: '', label: 'Brak' },
+  { hex: '#F59E0B', label: 'Bursztynowy' },
+  { hex: '#EF4444', label: 'Czerwony' },
+];
+
+export const HIGHLIGHT_TARGETS: ReadonlyArray<{ key: HighlightTargetKey; label: string }> = [
+  { key: 'card', label: 'Pasek karty' },
+  { key: 'sp', label: 'Nr SP' },
+  { key: 'time', label: 'Godziny' },
+  { key: 'route', label: 'Trasa' },
+  { key: 'crew', label: 'Załoga' },
+  { key: 'task', label: 'Dodatkowe info' },
+];
+
+export const AIRCRAFT_LIST = [
+  '011', '012', '013', '014', '015', '016', '017', '018',
+  '020', '021', '022', '023', '024', '025', '026', '027',
+  '0218', '0219', '0220', '0221', '0222', '0223', '0224',
+] as const;
+
+export const PL_DAYS = [
+  'NIEDZIELA',
+  'PONIEDZIAŁEK',
+  'WTOREK',
+  'ŚRODA',
+  'CZWARTEK',
+  'PIĄTEK',
+  'SOBOTA',
+] as const;
+
+export const PL_MONTHS_NOM = [
+  'STYCZEŃ',
+  'LUTY',
+  'MARZEC',
+  'KWIECIEŃ',
+  'MAJ',
+  'CZERWIEC',
+  'LIPIEC',
+  'SIERPIEŃ',
+  'WRZESIEŃ',
+  'PAŹDZIERNIK',
+  'LISTOPAD',
+  'GRUDZIEŃ',
+] as const;
+
+export const PL_MONTHS_GEN = [
+  'STYCZNIA',
+  'LUTEGO',
+  'MARCA',
+  'KWIETNIA',
+  'MAJA',
+  'CZERWCA',
+  'LIPCA',
+  'SIERPNIA',
+  'WRZEŚNIA',
+  'PAŹDZIERNIKA',
+  'LISTOPADA',
+  'GRUDNIA',
+] as const;

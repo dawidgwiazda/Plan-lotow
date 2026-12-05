@@ -1,0 +1,564 @@
+import {
+  formatDayHeaderCanvas,
+  formatFlightRouteOnly,
+  formatFlightTaskOnly,
+  formatFlightTimeDisplay,
+  formatSpDisplay,
+  getAutoDayColor,
+} from './schedule';
+import type { Flight, ScheduleState } from './types';
+
+export const CANVAS_WIDTH = 1080;
+export const CANVAS_HEIGHT = 1920;
+export const CANVAS_MARGIN_X = 48;
+export const CANVAS_CONTENT_W = CANVAS_WIDTH - CANVAS_MARGIN_X * 2;
+export const CANVAS_HEADER_Y = 66;
+export const CANVAS_CONTENT_TOP_Y = CANVAS_HEADER_Y + 148;
+export const CANVAS_BOTTOM_MARGIN = 44;
+export const CANVAS_AVAILABLE_H = CANVAS_HEIGHT - CANVAS_CONTENT_TOP_Y - CANVAS_BOTTOM_MARGIN;
+
+export const CANVAS_FONT_STACK =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+export interface TextMeasurer {
+  font: string;
+  measureText(text: string): { width: number };
+}
+
+export interface CardHeaderMetrics {
+  stacked: boolean;
+  spFontSize: number;
+  timeFontSize: number;
+  spFullText: string;
+  spLines: string[];
+  timeStr: string;
+  timeLines: string[];
+  isDash: boolean;
+  clockR: number;
+  clockGap: number;
+  spPadX: number;
+  timePadX: number;
+  headerHeight: number;
+  line1H: number;
+  line2H: number;
+  stackGap: number;
+}
+
+export interface DayHeaderBlock {
+  type: 'dayHeader';
+  label: string;
+  color: string;
+  fontSize: number;
+  topGap: number;
+  height: number;
+  bottomGap: number;
+}
+
+export interface CardLayoutBlock {
+  type: 'card';
+  flight: Flight;
+  dayColor: string;
+  height: number;
+  gapAfter: number;
+  padX: number;
+  padTop: number;
+  padBottom: number;
+  stripeW: number;
+  header: CardHeaderMetrics;
+  dividerGap: number;
+  bodyFontSize: number;
+  lineH: number;
+  infoFontSize: number;
+  infoLineH: number;
+  badgeW: number;
+  badgeH: number;
+  infoBadgeH: number;
+  rowGap: number;
+  textStartX: number;
+  routeBlockH: number;
+  crewBlockH: number;
+  infoBlockH: number;
+  hasInfo: boolean;
+  wrappedRouteLines: string[];
+  wrappedCrewLines: string[];
+  wrappedInfoLines: string[];
+}
+
+export interface StatusWrappedItem {
+  lines: string[];
+}
+
+export interface StatusesLayoutBlock {
+  type: 'statuses';
+  topGap: number;
+  headerFontSize: number;
+  headerHeight: number;
+  itemFontSize: number;
+  itemLineH: number;
+  itemGap: number;
+  items: StatusWrappedItem[];
+}
+
+export type LayoutBlock = DayHeaderBlock | CardLayoutBlock | StatusesLayoutBlock;
+
+export interface ComputedLayout {
+  blocks: LayoutBlock[];
+  totalHeight: number;
+}
+
+export interface AutoFitResult {
+  scale: number;
+  spacingScale: number;
+  layout: ComputedLayout;
+}
+
+/**
+ * Wraps text onto multiple lines while preserving explicit line breaks (\n)
+ * and safely breaking ultra-long unbroken tokens character-by-character.
+ */
+export function wrapCanvasText(
+  measurer: TextMeasurer,
+  text: string,
+  maxW: number,
+  emptyFallback = '—'
+): string[] {
+  const safeMaxW = Math.max(40, maxW);
+  const raw = String(text ?? '');
+  if (!raw.trim()) return [emptyFallback];
+
+  const paragraphs = raw.split(/\r?\n/);
+  const lines: string[] = [];
+
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      continue;
+    }
+    let current = '';
+
+    for (const token of words) {
+      if (measurer.measureText(token).width <= safeMaxW) {
+        const test = current ? `${current} ${token}` : token;
+        if (measurer.measureText(test).width > safeMaxW && current) {
+          lines.push(current);
+          current = token;
+        } else {
+          current = test;
+        }
+      } else {
+        if (current) {
+          lines.push(current);
+          current = '';
+        }
+        let chunk = '';
+        for (const ch of Array.from(token)) {
+          if (measurer.measureText(chunk + ch).width > safeMaxW && chunk) {
+            lines.push(chunk);
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        current = chunk;
+      }
+    }
+    if (current) lines.push(current);
+  }
+
+  return lines.length > 0 ? lines : [emptyFallback];
+}
+
+/**
+ * Computes non-overlapping metrics for a card header (LOT <SP> / Z <reserve> + Clock <Time>).
+ * Dynamically balances left/right font sizing and cleanly stacks onto 2 lines for extreme combinations
+ * (e.g., 3 primary + 2 reserve aircraft AND a long return date/time) so text NEVER collides.
+ */
+export function computeCardHeaderMetrics(
+  measurer: TextMeasurer,
+  flight: Flight,
+  innerW: number,
+  scale: number
+): CardHeaderMetrics {
+  const hlColor = flight.highlightColor || '';
+  const t = flight.highlightTargets || ({} as Flight['highlightTargets']);
+  const hasSpHl = Boolean(hlColor && t.sp);
+  const hasTimeHl = Boolean(hlColor && t.time);
+
+  const spFullText = formatSpDisplay(flight.sp, flight.reserveSp);
+  const timeStr = formatFlightTimeDisplay(flight);
+  const isDash = timeStr === '--:--';
+
+  const baseSpFont = Math.max(13, Math.round(43 * scale));
+  const baseTimeFont = Math.max(12, Math.round(39 * scale));
+  const minSingleSpFont = Math.max(11, Math.round(28 * scale));
+  const minSingleTimeFont = Math.max(11, Math.round(25 * scale));
+  const spPadX = hasSpHl ? Math.max(4, Math.round(10 * scale)) : 0;
+  const timePadX = hasTimeHl ? Math.max(5, Math.round(13 * scale)) : 0;
+  const minCenterGap = Math.max(14, Math.round(26 * scale));
+
+  const measureSpWidth = (fontSize: number): number => {
+    measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
+    return measurer.measureText('LOT ' + spFullText).width + (hasSpHl ? spPadX * 2 : 0);
+  };
+
+  const measureTimeMetrics = (fontSize: number) => {
+    const timeWeight = hasTimeHl ? '800' : '700';
+    const clockR = Math.max(5, Math.round(fontSize * 0.41));
+    const clockGap = Math.max(4, Math.round(fontSize * 0.28));
+    measurer.font = `${timeWeight} ${fontSize}px ${CANVAS_FONT_STACK}`;
+    const textW = measurer.measureText(timeStr).width;
+    const rawW = isDash ? textW : clockR * 2 + clockGap + textW;
+    return { clockR, clockGap, totalW: rawW + (hasTimeHl ? timePadX * 2 : 0) };
+  };
+
+  let spFontSize = baseSpFont;
+  let timeFontSize = baseTimeFont;
+  let spW = measureSpWidth(spFontSize);
+  let timeM = measureTimeMetrics(timeFontSize);
+
+  // Shrink intelligently while trying to keep header on a single clean row
+  while (spW + minCenterGap + timeM.totalW > innerW) {
+    const canShrinkSp = spFontSize > minSingleSpFont;
+    const canShrinkTime = timeFontSize > minSingleTimeFont;
+    if (!canShrinkSp && !canShrinkTime) break;
+
+    if (canShrinkSp && (!canShrinkTime || spW >= timeM.totalW)) {
+      spFontSize -= 1;
+      spW = measureSpWidth(spFontSize);
+    } else if (canShrinkTime) {
+      timeFontSize -= 1;
+      timeM = measureTimeMetrics(timeFontSize);
+    }
+  }
+
+  if (spW + minCenterGap + timeM.totalW <= innerW) {
+    const singleH = Math.max(Math.round(52 * scale), Math.round(Math.max(spFontSize, timeFontSize) * 1.28));
+    return {
+      stacked: false,
+      spFontSize,
+      timeFontSize,
+      spFullText,
+      spLines: [spFullText],
+      timeStr,
+      timeLines: [timeStr],
+      isDash,
+      clockR: timeM.clockR,
+      clockGap: timeM.clockGap,
+      spPadX,
+      timePadX,
+      headerHeight: singleH,
+      line1H: singleH,
+      line2H: 0,
+      stackGap: 0,
+    };
+  }
+
+  // Promote to a clean 2-line stacked header when combined content is too wide for 1 row
+  let stackSpFont = Math.max(12, Math.round(37 * scale));
+  const minStackSpFont = Math.max(11, Math.round(24 * scale));
+  while (measureSpWidth(stackSpFont) > innerW && stackSpFont > minStackSpFont) {
+    stackSpFont -= 1;
+  }
+  measurer.font = `800 ${stackSpFont}px ${CANVAS_FONT_STACK}`;
+  const lotPrefixW = measurer.measureText('LOT ').width;
+  const availSpLineW = Math.max(80, innerW - lotPrefixW - (hasSpHl ? spPadX * 2 : 0));
+  const spLines = wrapCanvasText(measurer, spFullText, availSpLineW, '---');
+
+  let stackTimeFont = Math.max(11, Math.round(33 * scale));
+  const minStackTimeFont = Math.max(10, Math.round(22 * scale));
+  let stackTimeM = measureTimeMetrics(stackTimeFont);
+  while (stackTimeM.totalW > innerW && stackTimeFont > minStackTimeFont) {
+    stackTimeFont -= 1;
+    stackTimeM = measureTimeMetrics(stackTimeFont);
+  }
+  const timeWeight = hasTimeHl ? '800' : '700';
+  measurer.font = `${timeWeight} ${stackTimeFont}px ${CANVAS_FONT_STACK}`;
+  const availTimeLineW = Math.max(
+    80,
+    innerW - (isDash ? 0 : stackTimeM.clockR * 2 + stackTimeM.clockGap) - (hasTimeHl ? timePadX * 2 : 0)
+  );
+  const timeLines = wrapCanvasText(measurer, timeStr, availTimeLineW, '--:--');
+
+  const spSingleLineH = Math.max(16, Math.round(stackSpFont * 1.24));
+  const timeSingleLineH = Math.max(15, Math.round(stackTimeFont * 1.24));
+  const line1H = spLines.length * spSingleLineH;
+  const line2H = timeLines.length * timeSingleLineH;
+  const stackGap = Math.max(4, Math.round(10 * scale));
+
+  return {
+    stacked: true,
+    spFontSize: stackSpFont,
+    timeFontSize: stackTimeFont,
+    spFullText,
+    spLines,
+    timeStr,
+    timeLines,
+    isDash,
+    clockR: stackTimeM.clockR,
+    clockGap: stackTimeM.clockGap,
+    spPadX,
+    timePadX,
+    headerHeight: line1H + stackGap + line2H,
+    line1H,
+    line2H,
+    stackGap,
+  };
+}
+
+export function computeLayout(
+  measurer: TextMeasurer,
+  appState: ScheduleState,
+  contentW: number,
+  showDayDividers: boolean,
+  scale: number,
+  spacingScale = 1.0
+): ComputedLayout {
+  const blocks: LayoutBlock[] = [];
+  let totalHeight = 0;
+
+  const cardGap = Math.max(6, Math.round(22 * scale * spacingScale));
+  const dayGapTop = Math.max(8, Math.round(26 * scale * spacingScale));
+  const dayHeaderH = Math.max(18, Math.round(46 * scale));
+  const dayGapBottom = Math.max(5, Math.round(16 * scale * spacingScale));
+
+  const padX = Math.max(12, Math.round(26 * scale));
+  const padTop = Math.max(6, Math.round(20 * scale * spacingScale));
+  const padBottom = Math.max(6, Math.round(20 * scale * spacingScale));
+  const stripeW = Math.max(8, Math.round(18 * scale));
+  const dividerGap = Math.max(4, Math.round(13 * scale * spacingScale));
+
+  // Crisp, Signal/WhatsApp-resilient typography sizes
+  const bodyFontSize = Math.max(11, Math.round(35 * scale));
+  const lineH = Math.max(14, Math.round(46 * scale));
+  const infoFontSize = Math.max(10, Math.round(32 * scale));
+  const infoLineH = Math.max(13, Math.round(42 * scale));
+
+  // Smoothly interpolate badge column width so layout height stays strictly monotonic for binary search
+  const badgeT = Math.min(1, Math.max(0, (scale - 0.55) / 0.45));
+  const badgeWidthBase = 150 + 14 * badgeT;
+  const badgeW = Math.max(68, Math.round(badgeWidthBase * scale));
+  const badgeH = Math.max(16, Math.round(40 * scale));
+  const infoBadgeH = Math.max(15, Math.round(37 * scale));
+  const badgeGap = Math.max(8, Math.round(16 * scale));
+  const rowGap = Math.max(5, Math.round(15 * scale * spacingScale));
+
+  const innerW = Math.max(160, contentW - stripeW - padX * 2);
+  const textStartX = stripeW + padX + badgeW + badgeGap;
+  const maxTextW = Math.max(140, contentW - textStartX - padX);
+  const totalDays = appState.days.length;
+
+  appState.days.forEach((day, dIdx) => {
+    const dayAccent = getAutoDayColor(dIdx, totalDays);
+
+    if (showDayDividers) {
+      const topGap = dIdx === 0 ? 0 : dayGapTop;
+      blocks.push({
+        type: 'dayHeader',
+        label: formatDayHeaderCanvas(day.date),
+        color: dayAccent,
+        fontSize: Math.max(13, Math.round(30 * scale)),
+        topGap,
+        height: dayHeaderH,
+        bottomGap: dayGapBottom,
+      });
+      totalHeight += topGap + dayHeaderH + dayGapBottom;
+    }
+
+    const fCount = day.flights.length;
+    day.flights.forEach((f, fIdx) => {
+      const header = computeCardHeaderMetrics(measurer, f, innerW, scale);
+
+      measurer.font = `600 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      const wrappedRouteLines = wrapCanvasText(measurer, formatFlightRouteOnly(f), maxTextW, '—');
+
+      measurer.font = `700 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      const wrappedCrewLines = wrapCanvasText(measurer, (f.crew || '').trim(), maxTextW, '–');
+
+      const taskText = formatFlightTaskOnly(f);
+      const hasInfo = taskText.length > 0;
+      let wrappedInfoLines: string[] = [];
+      if (hasInfo) {
+        measurer.font = `600 ${infoFontSize}px ${CANVAS_FONT_STACK}`;
+        wrappedInfoLines = wrapCanvasText(measurer, taskText, maxTextW, '');
+      }
+
+      const routeBlockH = Math.max(badgeH, wrappedRouteLines.length * lineH);
+      const crewBlockH = Math.max(badgeH, wrappedCrewLines.length * lineH);
+      const infoBlockH = hasInfo ? Math.max(infoBadgeH, wrappedInfoLines.length * infoLineH) : 0;
+
+      const bodyRowsH =
+        routeBlockH + rowGap + crewBlockH + (hasInfo ? rowGap + infoBlockH : 0);
+      const cardH = padTop + header.headerHeight + dividerGap * 2 + bodyRowsH + padBottom;
+      const gapAfter = fIdx < fCount - 1 ? cardGap : 0;
+
+      blocks.push({
+        type: 'card',
+        flight: f,
+        dayColor: dayAccent,
+        height: cardH,
+        gapAfter,
+        padX,
+        padTop,
+        padBottom,
+        stripeW,
+        header,
+        dividerGap,
+        bodyFontSize,
+        lineH,
+        infoFontSize,
+        infoLineH,
+        badgeW,
+        badgeH,
+        infoBadgeH,
+        rowGap,
+        textStartX,
+        routeBlockH,
+        crewBlockH,
+        infoBlockH,
+        hasInfo,
+        wrappedRouteLines,
+        wrappedCrewLines,
+        wrappedInfoLines,
+      });
+      totalHeight += cardH + gapAfter;
+    });
+  });
+
+  if (appState.statuses && appState.statuses.length > 0) {
+    const topGap = Math.max(10, Math.round(24 * scale * spacingScale));
+    const headerFontSize = Math.max(14, Math.round(27 * scale));
+    const headerHeight = Math.max(20, Math.round(44 * scale));
+    const itemFontSize = Math.max(15, Math.round(28 * scale));
+    const itemLineH = Math.max(20, Math.round(38 * scale));
+    const itemGap = Math.max(4, Math.round(10 * scale * spacingScale));
+    const r = Math.max(7, Math.round(12 * scale));
+    const textOffsetX = r * 2 + Math.max(12, Math.round(18 * scale));
+    const statusTextMaxW = Math.max(140, contentW - textOffsetX);
+
+    measurer.font = `600 ${itemFontSize}px ${CANVAS_FONT_STACK}`;
+    const wrappedItems: StatusWrappedItem[] = appState.statuses.map((st) => ({
+      lines: wrapCanvasText(measurer, st, statusTextMaxW, ''),
+    }));
+
+    const itemsTotalH = wrappedItems.reduce(
+      (sum, item, idx) => sum + item.lines.length * itemLineH + (idx < wrappedItems.length - 1 ? itemGap : 0),
+      0
+    );
+
+    blocks.push({
+      type: 'statuses',
+      topGap,
+      headerFontSize,
+      headerHeight,
+      itemFontSize,
+      itemLineH,
+      itemGap,
+      items: wrappedItems,
+    });
+    totalHeight += topGap + headerHeight + itemsTotalH;
+  }
+
+  return { blocks, totalHeight };
+}
+
+/**
+ * Binary-search Auto-Fit engine:
+ * 1) Full 100% font & generous spacing for 1–4 flights.
+ * 2) If slightly overflowing, binary-search spacingScale in [0.78, 1.0] while keeping 100% fonts.
+ * 3) Otherwise, binary-search font/card scale in [0.22, 1.0] (14 iterations) for maximum legibility
+ *    fitting strictly inside availableH without clipping.
+ * 4) Emergency fallback binary search [0.14, 0.22] for extreme 18+ flight plans.
+ */
+export function computeAutoFitLayout(
+  measurer: TextMeasurer,
+  appState: ScheduleState,
+  contentW: number,
+  availableH: number,
+  showDayDividers: boolean
+): AutoFitResult {
+  const full = computeLayout(measurer, appState, contentW, showDayDividers, 1.0, 1.0);
+  if (full.totalHeight <= availableH) {
+    return { scale: 1.0, spacingScale: 1.0, layout: full };
+  }
+
+  // Phase 2: Try spacing compression only (maintains 100% font size)
+  const minSpacingOnly = 0.78;
+  const tightSpacing = computeLayout(measurer, appState, contentW, showDayDividers, 1.0, minSpacingOnly);
+  if (tightSpacing.totalHeight <= availableH) {
+    let lo = minSpacingOnly;
+    let hi = 1.0;
+    let bestSpacing = minSpacingOnly;
+    let bestLayout = tightSpacing;
+    for (let i = 0; i < 8; i++) {
+      const mid = (lo + hi) / 2;
+      const cand = computeLayout(measurer, appState, contentW, showDayDividers, 1.0, mid);
+      if (cand.totalHeight <= availableH) {
+        bestSpacing = mid;
+        bestLayout = cand;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return { scale: 1.0, spacingScale: bestSpacing, layout: bestLayout };
+  }
+
+  // Phase 3: Binary search scale in [0.22, 1.0]
+  const spacingForScale = (s: number) => Math.max(0.46, 0.78 - (1.0 - s) * 0.45);
+  const minNormalScale = 0.22;
+  const atMinNormal = computeLayout(
+    measurer,
+    appState,
+    contentW,
+    showDayDividers,
+    minNormalScale,
+    spacingForScale(minNormalScale)
+  );
+
+  if (atMinNormal.totalHeight <= availableH) {
+    let lo = minNormalScale;
+    let hi = 1.0;
+    let bestScale = minNormalScale;
+    let bestSpacing = spacingForScale(minNormalScale);
+    let bestLayout = atMinNormal;
+
+    for (let i = 0; i < 14; i++) {
+      const mid = (lo + hi) / 2;
+      const sp = spacingForScale(mid);
+      const cand = computeLayout(measurer, appState, contentW, showDayDividers, mid, sp);
+      if (cand.totalHeight <= availableH) {
+        bestScale = mid;
+        bestSpacing = sp;
+        bestLayout = cand;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return { scale: bestScale, spacingScale: bestSpacing, layout: bestLayout };
+  }
+
+  // Phase 4: Emergency compression [0.14, 0.22]
+  const emergencySpacing = (s: number) => Math.max(0.32, 0.46 - (0.22 - s) * 1.6);
+  let lo = 0.14;
+  let hi = 0.22;
+  let bestScale = lo;
+  let bestSpacing = emergencySpacing(lo);
+  let bestLayout = computeLayout(measurer, appState, contentW, showDayDividers, lo, bestSpacing);
+
+  for (let i = 0; i < 10; i++) {
+    const mid = (lo + hi) / 2;
+    const sp = emergencySpacing(mid);
+    const cand = computeLayout(measurer, appState, contentW, showDayDividers, mid, sp);
+    if (cand.totalHeight <= availableH) {
+      bestScale = mid;
+      bestSpacing = sp;
+      bestLayout = cand;
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+
+  return { scale: bestScale, spacingScale: bestSpacing, layout: bestLayout };
+}

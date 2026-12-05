@@ -1,0 +1,3097 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Harmonogram Lotów — Generator 9:16</title>
+
+  <!-- PWA / Tryb pełnoekranowy (Android Chrome & iOS Safari) — 100% offline, bez zewnętrznych żądań -->
+  <meta name="application-name" content="Harmonogram Lotów">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Harmonogram">
+  <meta name="theme-color" content="#0B131E">
+  <link id="appIconLink" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230B131E'/%3E%3Crect x='20' y='20' width='472' height='472' rx='96' fill='none' stroke='%2338BDF8' stroke-opacity='0.35' stroke-width='16'/%3E%3Cg transform='translate(256 256) rotate(45) scale(13.5) translate(-12 -12)'%3E%3Cpath fill='%2338BDF8' d='M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z'/%3E%3C/g%3E%3C/svg%3E">
+  <link id="appleTouchIconLink" rel="apple-touch-icon" sizes="180x180" href="">
+  <link id="pwaManifestLink" rel="manifest" href="">
+
+  <!-- Wbudowane style offline (zero zewnętrznych CDN-ów i czcionek) -->
+  <style>
+    :root { color-scheme: dark; }
+    *, ::before, ::after {
+      box-sizing: border-box;
+      border-width: 0;
+      border-style: solid;
+      border-color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: #0B131E;
+      color: #F8FAFC;
+      line-height: 1.5;
+      -webkit-text-size-adjust: 100%;
+      overscroll-behavior-y: none;
+      margin: 0;
+      padding: 0;
+    }
+    h1, h2, h3, h4, p { margin: 0; }
+    button, input, select, textarea { font-family: inherit; color: inherit; margin: 0; padding: 0; }
+    button { background: transparent; cursor: pointer; touch-action: manipulation; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+    svg { display: block; vertical-align: middle; }
+    img { display: block; max-width: 100%; height: auto; }
+
+    input, select, textarea {
+      font-size: 16px !important;
+      min-height: 52px;
+      touch-action: manipulation;
+    }
+    input:focus, select:focus, textarea:focus {
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28);
+    }
+    input[type="date"] { color-scheme: dark; }
+
+    .pt-safe { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+    .pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    .mb-nav-safe { padding-bottom: calc(6.2rem + env(safe-area-inset-bottom)); }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .animate-spin { animation: spin 1s linear infinite; }
+
+    /* Layout & Positioning */
+    .hidden { display: none !important; }
+    .block { display: block; }
+    .inline-flex { display: inline-flex; }
+    .flex { display: flex; }
+    .grid { display: grid; }
+    .relative { position: relative; }
+    .absolute { position: absolute; }
+    .fixed { position: fixed; }
+    .sticky { position: sticky; }
+    .inset-0 { inset: 0; }
+    .inset-x-0 { left: 0; right: 0; }
+    .top-0 { top: 0; }
+    .top-16 { top: 4rem; }
+    .bottom-0 { bottom: 0; }
+    .left-0 { left: 0; }
+    .left-1\/2 { left: 50%; }
+    .-translate-x-1\/2 { transform: translateX(-50%); }
+    .z-10 { z-index: 10; }
+    .z-30 { z-index: 30; }
+    .z-50 { z-index: 50; }
+
+    /* Flex & Grid */
+    .flex-col { flex-direction: column; }
+    .flex-wrap { flex-wrap: wrap; }
+    .flex-1 { flex: 1 1 0%; }
+    .shrink-0 { flex-shrink: 0; }
+    .items-start { align-items: flex-start; }
+    .items-center { align-items: center; }
+    .items-end { align-items: flex-end; }
+    .justify-center { justify-content: center; }
+    .justify-between { justify-content: space-between; }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-cols-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+
+    /* Gaps & Vertical Stacks */
+    .gap-0\.5 { gap: 0.125rem; }
+    .gap-1 { gap: 0.25rem; }
+    .gap-1\.5 { gap: 0.375rem; }
+    .gap-2 { gap: 0.5rem; }
+    .gap-2\.5 { gap: 0.625rem; }
+    .gap-3 { gap: 0.75rem; }
+    .gap-3\.5 { gap: 0.875rem; }
+    .space-y-1 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.25rem; }
+    .space-y-1\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.375rem; }
+    .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+    .space-y-2\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.625rem; }
+    .space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+    .space-y-3\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.875rem; }
+    .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+    .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem; }
+    .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.5rem; }
+
+    /* Sizing */
+    .w-1\.5 { width: 0.375rem; }
+    .w-2\.5 { width: 0.625rem; }
+    .w-3 { width: 0.75rem; }
+    .w-3\.5 { width: 0.875rem; }
+    .w-4 { width: 1rem; }
+    .w-5 { width: 1.25rem; }
+    .w-6 { width: 1.5rem; }
+    .w-7 { width: 1.75rem; }
+    .w-8 { width: 2rem; }
+    .w-9 { width: 2.25rem; }
+    .w-10 { width: 2.5rem; }
+    .w-11 { width: 2.75rem; }
+    .w-12 { width: 3rem; }
+    .w-\[94px\] { width: 94px; }
+    .w-\[92vw\] { width: 92vw; }
+    .w-auto { width: auto; }
+    .w-full { width: 100%; }
+    .min-w-0 { min-width: 0; }
+    .min-w-\[38px\] { min-width: 38px; }
+    .min-w-\[40px\] { min-width: 40px; }
+    .min-w-\[42px\] { min-width: 42px; }
+    .min-w-\[46px\] { min-width: 46px; }
+    .max-w-sm { max-width: 24rem; }
+    .max-w-md { max-width: 28rem; }
+    .max-w-xl { max-width: 36rem; }
+    .max-w-\[390px\] { max-width: 390px; }
+    .h-px { height: 1px; }
+    .h-1\.5 { height: 0.375rem; }
+    .h-3 { height: 0.75rem; }
+    .h-3\.5 { height: 0.875rem; }
+    .h-4 { height: 1rem; }
+    .h-5 { height: 1.25rem; }
+    .h-6 { height: 1.5rem; }
+    .h-7 { height: 1.75rem; }
+    .h-8 { height: 2rem; }
+    .h-9 { height: 2.25rem; }
+    .h-10 { height: 2.5rem; }
+    .h-11 { height: 2.75rem; }
+    .h-12 { height: 3rem; }
+    .h-\[13px\] { height: 13px; }
+    .h-full { height: 100%; }
+    .min-h-screen { min-height: 100vh; min-height: 100dvh; }
+    .min-h-\[34px\] { min-height: 34px; }
+    .min-h-\[38px\] { min-height: 38px; }
+    .min-h-\[40px\] { min-height: 40px; }
+    .min-h-\[42px\] { min-height: 42px; }
+    .min-h-\[44px\] { min-height: 44px; }
+    .min-h-\[46px\] { min-height: 46px; }
+    .min-h-\[48px\] { min-height: 48px; }
+    .min-h-\[50px\] { min-height: 50px; }
+    .min-h-\[52px\] { min-height: 52px; }
+    .min-h-\[54px\] { min-height: 54px; }
+    .min-h-\[60px\] { min-height: 60px; }
+    .min-h-\[108px\] { min-height: 108px; }
+    .min-h-\[120px\] { min-height: 120px; }
+    .max-h-44 { max-height: 11rem; }
+    .max-h-64 { max-height: 16rem; }
+    .max-h-\[92vh\] { max-height: 92vh; }
+    .aspect-\[9\/16\] { aspect-ratio: 9 / 16; }
+    .object-contain { object-fit: contain; }
+
+    /* Margin & Padding */
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .my-1 { margin-top: 0.25rem; margin-bottom: 0.25rem; }
+    .mt-0\.5 { margin-top: 0.125rem; }
+    .p-1\.5 { padding: 0.375rem; }
+    .p-2 { padding: 0.5rem; }
+    .p-3 { padding: 0.75rem; }
+    .p-3\.5 { padding: 0.875rem; }
+    .p-4 { padding: 1rem; }
+    .p-5 { padding: 1.25rem; }
+    .px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
+    .px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .px-2\.5 { padding-left: 0.625rem; padding-right: 0.625rem; }
+    .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+    .px-3\.5 { padding-left: 0.875rem; padding-right: 0.875rem; }
+    .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    .px-5 { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .py-0\.5 { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+    .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+    .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    .py-3\.5 { padding-top: 0.875rem; padding-bottom: 0.875rem; }
+    .py-4 { padding-top: 1rem; padding-bottom: 1rem; }
+    .py-6 { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+    .pt-0\.5 { padding-top: 0.125rem; }
+    .pt-1 { padding-top: 0.25rem; }
+    .pt-1\.5 { padding-top: 0.375rem; }
+    .pt-2 { padding-top: 0.5rem; }
+    .pt-3 { padding-top: 0.75rem; }
+    .pt-3\.5 { padding-top: 0.875rem; }
+    .pt-4 { padding-top: 1rem; }
+    .pb-1\.5 { padding-bottom: 0.375rem; }
+    .pb-2 { padding-bottom: 0.5rem; }
+    .pb-3 { padding-bottom: 0.75rem; }
+    .pb-3\.5 { padding-bottom: 0.875rem; }
+    .pb-4 { padding-bottom: 1rem; }
+    .pl-5 { padding-left: 1.25rem; }
+    .pr-0\.5 { padding-right: 0.125rem; }
+
+    /* Typography */
+    .text-\[10px\] { font-size: 10px; line-height: 1.2; }
+    .text-\[11px\] { font-size: 11px; line-height: 1.3; }
+    .text-xs { font-size: 0.75rem; line-height: 1rem; }
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-base { font-size: 1rem; line-height: 1.5rem; }
+    .text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+    .font-medium { font-weight: 500; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .font-extrabold { font-weight: 800; }
+    .font-black { font-weight: 900; }
+    .uppercase { text-transform: uppercase; }
+    .tracking-tight { letter-spacing: -0.025em; }
+    .tracking-wide { letter-spacing: 0.025em; }
+    .tracking-wider { letter-spacing: 0.05em; }
+    .leading-none { line-height: 1; }
+    .leading-snug { line-height: 1.375; }
+    .leading-relaxed { line-height: 1.625; }
+    .text-left { text-align: left; }
+    .text-center { text-align: center; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .break-words { overflow-wrap: break-word; }
+
+    /* Text & Placeholder Colors */
+    .text-white { color: #ffffff; }
+    .text-slate-950 { color: #020617; }
+    .text-slate-400 { color: #94a3b8; }
+    .text-slate-300 { color: #cbd5e1; }
+    .text-slate-200 { color: #e2e8f0; }
+    .text-slate-100 { color: #f1f5f9; }
+    .text-sky-400 { color: #38bdf8; }
+    .text-sky-300 { color: #7dd3fc; }
+    .text-sky-200 { color: #bae6fd; }
+    .text-emerald-400 { color: #34d399; }
+    .text-emerald-300 { color: #6ee7b7; }
+    .text-emerald-200 { color: #a7f3d0; }
+    .text-rose-200 { color: #fecdd3; }
+    .text-rose-200\/90 { color: rgba(254, 205, 211, 0.9); }
+    .text-rose-100 { color: #ffe4e6; }
+    .text-amber-300 { color: #fcd34d; }
+    .text-amber-200 { color: #fde68a; }
+    .text-blue-300 { color: #93c5fd; }
+    .text-blue-200 { color: #bfdbfe; }
+    .text-blue-200\/80 { color: rgba(191, 219, 254, 0.8); }
+    .text-blue-100 { color: #dbeafe; }
+    .text-blue-50 { color: #eff6ff; }
+    .placeholder-slate-500::placeholder { color: #64748b; }
+    .placeholder-slate-400::placeholder { color: #94a3b8; }
+    .placeholder-blue-200\/45::placeholder { color: rgba(191, 219, 254, 0.45); }
+
+    /* Backgrounds & Gradients */
+    .bg-black\/40 { background-color: rgba(0, 0, 0, 0.4); }
+    .bg-black\/75 { background-color: rgba(0, 0, 0, 0.75); }
+    .bg-black\/80 { background-color: rgba(0, 0, 0, 0.8); }
+    .bg-\[\#070E1C\] { background-color: #070E1C; }
+    .bg-\[\#09101A\] { background-color: #09101A; }
+    .bg-\[\#0A111C\] { background-color: #0A111C; }
+    .bg-\[\#0A111C\]\/98 { background-color: rgba(10, 17, 28, 0.98); }
+    .bg-\[\#0A121D\] { background-color: #0A121D; }
+    .bg-\[\#0A1326\]\/90 { background-color: rgba(10, 19, 38, 0.9); }
+    .bg-\[\#0B131E\] { background-color: #0B131E; }
+    .bg-\[\#0B131E\]\/60 { background-color: rgba(11, 19, 30, 0.6); }
+    .bg-\[\#0B131E\]\/80 { background-color: rgba(11, 19, 30, 0.8); }
+    .bg-\[\#0B131E\]\/85 { background-color: rgba(11, 19, 30, 0.85); }
+    .bg-\[\#0B131E\]\/95 { background-color: rgba(11, 19, 30, 0.95); }
+    .bg-\[\#0C1420\] { background-color: #0C1420; }
+    .bg-\[\#0E1826\]\/98 { background-color: rgba(14, 24, 38, 0.98); }
+    .bg-\[\#0F1927\] { background-color: #0F1927; }
+    .bg-\[\#0F1E3A\] { background-color: #0F1E3A; }
+    .bg-\[\#131F30\] { background-color: #131F30; }
+    .bg-\[\#141F2E\] { background-color: #141F2E; }
+    .bg-\[\#152236\] { background-color: #152236; }
+    .bg-\[\#172436\] { background-color: #172436; }
+    .bg-slate-400 { background-color: #94a3b8; }
+    .bg-slate-700 { background-color: #334155; }
+    .bg-slate-800 { background-color: #1e293b; }
+    .bg-slate-800\/80 { background-color: rgba(30, 41, 59, 0.8); }
+    .bg-slate-800\/90 { background-color: rgba(30, 41, 59, 0.9); }
+    .bg-slate-900\/90 { background-color: rgba(15, 23, 42, 0.9); }
+    .bg-slate-900\/95 { background-color: rgba(15, 23, 42, 0.95); }
+    .bg-sky-500 { background-color: #0ea5e9; }
+    .bg-sky-500\/15 { background-color: rgba(14, 165, 233, 0.15); }
+    .bg-sky-500\/20 { background-color: rgba(14, 165, 233, 0.2); }
+    .bg-sky-500\/25 { background-color: rgba(14, 165, 233, 0.25); }
+    .bg-emerald-500 { background-color: #10b981; }
+    .bg-emerald-500\/15 { background-color: rgba(16, 185, 129, 0.15); }
+    .bg-emerald-500\/20 { background-color: rgba(16, 185, 129, 0.2); }
+    .bg-emerald-950\/95 { background-color: rgba(2, 44, 34, 0.95); }
+    .bg-blue-600 { background-color: #2563eb; }
+    .bg-blue-500\/25 { background-color: rgba(59, 130, 246, 0.25); }
+    .bg-amber-400 { background-color: #fbbf24; }
+    .bg-rose-600 { background-color: #e11d48; }
+    .bg-rose-500\/25 { background-color: rgba(244, 63, 94, 0.25); }
+    .bg-rose-950\/60 { background-color: rgba(76, 5, 25, 0.6); }
+    .bg-rose-950\/70 { background-color: rgba(76, 5, 25, 0.7); }
+    .bg-rose-950\/75 { background-color: rgba(76, 5, 25, 0.75); }
+    .bg-rose-950\/90 { background-color: rgba(76, 5, 25, 0.9); }
+    .bg-rose-950\/95 { background-color: rgba(76, 5, 25, 0.95); }
+    .bg-gradient-to-br { background-image: linear-gradient(to bottom right, var(--grad-from), var(--grad-to)); }
+    .from-\[\#10203E\] { --grad-from: #10203E; }
+    .to-\[\#0C172E\] { --grad-to: #0C172E; }
+    .from-\[\#0F2422\] { --grad-from: #0F2422; }
+    .to-\[\#0B171D\] { --grad-to: #0B171D; }
+
+    /* Borders, Radii, Rings & Shadows */
+    .border { border-width: 1px; }
+    .border-2 { border-width: 2px; }
+    .border-t { border-top-width: 1px; }
+    .border-b { border-bottom-width: 1px; }
+    .border-dashed { border-style: dashed; }
+    .border-transparent { border-color: transparent; }
+    .border-slate-950 { border-color: #020617; }
+    .border-slate-800 { border-color: #1e293b; }
+    .border-slate-800\/80 { border-color: rgba(30, 41, 59, 0.8); }
+    .border-slate-700 { border-color: #334155; }
+    .border-slate-700\/50 { border-color: rgba(51, 65, 85, 0.5); }
+    .border-slate-700\/60 { border-color: rgba(51, 65, 85, 0.6); }
+    .border-slate-700\/70 { border-color: rgba(51, 65, 85, 0.7); }
+    .border-slate-700\/80 { border-color: rgba(51, 65, 85, 0.8); }
+    .border-slate-700\/90 { border-color: rgba(51, 65, 85, 0.9); }
+    .border-slate-600 { border-color: #475569; }
+    .border-slate-600\/70 { border-color: rgba(71, 85, 105, 0.7); }
+    .border-slate-600\/75 { border-color: rgba(71, 85, 105, 0.75); }
+    .border-slate-600\/80 { border-color: rgba(71, 85, 105, 0.8); }
+    .border-slate-600\/90 { border-color: rgba(71, 85, 105, 0.9); }
+    .border-sky-500\/35 { border-color: rgba(14, 165, 233, 0.35); }
+    .border-sky-500\/40 { border-color: rgba(14, 165, 233, 0.4); }
+    .border-sky-500\/45 { border-color: rgba(14, 165, 233, 0.45); }
+    .border-sky-500\/50 { border-color: rgba(14, 165, 233, 0.5); }
+    .border-sky-400 { border-color: #38bdf8; }
+    .border-sky-400\/30 { border-color: rgba(56, 189, 248, 0.3); }
+    .border-sky-400\/35 { border-color: rgba(56, 189, 248, 0.35); }
+    .border-sky-400\/40 { border-color: rgba(56, 189, 248, 0.4); }
+    .border-emerald-500\/45 { border-color: rgba(16, 185, 129, 0.45); }
+    .border-emerald-500\/50 { border-color: rgba(16, 185, 129, 0.5); }
+    .border-emerald-500\/55 { border-color: rgba(16, 185, 129, 0.55); }
+    .border-emerald-400\/30 { border-color: rgba(52, 211, 153, 0.3); }
+    .border-emerald-400\/40 { border-color: rgba(52, 211, 153, 0.4); }
+    .border-blue-500\/30 { border-color: rgba(59, 130, 246, 0.3); }
+    .border-blue-500\/60 { border-color: rgba(59, 130, 246, 0.6); }
+    .border-blue-400\/40 { border-color: rgba(96, 165, 250, 0.4); }
+    .border-blue-400\/45 { border-color: rgba(96, 165, 250, 0.45); }
+    .border-blue-400\/50 { border-color: rgba(96, 165, 250, 0.5); }
+    .border-rose-700\/50 { border-color: rgba(190, 18, 60, 0.5); }
+    .border-rose-700\/60 { border-color: rgba(190, 18, 60, 0.6); }
+    .border-rose-700\/70 { border-color: rgba(190, 18, 60, 0.7); }
+    .border-rose-500\/35 { border-color: rgba(244, 63, 94, 0.35); }
+    .border-rose-500\/40 { border-color: rgba(244, 63, 94, 0.4); }
+    .border-rose-500\/50 { border-color: rgba(244, 63, 94, 0.5); }
+    .border-rose-500\/80 { border-color: rgba(244, 63, 94, 0.8); }
+    .border-rose-400\/60 { border-color: rgba(251, 113, 133, 0.6); }
+    .border-t-transparent { border-top-color: transparent; }
+    .rounded-lg { border-radius: 0.5rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .rounded-2xl { border-radius: 1rem; }
+    .rounded-3xl { border-radius: 1.5rem; }
+    .rounded-full { border-radius: 9999px; }
+    .ring-2.ring-amber-400\/75 { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75); }
+    .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25); }
+    .shadow-md { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.35), 0 2px 4px -2px rgba(0, 0, 0, 0.25); }
+    .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.3); }
+    .shadow-xl { box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.35); }
+    .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65); }
+    .shadow-sky-500\/25 { box-shadow: 0 10px 15px -3px rgba(14, 165, 233, 0.25), 0 4px 6px -4px rgba(14, 165, 233, 0.2); }
+    .shadow-emerald-500\/20 { box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.2), 0 4px 6px -4px rgba(16, 185, 129, 0.15); }
+    .shadow-blue-950\/35 { box-shadow: 0 20px 25px -5px rgba(23, 37, 84, 0.35), 0 8px 10px -6px rgba(23, 37, 84, 0.3); }
+
+    /* Effects, Overflow & Transitions */
+    .overflow-hidden { overflow: hidden; }
+    .overflow-y-auto { overflow-y: auto; }
+    .backdrop-blur-sm { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+    .backdrop-blur-md { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+    .opacity-75 { opacity: 0.75; }
+    .pointer-events-none { pointer-events: none; }
+    .cursor-pointer { cursor: pointer; }
+    .transition { transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease; }
+    .transition-all { transition: all 0.15s ease; }
+    .transition-transform { transition: transform 0.15s ease; }
+    .rotate-180 { transform: rotate(180deg); }
+
+    /* Interactive States */
+    .hover\:bg-rose-900\/70:hover { background-color: rgba(136, 19, 55, 0.7); }
+    .hover\:bg-sky-400:hover { background-color: #38bdf8; }
+    .hover\:bg-emerald-400:hover { background-color: #34d399; }
+    .hover\:bg-blue-500:hover { background-color: #3b82f6; }
+    .hover\:bg-amber-300:hover { background-color: #fcd34d; }
+    .hover\:bg-slate-800:hover { background-color: #1e293b; }
+    .hover\:bg-slate-800\/70:hover { background-color: rgba(30, 41, 59, 0.7); }
+    .hover\:bg-slate-900:hover { background-color: #0f172a; }
+    .hover\:bg-\[\#1C2D46\]:hover { background-color: #1C2D46; }
+    .hover\:bg-\[\#192940\]:hover { background-color: #192940; }
+    .hover\:bg-\[\#1D2D44\]:hover { background-color: #1D2D44; }
+    .hover\:border-sky-400:hover { border-color: #38bdf8; }
+    .hover\:border-emerald-400:hover { border-color: #34d399; }
+    .hover\:text-white:hover { color: #ffffff; }
+    .hover\:brightness-110:hover { filter: brightness(1.1); }
+    .focus\:outline-none:focus { outline: none; }
+    .focus\:border-sky-400:focus { border-color: #38bdf8; }
+    .focus\:border-blue-400:focus { border-color: #60a5fa; }
+    .active\:scale-95:active { transform: scale(0.95); }
+    .active\:scale-\[0\.98\]:active { transform: scale(0.98); }
+    .active\:scale-\[0\.99\]:active { transform: scale(0.99); }
+    .active\:bg-blue-500\/15:active { background-color: rgba(59, 130, 246, 0.15); }
+    .disabled\:opacity-25:disabled { opacity: 0.25; }
+
+    @media (min-width: 640px) {
+      .sm\:items-center { align-items: center; }
+      .sm\:text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0B131E] text-slate-100 flex flex-col">
+
+  <!-- ===================================================================== -->
+  <!-- GÓRNY PASEK APLIKACJI                                                 -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-[#0B131E]/95 backdrop-blur-md border-b border-slate-800/80 px-4 pb-3 pt-safe">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-extrabold tracking-tight text-white truncate">HARMONOGRAM LOTÓW</h1>
+          <p id="headerSubtitleLive" class="text-xs font-medium text-slate-300 truncate">Generator 9:16</p>
+        </div>
+      </div>
+
+      <button type="button" onclick="openConfirmClearModal()" class="min-h-[46px] px-4 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 active:scale-95 text-rose-200 border border-rose-700/60 text-sm font-bold shrink-0 transition">
+        Nowy
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- POWIADOMIENIE TOAST                                                   -->
+  <!-- ===================================================================== -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden w-[92vw] max-w-md px-4 py-3 rounded-2xl shadow-2xl border text-sm font-semibold text-center transition-all"></div>
+
+  <!-- ===================================================================== -->
+  <!-- GŁÓWNA ZAWARTOŚĆ ZAKŁADEK                                             -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 w-full max-w-xl mx-auto px-3.5 pt-4 mb-nav-safe">
+
+    <!-- =================================================================== -->
+    <!-- ZAKŁADKA 0: KALENDARZ / ARCHIWUM                                    -->
+    <!-- =================================================================== -->
+    <section id="tab-calendar" class="space-y-4">
+      <div class="bg-[#141F2E] border border-slate-800 rounded-2xl p-3.5 space-y-3 shadow-md">
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Poprzedni miesiąc" onclick="shiftCalendarMonth(-1)" class="min-h-[46px] min-w-[46px] rounded-xl bg-[#0B131E] border border-slate-700 text-slate-100 font-bold text-base active:scale-95 transition">◀</button>
+          <div class="text-center min-w-0">
+            <h2 id="calMonthTitle" class="text-base font-extrabold tracking-wide uppercase text-white truncate">—</h2>
+            <p class="text-xs text-slate-300">Zapisane dni: <span id="archiveTotalCount" class="text-sky-400 font-bold">0</span></p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="jumpCalendarToday()" class="min-h-[46px] px-3 rounded-xl bg-sky-500/15 border border-sky-500/40 text-sky-300 font-bold text-xs active:scale-95 transition">Dziś</button>
+            <button type="button" aria-label="Następny miesiąc" onclick="shiftCalendarMonth(1)" class="min-h-[46px] min-w-[46px] rounded-xl bg-[#0B131E] border border-slate-700 text-slate-100 font-bold text-base active:scale-95 transition">▶</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 bg-[#0B131E] p-1.5 rounded-xl border border-slate-700/80">
+          <button type="button" id="calModeSingleBtn" onclick="setCalendarMultiMode(false)" class="min-h-[44px] rounded-lg text-sm font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40">Wybierz 1 dzień</button>
+          <button type="button" id="calModeMultiBtn" onclick="setCalendarMultiMode(true)" class="min-h-[44px] rounded-lg text-sm font-bold transition text-slate-300 border border-transparent">Weekend / kilka dni</button>
+        </div>
+
+        <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase text-slate-300 pt-1">
+          <div>Pn</div><div>Wt</div><div>Śr</div><div>Cz</div><div>Pt</div><div class="text-sky-400">So</div><div class="text-emerald-400">Nd</div>
+        </div>
+
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5"></div>
+      </div>
+
+      <div id="calMultiBar" class="hidden bg-[#141F2E] border border-sky-500/35 rounded-2xl p-3.5 space-y-3 shadow-md">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-200">Wybrane dni na jedną grafikę:</span>
+          <button type="button" onclick="clearCalendarMultiSelection()" class="text-xs font-bold text-slate-400 hover:text-white px-2 py-1">Wyczyść wybór</button>
+        </div>
+        <div id="calMultiChips" class="flex flex-wrap gap-1.5"></div>
+        <button type="button" onclick="openSelectedMultiDays()" class="w-full min-h-[46px] rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm transition">
+          Otwórz wybrane dni w edytorze
+        </button>
+        <button type="button" id="calMultiImportBtn" onclick="openImportPlanModal()" class="w-full min-h-[46px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-emerald-500/45 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition">
+          <span>📥 Wczytaj plan z pliku (na wybrane dni)</span>
+        </button>
+      </div>
+
+      <div id="calSelectedDayCard" class="bg-[#141F2E] border border-slate-800 rounded-2xl p-4 space-y-3 shadow-md"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ZAKŁADKA 1: LOTY (EDYTOR HARMONOGRAMU)                              -->
+    <!-- =================================================================== -->
+    <section id="tab-flights" class="hidden space-y-5">
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" onclick="addNextDay()" class="min-h-[54px] px-4 rounded-2xl bg-[#152236] hover:bg-[#1C2D46] active:scale-[0.98] border-2 border-sky-500/45 text-sky-200 font-bold text-sm flex items-center justify-center gap-2 shadow-md transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span>Dodaj dzień</span>
+        </button>
+
+        <button type="button" onclick="openFlightModal(null)" class="min-h-[54px] px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-500/25 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span>Dodaj lot</span>
+        </button>
+      </div>
+
+      <!-- Baner importu widoczny wyłącznie przy pustym dniu (0 lotów) -->
+      <button type="button" id="flightsImportPlanBtn" onclick="openImportPlanModal()" class="w-full min-h-[50px] px-4 rounded-2xl bg-[#131F30] hover:bg-[#192940] active:scale-[0.99] border border-slate-600/80 text-slate-100 font-bold text-sm flex items-center justify-center gap-2.5 shadow-sm transition">
+        <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+        </svg>
+        <span>Wczytaj plan z pliku / wiadomości</span>
+      </button>
+
+      <div id="daysContainer" class="space-y-6"></div>
+
+      <!-- Rozwijana sekcja: Statusy SP / Informacje -->
+      <div class="bg-gradient-to-br from-[#10203E] to-[#0C172E] border-2 border-blue-500/60 rounded-2xl overflow-hidden shadow-xl shadow-blue-950/35">
+        <button type="button" onclick="toggleStatusesSection()" class="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between text-left active:bg-blue-500/15 transition">
+          <div class="flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-blue-500/25 border border-blue-400/50 flex items-center justify-center text-blue-200 text-sm font-extrabold shrink-0">i</span>
+            <div>
+              <h2 class="text-sm font-extrabold tracking-wide text-blue-100">Statusy SP / Informacje</h2>
+              <p class="text-xs text-blue-200/80">Komunikaty na dole grafiki (<span id="statusCountLabel" class="font-bold text-blue-300">0</span>)</p>
+            </div>
+          </div>
+          <svg id="statusesChevron" class="w-6 h-6 text-blue-300 transition-transform shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        <div id="statusesBody" class="hidden px-4 pb-4 pt-3.5 border-t border-blue-500/30 bg-[#0A1326]/90 space-y-3">
+          <div class="flex gap-2">
+            <input id="newStatusInput" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();addStatus();}" placeholder="np. SP 020 — Gotowy do lotu" class="flex-1 bg-[#070E1C] border border-blue-400/45 rounded-xl px-3.5 text-blue-50 placeholder-blue-200/45 focus:outline-none focus:border-blue-400">
+            <button type="button" onclick="addStatus()" class="min-h-[52px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-extrabold text-sm transition shrink-0">Dodaj</button>
+          </div>
+          <div id="statusesList" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ZAKŁADKA 2: PODGLĄD 9:16 I EKSPORT                                  -->
+    <!-- =================================================================== -->
+    <section id="tab-preview" class="hidden space-y-3">
+      <div class="bg-[#141F2E] border border-slate-800 rounded-2xl p-2 flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="downloadPng()" class="min-h-[38px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+            </svg>
+            <span>Zapisz PNG</span>
+          </button>
+
+          <button type="button" onclick="openShareModal()" class="min-h-[38px] px-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+            </svg>
+            <span>Udostępnij</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <span id="canvasScaleBadge" class="text-[11px] font-bold text-slate-400 px-1.5">100%</span>
+          <button id="toggleSingleDayHeaderBtn" type="button" onclick="toggleSingleDayHeader()" class="min-h-[34px] px-2.5 rounded-lg border text-[11px] font-bold transition">Pasek dnia</button>
+        </div>
+      </div>
+
+      <div class="mx-auto w-full max-w-[390px] aspect-[9/16] rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl bg-[#0A121D]">
+        <canvas id="scheduleCanvas" width="1080" height="1920" class="w-full h-full block"></canvas>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ZAKŁADKA 3: SKANER OCR (GEMINI VISION)                              -->
+    <!-- =================================================================== -->
+    <section id="tab-ocr" class="hidden space-y-4">
+      <div class="bg-[#141F2E] border border-slate-800 rounded-2xl p-4 space-y-4 shadow-md">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-white">Skaner notatek (OCR)</h2>
+            <p class="text-xs text-slate-400">Odczytaj odręczny plan lotów ze zdjęcia do formularzy</p>
+          </div>
+        </div>
+
+        <label for="ocrFileInput" class="flex flex-col items-center justify-center gap-2.5 w-full min-h-[120px] p-5 rounded-2xl border-2 border-dashed border-sky-500/40 bg-[#0B131E]/80 hover:border-sky-400 active:scale-[0.99] cursor-pointer transition text-center">
+          <svg class="w-8 h-8 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          <span class="text-sm font-bold text-sky-300">Wybierz zdjęcie lub zrób aparatem</span>
+          <span class="text-xs text-slate-400">JPG, PNG, HEIC z galerii lub aparatu</span>
+        </label>
+        <input id="ocrFileInput" type="file" accept="image/*" class="hidden" onchange="onOcrFileSelected(event)">
+
+        <div id="ocrPreviewWrapper" class="hidden space-y-3">
+          <div class="relative rounded-xl overflow-hidden border border-slate-700 bg-black/40 max-h-64 flex items-center justify-center">
+            <img id="ocrThumbImg" alt="Podgląd notatki" class="max-h-64 w-auto object-contain">
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="ocrModeReplaceBtn" onclick="setOcrImportMode('replace')" class="min-h-[44px] px-3 rounded-xl border text-xs font-bold transition bg-sky-500/20 border-sky-400 text-sky-300">Zastąp obecny plan</button>
+            <button type="button" id="ocrModeAppendBtn" onclick="setOcrImportMode('append')" class="min-h-[44px] px-3 rounded-xl border text-xs font-bold transition bg-[#0B131E] border-slate-700 text-slate-400">Dopisz do planu</button>
+          </div>
+
+          <button type="button" id="runOcrBtn" onclick="runGeminiOcr()" class="w-full min-h-[52px] px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition">
+            <span id="runOcrSpinner" class="hidden w-5 h-5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></span>
+            <span id="runOcrLabel">Odczytaj harmonogram ze zdjęcia (AI)</span>
+          </button>
+        </div>
+
+        <div id="ocrStatusMsg" class="hidden p-3.5 rounded-xl text-xs font-semibold"></div>
+      </div>
+
+      <!-- Ustawienia API (Google AI Studio) -->
+      <div class="bg-[#141F2E] border border-slate-800 rounded-2xl overflow-hidden">
+        <button type="button" onclick="toggleApiPanel()" class="w-full min-h-[52px] px-4 py-3 flex items-center justify-between text-left">
+          <span class="text-sm font-bold text-slate-200">Ustawienia API (Google AI Studio)</span>
+          <svg id="apiChevron" class="w-5 h-5 text-slate-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        <div id="apiPanelBody" class="hidden px-4 pb-4 pt-1 border-t border-slate-800/80 space-y-3">
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Wklej swój darmowy klucz API z <span class="text-sky-400 font-semibold">aistudio.google.com</span>. Klucz jest przechowywany wyłącznie w pamięci wewnętrznej tego urządzenia.
+          </p>
+          <input id="apiKeyInput" type="password" placeholder="AIzaSy..." class="w-full bg-[#0B131E] border border-slate-700 rounded-xl px-3.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-400">
+          <div class="space-y-1">
+            <label for="apiModelInput" class="block text-xs font-bold text-slate-300">Model Gemini (domyślnie: gemini-3.5-flash-lite)</label>
+            <input id="apiModelInput" type="text" placeholder="gemini-3.5-flash-lite" class="w-full bg-[#0B131E] border border-slate-700 rounded-xl px-3.5 text-white placeholder-slate-500 focus:outline-none focus:border-sky-400">
+          </div>
+          <button type="button" onclick="saveApiKey()" class="w-full min-h-[48px] rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm transition">Zapisz ustawienia API</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- DOLNA NAWIGACJA                                                       -->
+  <!-- ===================================================================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0A111C]/98 backdrop-blur-md border-t border-slate-700/80 pb-safe shadow-2xl">
+    <div class="max-w-xl mx-auto grid grid-cols-4 gap-1.5 px-2 pt-2">
+      <button type="button" id="nav-calendar" onclick="switchTab('calendar')" class="min-h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 transition text-sky-300 bg-sky-500/15 border border-sky-400/35">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        <span class="text-xs font-bold">Kalendarz</span>
+      </button>
+
+      <button type="button" id="nav-flights" onclick="switchTab('flights')" class="min-h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 transition text-slate-300 hover:text-white border border-transparent">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+        <span class="text-xs font-bold">Loty</span>
+      </button>
+
+      <button type="button" id="nav-preview" onclick="switchTab('preview')" class="min-h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 transition text-slate-300 hover:text-white border border-transparent">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        <span class="text-xs font-bold">Podgląd</span>
+      </button>
+
+      <button type="button" id="nav-ocr" onclick="switchTab('ocr')" class="min-h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 transition text-slate-300 hover:text-white border border-transparent">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span class="text-xs font-bold">Skaner</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DODAWANIA / EDYCJI LOTU                                         -->
+  <!-- ===================================================================== -->
+  <div id="flightModal" class="fixed inset-0 z-50 hidden bg-[#09101A] flex flex-col animate-slide-up">
+    <div class="sticky top-0 z-10 bg-[#0E1826]/98 backdrop-blur-md border-b border-slate-700/90 px-4 pb-3.5 pt-safe flex items-center justify-between">
+      <h2 id="flightModalTitle" class="text-lg font-extrabold text-white">Dodaj lot</h2>
+      <button type="button" aria-label="Zamknij" onclick="closeFlightModal()" class="min-h-[46px] min-w-[46px] rounded-xl bg-slate-800 border border-slate-700 text-slate-100 flex items-center justify-center font-bold text-lg active:scale-95">✕</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 max-w-xl w-full mx-auto">
+      <div id="modalDayWrapper" class="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-2">
+        <label for="fDaySelect" class="block text-xs font-extrabold uppercase tracking-wider text-sky-300">Dzień harmonogramu</label>
+        <select id="fDaySelect" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white font-bold focus:outline-none focus:border-sky-400"></select>
+      </div>
+
+      <div class="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">1. Statki powietrzne (SP)</span>
+          <span class="text-[11px] text-slate-400">Zapas automatycznie z „Z”</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="fSpSelect" class="block text-sm font-bold text-slate-200">Nr samolotu</label>
+            <select id="fSpSelect" onchange="toggleCustomAircraftInput('fSpSelect','fSpCustom')" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-bold focus:outline-none focus:border-sky-400"></select>
+            <input id="fSpCustom" type="text" placeholder="np. 016 i 027" class="hidden w-full bg-[#0A121D] border border-sky-400 rounded-xl px-3.5 text-white font-bold placeholder-slate-400 focus:outline-none focus:border-sky-400">
+          </div>
+          <div class="space-y-1.5">
+            <label for="fReserveSpSelect" class="block text-sm font-bold text-slate-200">Nr zapasu</label>
+            <select id="fReserveSpSelect" onchange="toggleCustomAircraftInput('fReserveSpSelect','fReserveSpCustom')" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-bold focus:outline-none focus:border-sky-400"></select>
+            <input id="fReserveSpCustom" type="text" placeholder="np. 015" class="hidden w-full bg-[#0A121D] border border-sky-400 rounded-xl px-3.5 text-white font-bold placeholder-slate-400 focus:outline-none focus:border-sky-400">
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">2. Godziny lotu</span>
+          <span class="text-[11px] text-slate-400">Możesz wpisać też datę</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="fStartTime" class="block text-sm font-bold text-slate-200">Start</label>
+            <input id="fStartTime" type="text" placeholder="np. 08:20" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white font-semibold placeholder-slate-400 focus:outline-none focus:border-sky-400">
+          </div>
+          <div class="space-y-1.5">
+            <label for="fEndTime" class="block text-sm font-bold text-slate-200">Lądowanie / powrót</label>
+            <input id="fEndTime" type="text" placeholder="np. 14:45 lub 16:40 ↓" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white font-semibold placeholder-slate-400 focus:outline-none focus:border-sky-400">
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-4">
+        <div class="border-b border-slate-700/60 pb-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">3. Załoga, trasa i zadanie</span>
+        </div>
+        <div class="space-y-1.5">
+          <label for="fCrew" class="block text-sm font-bold text-slate-200">Skład załogi (po przecinku)</label>
+          <input id="fCrew" type="text" placeholder="np. Kowalski, Nowak" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400">
+        </div>
+        <div class="space-y-1.5">
+          <label for="fRoute" class="block text-sm font-bold text-slate-200">Trasa przelotu</label>
+          <input id="fRoute" type="text" placeholder="np. Kraków – Warszawa – Kraków" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400">
+        </div>
+        <div class="space-y-1.5">
+          <label for="fTask" class="block text-sm font-bold text-slate-200">Dodatkowe informacje / zadanie</label>
+          <input id="fTask" type="text" placeholder="np. Lot szkolny, przebazowanie" class="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400">
+        </div>
+      </div>
+
+      <div class="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3.5">
+        <div class="border-b border-slate-700/60 pb-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-sky-300">4. Oznaczenie zmian kolorem</span>
+        </div>
+        <div id="highlightColorRow" class="grid grid-cols-3 gap-2"></div>
+
+        <div id="highlightTargetsBox" class="hidden pt-3 border-t border-slate-700/70 space-y-2.5">
+          <p class="text-xs font-bold text-slate-200">Zaznacz zmienione pola do podświetlenia:</p>
+          <div id="highlightTargetPills" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <div class="h-4"></div>
+    </div>
+
+    <div class="sticky bottom-0 z-10 bg-[#0E1826]/98 backdrop-blur-md border-t border-slate-700/90 px-4 py-3 pb-safe">
+      <div class="max-w-xl mx-auto flex items-center gap-2.5">
+        <button type="button" id="modalDeleteBtn" onclick="deleteEditingFlight()" class="hidden min-h-[54px] px-4 rounded-2xl bg-rose-950/75 border border-rose-700/70 text-rose-200 font-bold text-sm active:scale-95 transition">Usuń</button>
+        <button type="button" onclick="closeFlightModal()" class="min-h-[54px] px-4 rounded-2xl bg-slate-800 border border-slate-600 text-slate-100 font-bold text-sm active:scale-95 transition">Anuluj</button>
+        <button type="button" onclick="saveFlightModal()" class="flex-1 min-h-[54px] px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-base shadow-lg shadow-sky-500/25 transition">Zapisz lot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL POTWIERDZENIA CZYSZCZENIA WIDOKU ROBOCZEGO                      -->
+  <!-- ===================================================================== -->
+  <div id="confirmClearModal" onclick="if(event.target===this)closeConfirmClearModal()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#141F2E] border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <h3 class="text-base font-extrabold text-white">Wyczyścić widok roboczy?</h3>
+      <p class="text-sm text-slate-300 leading-relaxed">Wyczyści wyłącznie bieżący ekran roboczy i ustawi pusty dzień na jutro. <span class="text-emerald-300 font-semibold">Wszystkie zapisane dni pozostają bezpieczne w Kalendarzu (Archiwum).</span></p>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" onclick="closeConfirmClearModal()" class="min-h-[48px] rounded-xl bg-slate-800 text-slate-200 font-bold text-sm">Anuluj</button>
+        <button type="button" onclick="executeClearAll()" class="min-h-[48px] rounded-xl bg-rose-600 text-white font-extrabold text-sm">Wyczyść widok</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL POTWIERDZENIA USUNIĘCIA DNIA Z ARCHIWUM                         -->
+  <!-- ===================================================================== -->
+  <div id="confirmDeleteArchiveModal" onclick="if(event.target===this)closeDeleteArchiveModal()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#141F2E] border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <h3 class="text-base font-extrabold text-white">Usunąć dzień z archiwum?</h3>
+      <p id="confirmDeleteArchiveDesc" class="text-sm text-slate-300 leading-relaxed">Trwale usuniesz zapisane loty z tego dnia w archiwum kalendarza.</p>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" onclick="closeDeleteArchiveModal()" class="min-h-[48px] rounded-xl bg-slate-800 text-slate-200 font-bold text-sm">Anuluj</button>
+        <button type="button" onclick="executeDeleteArchiveDay()" class="min-h-[48px] rounded-xl bg-rose-600 text-white font-extrabold text-sm">Usuń z archiwum</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL UDOSTĘPNIANIA: GRAFIKA PNG LUB PLIK PLANU .TXT                  -->
+  <!-- ===================================================================== -->
+  <div id="shareModal" onclick="if(event.target===this)closeShareModal()" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="bg-[#131F30] border border-slate-700 rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-slide-up">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-700/80 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-white">Udostępnij harmonogram</h3>
+          <p id="shareModalSubtitle" class="text-xs text-slate-300 mt-0.5">Wybierz co chcesz wysłać na WhatsApp lub Signal</p>
+        </div>
+        <button type="button" aria-label="Zamknij" onclick="closeShareModal()" class="min-h-[42px] min-w-[42px] rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-base active:scale-95">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <button type="button" onclick="sharePng()" class="w-full text-left p-4 rounded-2xl bg-[#0B131E] hover:bg-slate-900 active:scale-[0.99] border-2 border-sky-500/50 flex items-center gap-3.5 transition">
+          <div class="w-12 h-12 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+            </svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-extrabold text-white">Wyślij gotową grafikę PNG (9:16)</div>
+            <div class="text-xs text-slate-300 mt-0.5 leading-snug">Gotowy obraz do publikacji i szybkiego podglądu dla załóg.</div>
+          </div>
+        </button>
+
+        <div class="p-4 rounded-2xl bg-gradient-to-br from-[#0F2422] to-[#0B171D] border-2 border-emerald-500/55 space-y-3">
+          <div class="flex items-start gap-3.5">
+            <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-extrabold text-emerald-200">Wygeneruj plik z planem do wysłania</div>
+              <div class="text-xs text-slate-200 mt-0.5 leading-snug">
+                Tworzy plik <span class="font-bold text-white">.txt</span> z wszystkimi lotami, datami i kolorami zmian. Odbiorca wgra go u siebie przyciskiem <span class="font-bold text-emerald-300">„Wczytaj plan z pliku”</span>.
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="sharePlanFile()" class="min-h-[48px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs transition">Wyślij plik (WhatsApp / Signal)</button>
+            <button type="button" onclick="downloadPlanFile()" class="min-h-[48px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-emerald-500/50 text-emerald-200 font-bold text-xs transition">Pobierz plik .txt</button>
+          </div>
+
+          <button type="button" onclick="copyPlanText()" class="w-full min-h-[46px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 active:scale-95 border border-slate-600/80 text-slate-200 font-bold text-xs transition">
+            Lub skopiuj plan jako wiadomość tekstową
+          </button>
+        </div>
+      </div>
+
+      <button type="button" onclick="closeShareModal()" class="w-full min-h-[48px] rounded-xl bg-slate-800 text-slate-200 font-bold text-sm">Zamknij</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL WCZYTYWANIA PLANU Z PLIKU / WIADOMOŚCI                          -->
+  <!-- ===================================================================== -->
+  <div id="importPlanModal" onclick="if(event.target===this)closeImportPlanModal()" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="bg-[#131F30] border border-slate-700 rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-700/80 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-white">Wczytaj plan z pliku</h3>
+          <p class="text-xs text-slate-300 mt-0.5">Plik wczyta się tylko wtedy, gdy dotyczy zaznaczonego dnia</p>
+        </div>
+        <button type="button" aria-label="Zamknij" onclick="closeImportPlanModal()" class="min-h-[42px] min-w-[42px] rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-base active:scale-95">✕</button>
+      </div>
+
+      <div class="rounded-2xl bg-[#0B131E] border border-sky-500/45 px-3.5 py-3 flex items-start gap-2.5">
+        <span class="text-base leading-none mt-0.5 shrink-0">📅</span>
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-sky-300">Aktywny dzień do wgrania:</div>
+          <div id="importPlanTargetLabel" class="text-sm font-extrabold text-white break-words mt-0.5">—</div>
+        </div>
+      </div>
+
+      <div id="importPlanMismatchBox" class="hidden rounded-2xl bg-rose-950/90 border-2 border-rose-500/80 p-4 space-y-3 shadow-lg">
+        <div class="flex items-start gap-2.5">
+          <span class="w-7 h-7 rounded-full bg-rose-500/25 border border-rose-400/60 flex items-center justify-center text-rose-200 font-black text-sm shrink-0">!</span>
+          <div class="min-w-0">
+            <h4 class="text-sm font-extrabold text-rose-100">Plan dotyczy innego dnia — nie wczytano</h4>
+            <p class="text-xs text-rose-200/90 mt-0.5 leading-snug">Aby uniknąć pomyłki, plik można wgrać tylko na dzień, dla którego został utworzony.</p>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 bg-[#0B131E]/85 border border-rose-500/35 rounded-xl p-3 text-xs">
+          <div class="flex flex-col gap-0.5">
+            <span class="text-slate-400 font-semibold">Zaznaczono obecnie:</span>
+            <span id="mismatchSelectedDates" class="text-slate-200 font-bold">—</span>
+          </div>
+          <div class="h-px bg-rose-500/25 my-1"></div>
+          <div class="flex flex-col gap-0.5">
+            <span class="text-amber-300 font-semibold">Ten plik jest przygotowany na:</span>
+            <span id="mismatchFileDates" class="text-amber-200 font-extrabold text-sm">—</span>
+          </div>
+        </div>
+
+        <button type="button" id="mismatchJumpBtn" onclick="jumpToMismatchedDatesInCalendar()" class="w-full min-h-[50px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-md">
+          📅 Przesuń kalendarz na właściwy dzień
+        </button>
+      </div>
+
+      <div class="space-y-2">
+        <label for="importPlanFileInput" class="flex flex-col items-center justify-center gap-2 w-full min-h-[108px] p-4 rounded-2xl border-2 border-dashed border-emerald-500/55 bg-[#0B131E] hover:border-emerald-400 active:scale-[0.99] cursor-pointer transition text-center">
+          <svg class="w-7 h-7 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          <span class="text-sm font-extrabold text-emerald-300">Wybierz plik z telefonu (.txt / .json)</span>
+          <span class="text-xs text-slate-400">Otrzymany przez WhatsApp, Signal lub z folderu Pobrane</span>
+        </label>
+        <input id="importPlanFileInput" type="file" accept=".txt,.json,text/plain,application/json" class="hidden" onchange="onImportPlanFileSelected(event)">
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="h-px bg-slate-700 flex-1"></div>
+        <span class="text-xs font-bold uppercase text-slate-400">lub wklej wiadomość</span>
+        <div class="h-px bg-slate-700 flex-1"></div>
+      </div>
+
+      <div class="space-y-2.5">
+        <textarea id="importPlanTextarea" rows="4" placeholder="Wklej tutaj skopiowaną wiadomość z planem lotów..." class="w-full bg-[#0A121D] border border-slate-600 rounded-xl p-3 text-white placeholder-slate-400 text-sm focus:outline-none focus:border-sky-400"></textarea>
+        <button type="button" onclick="importPlanFromTextarea()" class="w-full min-h-[50px] rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm transition">Wczytaj wklejony plan</button>
+      </div>
+
+      <button type="button" onclick="closeImportPlanModal()" class="w-full min-h-[46px] rounded-xl bg-slate-800 text-slate-200 font-bold text-sm">Anuluj</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- LOGIKA APLIKACJI (CZYSTY JAVASCRIPT ES6+ — 100% LOKALNIE)             -->
+  <!-- ===================================================================== -->
+  <script>
+    const STORAGE_KEY = 'harmonogram_lotow_prod_v1';
+    const ARCHIVE_STORAGE_KEY = 'harmonogram_lotow_archive_prod_v1';
+    const API_KEY_STORAGE = 'harmonogram_gemini_api_key_v2';
+    const API_MODEL_STORAGE = 'harmonogram_gemini_model_v1';
+    const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    const CANVAS_FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+    const BASE_ACCENT_COLOR = '#38BDF8';
+    const DAY_ACCENT_PALETTE = ['#38BDF8', '#34D399', '#A78BFA', '#F472B6'];
+
+    const HIGHLIGHT_COLORS = [
+      { hex: '', label: 'Brak' },
+      { hex: '#F59E0B', label: 'Bursztynowy' },
+      { hex: '#EF4444', label: 'Czerwony' }
+    ];
+
+    const HIGHLIGHT_TARGETS = [
+      { key: 'card', label: 'Pasek karty' },
+      { key: 'sp', label: 'Nr SP' },
+      { key: 'time', label: 'Godziny' },
+      { key: 'route', label: 'Trasa / Zadanie' },
+      { key: 'crew', label: 'Załoga' }
+    ];
+
+    const AIRCRAFT_LIST = [
+      '011', '012', '013', '014', '015', '016', '017', '018',
+      '020', '021', '022', '023', '024', '025', '026', '027',
+      '0218', '0219', '0220', '0221', '0222', '0223', '0224'
+    ];
+
+    const PL_DAYS = ['NIEDZIELA', 'PONIEDZIAŁEK', 'WTOREK', 'ŚRODA', 'CZWARTEK', 'PIĄTEK', 'SOBOTA'];
+    const PL_MONTHS_NOM = [
+      'STYCZEŃ', 'LUTY', 'MARZEC', 'KWIECIEŃ', 'MAJ', 'CZERWIEC',
+      'LIPIEC', 'SIERPIEŃ', 'WRZESIEŃ', 'PAŹDZIERNIK', 'LISTOPAD', 'GRUDZIEŃ'
+    ];
+    const PL_MONTHS_GEN = [
+      'STYCZNIA', 'LUTEGO', 'MARCA', 'KWIETNIA', 'MAJA', 'CZERWCA',
+      'LIPCA', 'SIERPNIA', 'WRZEŚNIA', 'PAŹDZIERNIKA', 'LISTOPADA', 'GRUDNIA'
+    ];
+
+    const $ = id => document.getElementById(id);
+
+    function safeGetStorage(key) {
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+
+    function safeSetStorage(key, val) {
+      try { localStorage.setItem(key, val); } catch (e) {}
+    }
+
+    function emptyHighlightTargets(defaults = {}) {
+      return {
+        card: Boolean(defaults.card),
+        sp: Boolean(defaults.sp),
+        time: Boolean(defaults.time),
+        route: Boolean(defaults.route),
+        crew: Boolean(defaults.crew)
+      };
+    }
+
+    function getAutoDayColor(dayIndex, totalDays) {
+      return totalDays <= 1 ? BASE_ACCENT_COLOR : DAY_ACCENT_PALETTE[dayIndex % DAY_ACCENT_PALETTE.length];
+    }
+
+    function pluralizeFlights(n) {
+      const mod10 = n % 10;
+      const mod100 = n % 100;
+      if (n === 1) return '1 lot';
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} loty`;
+      return `${n} lotów`;
+    }
+
+    function pluralizeDays(n) {
+      return n === 1 ? '1 dzień' : `${n} dni`;
+    }
+
+    // -----------------------------------------------------------------------
+    // POMOCNIKI DAT I FORMATOWANIA
+    // -----------------------------------------------------------------------
+    function parseIsoDate(isoStr) {
+      if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      }
+      const [y, m, d] = isoStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function toIsoDate(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getIsoWeekNumber(dateObj) {
+      const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    }
+
+    function formatDayHeaderLabel(isoStr) {
+      const d = parseIsoDate(isoStr);
+      return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]}`;
+    }
+
+    function formatDayHeaderFull(isoStr) {
+      const d = parseIsoDate(isoStr);
+      return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()} • TYDZIEŃ ${getIsoWeekNumber(d)}`;
+    }
+
+    function formatDayHeaderCanvas(isoStr) {
+      const d = parseIsoDate(isoStr);
+      return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()} • TYDZ. ${getIsoWeekNumber(d)}`;
+    }
+
+    function cleanBackupSp(val) {
+      return String(val || '').trim().replace(/^[zZ]\s+/, '').trim();
+    }
+
+    function computeScheduleSubtitle(days) {
+      if (!days || days.length === 0) return '';
+      const first = parseIsoDate(days[0].date);
+      const week = getIsoWeekNumber(first);
+      if (days.length === 1) {
+        return `${PL_DAYS[first.getDay()]}, ${first.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} ${first.getFullYear()} / TYDZIEŃ ${week}`;
+      }
+      const last = parseIsoDate(days[days.length - 1].date);
+      const dayNames = `${PL_DAYS[first.getDay()]} – ${PL_DAYS[last.getDay()]}`;
+      if (first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear()) {
+        return `${dayNames}, ${first.getDate()}–${last.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} ${first.getFullYear()} / TYDZIEŃ ${week}`;
+      }
+      return `${dayNames}, ${first.getDate()} ${PL_MONTHS_GEN[first.getMonth()]} – ${last.getDate()} ${PL_MONTHS_GEN[last.getMonth()]} ${last.getFullYear()} / TYDZIEŃ ${week}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function cloneFlights(flights) {
+      return Array.isArray(flights) ? JSON.parse(JSON.stringify(flights)) : [];
+    }
+
+    // -----------------------------------------------------------------------
+    // STAN APLIKACJI I LOKALNE ARCHIWUM
+    // -----------------------------------------------------------------------
+    function getInitialEmptyState() {
+      return {
+        showSingleDayHeader: false,
+        days: [{ id: 'day_' + Date.now(), date: toIsoDate(new Date()), flights: [] }],
+        statuses: []
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = safeGetStorage(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return getInitialEmptyState();
+    }
+
+    function loadArchive() {
+      try {
+        const raw = safeGetStorage(ARCHIVE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      } catch (e) {}
+      const seeded = {};
+      state.days.forEach(d => {
+        if (d.date && Array.isArray(d.flights) && d.flights.length > 0) {
+          seeded[d.date] = { date: d.date, flights: cloneFlights(d.flights), updatedAt: Date.now() };
+        }
+      });
+      safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+
+    let state = loadState();
+    let archive = loadArchive();
+    let activeTab = 'calendar';
+
+    const initialCalDate = parseIsoDate(state.days[0]?.date || toIsoDate(new Date()));
+    let calViewYear = initialCalDate.getFullYear();
+    let calViewMonth = initialCalDate.getMonth();
+    let calSelectedDate = toIsoDate(initialCalDate);
+    let calMultiMode = false;
+    let calMultiDates = [];
+    let calSelectionPending = false;
+    let pendingDeleteArchiveDate = null;
+    let pendingMismatchDates = [];
+
+    let modalEditingContext = null;
+    let modalFormHighlightColor = '';
+    let modalFormHighlightTargets = emptyHighlightTargets();
+
+    let ocrSelectedBase64 = null;
+    let ocrImportMode = 'replace';
+    let bgCacheCanvas = null;
+
+    function persistArchive() {
+      safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(archive));
+    }
+
+    function syncActiveDaysToArchive(allowEmptyRemoval = false) {
+      state.days.forEach(d => {
+        if (!d.date) return;
+        if (d.flights && d.flights.length > 0) {
+          archive[d.date] = { date: d.date, flights: cloneFlights(d.flights), updatedAt: Date.now() };
+        } else if (allowEmptyRemoval && archive[d.date]) {
+          delete archive[d.date];
+        }
+      });
+      persistArchive();
+    }
+
+    function saveState(syncArchive = true, allowEmptyRemoval = false) {
+      safeSetStorage(STORAGE_KEY, JSON.stringify(state));
+      if (syncArchive) syncActiveDaysToArchive(allowEmptyRemoval);
+      renderAll();
+    }
+
+    // -----------------------------------------------------------------------
+    // INICJALIZACJA I MANIFEST PWA
+    // -----------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      initPwaStandaloneSupport();
+      $('apiKeyInput').value = safeGetStorage(API_KEY_STORAGE) || '';
+      $('apiModelInput').value = safeGetStorage(API_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL;
+      populateAircraftDropdowns();
+      renderAll();
+      switchTab('calendar');
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!$('flightModal').classList.contains('hidden')) closeFlightModal();
+      else if (!$('shareModal').classList.contains('hidden')) closeShareModal();
+      else if (!$('importPlanModal').classList.contains('hidden')) closeImportPlanModal();
+      else if (!$('confirmClearModal').classList.contains('hidden')) closeConfirmClearModal();
+      else if (!$('confirmDeleteArchiveModal').classList.contains('hidden')) closeDeleteArchiveModal();
+    });
+
+    function generatePwaPngIcon(size) {
+      try {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0B131E';
+        ctx.fillRect(0, 0, size, size);
+
+        const pad = Math.round(size * 0.08);
+        roundRectPath(ctx, pad, pad, size - pad * 2, size - pad * 2, Math.round(size * 0.22));
+        ctx.fillStyle = '#111D2E';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = Math.max(2, Math.round(size * 0.025));
+        ctx.stroke();
+
+        const iconSize = Math.round(size * 0.56);
+        const offset = Math.round((size - iconSize) / 2);
+        drawAirplaneVector(ctx, offset, offset, iconSize, '#38BDF8');
+        return c.toDataURL('image/png');
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function initPwaStandaloneSupport() {
+      try {
+        const png180 = generatePwaPngIcon(180);
+        const png192 = generatePwaPngIcon(192);
+        const png512 = generatePwaPngIcon(512);
+        if (png180) $('appleTouchIconLink').href = png180;
+        if (png192 && png512) {
+          const manifestObj = {
+            name: 'Harmonogram Lotów',
+            short_name: 'Harmonogram',
+            description: 'Mobilny generator harmonogramu lotów 9:16',
+            start_url: window.location.href.split('#')[0],
+            display: 'standalone',
+            orientation: 'portrait',
+            background_color: '#0B131E',
+            theme_color: '#0B131E',
+            icons: [
+              { src: png192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+              { src: png512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+            ]
+          };
+          $('pwaManifestLink').href = URL.createObjectURL(new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' }));
+        }
+      } catch (e) {}
+    }
+
+    function populateAircraftDropdowns() {
+      const spOpts = AIRCRAFT_LIST.map(n => `<option value="${n}">${n}</option>`).join('');
+      const resOpts = AIRCRAFT_LIST.map(n => `<option value="${n}">Z ${n}</option>`).join('');
+      $('fSpSelect').innerHTML = `<option value="">-- Wybierz SP --</option>${spOpts}<option value="__custom__">Inny / kilka SP...</option>`;
+      $('fReserveSpSelect').innerHTML = `<option value="">Brak zapasu</option>${resOpts}<option value="__custom__">Inny zapas...</option>`;
+    }
+
+    function toggleCustomAircraftInput(selectId, customId) {
+      const isCustom = $(selectId).value === '__custom__';
+      const customEl = $(customId);
+      customEl.classList.toggle('hidden', !isCustom);
+      if (isCustom) customEl.focus();
+    }
+
+    function setAircraftSelectValue(selectId, customId, rawValue) {
+      const sel = $(selectId);
+      const custom = $(customId);
+      if (!rawValue) {
+        sel.value = '';
+        custom.value = '';
+        custom.classList.add('hidden');
+      } else if (AIRCRAFT_LIST.includes(rawValue)) {
+        sel.value = rawValue;
+        custom.value = '';
+        custom.classList.add('hidden');
+      } else {
+        sel.value = '__custom__';
+        custom.value = rawValue;
+        custom.classList.remove('hidden');
+      }
+    }
+
+    function renderAll() {
+      $('headerSubtitleLive').textContent = computeScheduleSubtitle(state.days);
+      renderCalendarView();
+      renderDaysEditor();
+      renderStatusesEditor();
+      updatePreviewControls();
+      if (activeTab === 'preview') renderCanvas();
+    }
+
+    // -----------------------------------------------------------------------
+    // NAWIGACJA I POWIADOMIENIA
+    // -----------------------------------------------------------------------
+    function applyPendingCalendarSelection() {
+      if (!calSelectionPending) return;
+      calSelectionPending = false;
+      const datesToOpen = (calMultiMode && calMultiDates.length > 0)
+        ? [...calMultiDates].sort()
+        : (!calMultiMode && calSelectedDate ? [calSelectedDate] : []);
+      if (datesToOpen.length === 0) return;
+
+      state.days = datesToOpen.map((isoDate, idx) => ({
+        id: 'day_' + Date.now() + '_' + idx,
+        date: isoDate,
+        flights: cloneFlights(archive[isoDate]?.flights)
+      }));
+      saveState(false);
+    }
+
+    function switchTab(tab) {
+      if (activeTab === 'calendar' && (tab === 'flights' || tab === 'preview')) {
+        applyPendingCalendarSelection();
+      }
+      activeTab = tab;
+      ['calendar', 'flights', 'preview', 'ocr'].forEach(t => {
+        $(`tab-${t}`).classList.toggle('hidden', t !== tab);
+        $(`nav-${t}`).className = t === tab
+          ? 'min-h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 transition text-sky-300 bg-sky-500/15 border border-sky-400/35'
+          : 'min-h-[60px] rounded-xl flex flex-col items-center justify-center gap-1 transition text-slate-300 hover:text-white border border-transparent';
+      });
+      if (tab === 'calendar') renderCalendarView();
+      if (tab === 'preview') renderCanvas();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = $('toast');
+      el.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md px-4 py-3 rounded-2xl shadow-2xl border text-sm font-semibold text-center transition-all';
+      if (type === 'success') el.classList.add('bg-emerald-950/95', 'border-emerald-500/50', 'text-emerald-200');
+      else if (type === 'error') el.classList.add('bg-rose-950/95', 'border-rose-500/50', 'text-rose-200');
+      else el.classList.add('bg-slate-900/95', 'border-sky-500/40', 'text-sky-200');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    // -----------------------------------------------------------------------
+    // KALENDARZ I ARCHIWUM (ZAKŁADKA 0)
+    // -----------------------------------------------------------------------
+    function shiftCalendarMonth(delta) {
+      calViewMonth += delta;
+      if (calViewMonth < 0) { calViewMonth = 11; calViewYear--; }
+      else if (calViewMonth > 11) { calViewMonth = 0; calViewYear++; }
+      renderCalendarView();
+    }
+
+    function jumpCalendarToday() {
+      const today = new Date();
+      calViewYear = today.getFullYear();
+      calViewMonth = today.getMonth();
+      calSelectedDate = toIsoDate(today);
+      calSelectionPending = true;
+      renderCalendarView();
+    }
+
+    function setCalendarMultiMode(isMulti) {
+      calMultiMode = isMulti;
+      const activeCls = 'min-h-[44px] rounded-lg text-sm font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40';
+      const idleCls = 'min-h-[44px] rounded-lg text-sm font-bold transition text-slate-300 border border-transparent';
+      $('calModeMultiBtn').className = isMulti ? activeCls : idleCls;
+      $('calModeSingleBtn').className = isMulti ? idleCls : activeCls;
+      if (isMulti && calMultiDates.length === 0 && calSelectedDate) {
+        calMultiDates = [calSelectedDate];
+      }
+      calSelectionPending = isMulti ? calMultiDates.length > 0 : Boolean(calSelectedDate);
+      renderCalendarView();
+    }
+
+    function clearCalendarMultiSelection() {
+      calMultiDates = [];
+      calSelectionPending = false;
+      renderCalendarView();
+    }
+
+    function onCalendarDayClick(isoDate) {
+      if (calMultiMode) {
+        calMultiDates = calMultiDates.includes(isoDate)
+          ? calMultiDates.filter(d => d !== isoDate)
+          : [...calMultiDates, isoDate].sort();
+        calSelectionPending = calMultiDates.length > 0;
+      } else {
+        calSelectedDate = isoDate;
+        calSelectionPending = true;
+      }
+      renderCalendarView();
+    }
+
+    function openSingleDayFromArchive(isoDate, targetTab = 'flights') {
+      calSelectionPending = false;
+      const flightsCopy = cloneFlights(archive[isoDate]?.flights);
+      state.days = [{ id: 'day_' + Date.now(), date: isoDate, flights: flightsCopy }];
+      saveState(false);
+      switchTab(targetTab);
+      showToast(
+        flightsCopy.length
+          ? `Otwarto ${formatDayHeaderLabel(isoDate)} (${pluralizeFlights(flightsCopy.length)}).`
+          : `Otwarto pusty dzień: ${formatDayHeaderLabel(isoDate)}.`,
+        'success'
+      );
+    }
+
+    function appendDayFromArchiveToPlan(isoDate) {
+      calSelectionPending = false;
+      if (state.days.some(d => d.date === isoDate)) {
+        switchTab('flights');
+        showToast('Ten dzień jest już otwarty w bieżącym planie.', 'info');
+        return;
+      }
+      state.days.push({ id: 'day_' + Date.now(), date: isoDate, flights: cloneFlights(archive[isoDate]?.flights) });
+      state.days.sort((a, b) => a.date.localeCompare(b.date));
+      saveState(false);
+      switchTab('flights');
+      showToast(`Dołączono ${formatDayHeaderLabel(isoDate)} do bieżącego planu.`, 'success');
+    }
+
+    function openSelectedMultiDays() {
+      calSelectionPending = false;
+      if (calMultiDates.length === 0) {
+        showToast('Zaznacz przynajmniej jeden dzień w kalendarzu.', 'error');
+        return;
+      }
+      const sorted = [...calMultiDates].sort();
+      state.days = sorted.map((isoDate, idx) => ({
+        id: 'day_' + Date.now() + '_' + idx,
+        date: isoDate,
+        flights: cloneFlights(archive[isoDate]?.flights)
+      }));
+      saveState(false);
+      switchTab('flights');
+      showToast(`Otwarto ${pluralizeDays(sorted.length)} na jednym planie.`, 'success');
+    }
+
+    function openDeleteArchiveModal(isoDate) {
+      pendingDeleteArchiveDate = isoDate;
+      $('confirmDeleteArchiveDesc').textContent = `Trwale usuniesz zapisane loty z dnia ${formatDayHeaderLabel(isoDate)} z archiwum kalendarza.`;
+      $('confirmDeleteArchiveModal').classList.remove('hidden');
+    }
+
+    function closeDeleteArchiveModal() {
+      pendingDeleteArchiveDate = null;
+      $('confirmDeleteArchiveModal').classList.add('hidden');
+    }
+
+    function executeDeleteArchiveDay() {
+      if (!pendingDeleteArchiveDate) return;
+      const targetDate = pendingDeleteArchiveDate;
+      delete archive[targetDate];
+      persistArchive();
+
+      let touchedState = false;
+      state.days.forEach(d => {
+        if (d.date === targetDate && d.flights.length > 0) {
+          d.flights = [];
+          touchedState = true;
+        }
+      });
+
+      closeDeleteArchiveModal();
+      if (touchedState) saveState(false);
+      else renderCalendarView();
+      showToast('Usunięto dzień z archiwum.', 'info');
+    }
+
+    function renderCalendarView() {
+      const gridEl = $('calendarGrid');
+      if (!gridEl) return;
+
+      $('calMonthTitle').textContent = `${PL_MONTHS_NOM[calViewMonth]} ${calViewYear}`;
+      $('archiveTotalCount').textContent = Object.keys(archive).filter(k => archive[k]?.flights?.length > 0).length;
+
+      const todayIso = toIsoDate(new Date());
+      const activeDayDates = new Set(state.days.map(d => d.date));
+      const firstOfMonth = new Date(calViewYear, calViewMonth, 1);
+      const startOffset = (firstOfMonth.getDay() + 6) % 7;
+      const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+
+      let html = '<div class="min-h-[50px]"></div>'.repeat(startOffset);
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${calViewYear}-${String(calViewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const savedCount = archive[iso]?.flights?.length || 0;
+        const multiIdx = calMultiDates.indexOf(iso);
+        const isSelected = calMultiMode ? multiIdx !== -1 : (iso === calSelectedDate);
+
+        let bgClass = 'bg-[#0B131E] border-slate-800 text-slate-200 hover:bg-slate-800/70';
+        let customStyle = '';
+        if (isSelected) {
+          if (calMultiMode) {
+            const col = getAutoDayColor(multiIdx, Math.max(2, calMultiDates.length));
+            customStyle = `background-color:${col}28;border-color:${col};color:#FFFFFF`;
+            bgClass = 'font-extrabold border-2';
+          } else {
+            bgClass = 'bg-sky-500/25 border-2 border-sky-400 text-white font-extrabold';
+          }
+        } else if (savedCount > 0) {
+          bgClass = 'bg-slate-800/80 border-sky-500/45 text-white font-bold';
+        }
+
+        const todayRing = (iso === todayIso && !isSelected) ? 'ring-2 ring-amber-400/75' : '';
+        const badgeHtml = savedCount > 0
+          ? `<span class="text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-full bg-sky-500/25 text-sky-200">${savedCount}</span>`
+          : (activeDayDates.has(iso) ? `<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>` : `<span class="h-[13px]"></span>`);
+
+        html += `
+          <button type="button" onclick="onCalendarDayClick('${iso}')" style="${customStyle}" class="relative min-h-[50px] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95 ${bgClass} ${todayRing}">
+            <span class="text-sm leading-none">${d}</span>
+            ${badgeHtml}
+          </button>`;
+      }
+      gridEl.innerHTML = html;
+
+      const multiBarEl = $('calMultiBar');
+      const dayCardEl = $('calSelectedDayCard');
+
+      if (calMultiMode) {
+        multiBarEl.classList.remove('hidden');
+        dayCardEl.classList.add('hidden');
+        const multiHasFlights = calMultiDates.some(iso => (archive[iso]?.flights?.length || 0) > 0);
+        $('calMultiImportBtn').classList.toggle('hidden', calMultiDates.length === 0 || multiHasFlights);
+
+        $('calMultiChips').innerHTML = calMultiDates.length === 0
+          ? `<span class="text-xs text-slate-400">Dotknij dni w kalendarzu (np. sobotę, niedzielę i poniedziałek).</span>`
+          : calMultiDates.map((iso, idx) => {
+              const col = getAutoDayColor(idx, Math.max(2, calMultiDates.length));
+              const cnt = archive[iso]?.flights?.length || 0;
+              return `<span style="background:${col}22;border-color:${col}66;color:${col}" class="px-2.5 py-1 rounded-lg border text-xs font-bold">${formatDayHeaderLabel(iso)} (${cnt})</span>`;
+            }).join('');
+      } else {
+        multiBarEl.classList.add('hidden');
+        dayCardEl.classList.remove('hidden');
+
+        const selSaved = archive[calSelectedDate]?.flights || [];
+        const count = selSaved.length;
+        const previewRowsHtml = count === 0
+          ? `<p class="text-xs text-slate-400">Brak zapisanych lotów w archiwum dla tego dnia.</p>`
+          : `<div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">` + selSaved.map(f => {
+              const cleanRes = cleanBackupSp(f.reserveSp);
+              const spLabel = cleanRes ? `${escapeHtml(f.sp)} / Z ${escapeHtml(cleanRes)}` : escapeHtml(f.sp || '---');
+              return `
+                <div class="flex items-center justify-between gap-2 bg-[#0B131E] border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                  <span class="font-extrabold text-white shrink-0">LOT ${spLabel}</span>
+                  <span class="text-slate-300 truncate flex-1">${escapeHtml(formatFlightRouteTask(f))}</span>
+                  <span class="font-bold text-sky-300 shrink-0">${escapeHtml(formatFlightTimeDisplay(f))}</span>
+                </div>`;
+            }).join('') + `</div>`;
+
+        dayCardEl.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-sm font-extrabold text-sky-300 uppercase tracking-wide">${formatDayHeaderFull(calSelectedDate)}</div>
+              <p class="text-xs text-slate-300 mt-0.5">${count ? `Zapisane w archiwum: <span class="text-white font-bold">${pluralizeFlights(count)}</span>` : 'Pusty dzień — gotowy do ułożenia lub wczytania planu'}</p>
+            </div>
+            ${count ? `<button type="button" onclick="openDeleteArchiveModal('${calSelectedDate}')" title="Usuń dzień z archiwum" class="min-h-[38px] px-2.5 rounded-xl bg-rose-950/60 border border-rose-700/60 text-rose-200 text-xs font-bold shrink-0 active:scale-95">Usuń</button>` : ''}
+          </div>
+          ${previewRowsHtml}
+          <div class="grid ${count ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-1">
+            <button type="button" onclick="openSingleDayFromArchive('${calSelectedDate}', 'flights')" class="min-h-[48px] px-3 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 font-extrabold text-xs transition">Otwórz / Edytuj</button>
+            <button type="button" onclick="appendDayFromArchiveToPlan('${calSelectedDate}')" class="min-h-[48px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-sky-500/45 text-sky-200 font-bold text-xs transition">+ Dołącz dzień</button>
+            ${count ? `<button type="button" onclick="openSingleDayFromArchive('${calSelectedDate}', 'preview')" class="min-h-[48px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs transition">Podgląd PNG</button>` : ''}
+          </div>
+          ${count === 0 ? `<button type="button" onclick="openImportPlanModal()" class="w-full min-h-[46px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-emerald-500/45 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition"><span>📥 Wczytaj plan z pliku</span></button>` : ''}
+        `;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // EDYTOR DNI I LOTÓW (ZAKŁADKA 1)
+    // -----------------------------------------------------------------------
+    function formatFlightTimeDisplay(f) {
+      const s = (f.startTime || '').trim();
+      const e = (f.endTime || '').trim();
+      if (!s && !e) return '--:--';
+      return (s && e) ? `${s} – ${e}` : (s || e);
+    }
+
+    function formatFlightRouteTask(f) {
+      const t = (f.task || '').trim();
+      const r = (f.route || '').trim();
+      if (t && r) return `${t}, ${r}`;
+      return t || r || '—';
+    }
+
+    function renderDaysEditor() {
+      const container = $('daysContainer');
+      const totalDays = state.days.length;
+      const hasAnyFlights = state.days.some(d => Array.isArray(d.flights) && d.flights.length > 0);
+      $('flightsImportPlanBtn').classList.toggle('hidden', hasAnyFlights);
+
+      container.innerHTML = state.days.map((day, dIdx) => {
+        const dayAccent = getAutoDayColor(dIdx, totalDays);
+        const dayTitleFull = formatDayHeaderFull(day.date);
+        const dayTitleShort = formatDayHeaderLabel(day.date);
+        const flightCount = day.flights.length;
+
+        const flightsHtml = flightCount === 0
+          ? `<div class="py-6 px-4 rounded-2xl border-2 border-dashed border-slate-700/90 bg-[#0B131E]/60 text-center text-sm text-slate-300 font-medium">Brak lotów w tym dniu.<br><span class="text-xs text-slate-400">Kliknij przycisk poniżej, aby dodać pierwszy lot.</span></div>`
+          : day.flights.map((f, fIdx) => {
+              const hlColor = f.highlightColor || '';
+              const t = f.highlightTargets || {};
+              const stripeColor = (hlColor && t.card) ? hlColor : dayAccent;
+              const spColor = (hlColor && t.sp) ? hlColor : '#FFFFFF';
+              const cleanRes = cleanBackupSp(f.reserveSp);
+              const spDisplay = cleanRes ? `${escapeHtml(f.sp)} / Z ${escapeHtml(cleanRes)}` : escapeHtml(f.sp || '---');
+              const hasChanges = Boolean(hlColor && HIGHLIGHT_TARGETS.some(item => t[item.key]));
+              const routeHl = Boolean(hlColor && t.route);
+              const crewHl = Boolean(hlColor && t.crew);
+              const routeBadgeStyle = routeHl ? `background:${hlColor}22;border-color:${hlColor}88;color:${hlColor}` : '';
+              const crewBadgeStyle = crewHl ? `background:${hlColor}22;border-color:${hlColor}88;color:${hlColor}` : '';
+
+              return `
+                <div onclick="openFlightModal('${day.id}', '${f.id}')" style="${(hlColor && t.card) ? `border-color:${hlColor}99` : ''}" class="relative overflow-hidden bg-[#172436] hover:bg-[#1D2D44] active:scale-[0.99] border border-slate-600/75 rounded-2xl p-4 pl-5 cursor-pointer transition shadow-md">
+                  <div class="absolute left-0 top-0 bottom-0 w-2.5" style="background-color:${stripeColor}"></div>
+                  <div class="flex items-start justify-between gap-2.5">
+                    <div class="min-w-0 flex-1 space-y-2.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-700/70">
+                        <div class="text-base font-extrabold tracking-tight text-white">LOT <span style="color:${spColor}">${spDisplay}</span></div>
+                        <div class="text-base font-extrabold px-2.5 py-1 rounded-lg bg-[#0B131E] border border-slate-700/90" style="color:${(hlColor && t.time) ? hlColor : '#FFFFFF'}">🕒 ${escapeHtml(formatFlightTimeDisplay(f))}</div>
+                      </div>
+
+                      <div class="flex items-start gap-2.5">
+                        <span style="${routeBadgeStyle}" class="inline-flex items-center justify-center gap-1.5 w-[94px] shrink-0 py-1 px-2 rounded-lg border text-xs font-bold tracking-wide uppercase ${routeHl ? '' : 'bg-slate-800/80 border-slate-600/70 text-slate-300'}">
+                          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5" fill="currentColor"/><path d="M8 18.5 C15 18.5 9 5.5 16 5.5"/>
+                          </svg>
+                          <span>Trasa</span>
+                        </span>
+                        <p class="text-base font-medium leading-snug break-words flex-1 pt-0.5" style="color:${routeHl ? hlColor : '#E2E8F0'}">${escapeHtml(formatFlightRouteTask(f))}</p>
+                      </div>
+
+                      <div class="flex items-start gap-2.5 pt-1.5 border-t border-slate-700/50">
+                        <span style="${crewBadgeStyle}" class="inline-flex items-center justify-center gap-1.5 w-[94px] shrink-0 py-1 px-2 rounded-lg border text-xs font-bold tracking-wide uppercase ${crewHl ? '' : 'bg-slate-800/80 border-slate-600/70 text-slate-300'}">
+                          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M1 9.5 L8.8 10.5 C9.3 9.2 10.5 8.5 12 8.5 C13.5 8.5 14.7 9.2 15.2 10.5 L23 9.5 L21.4 12 L15.4 12.6 L20 14.2 L18.4 15.8 L14.5 14.8 C13.9 15.6 13 16 12 16 C11 16 10.1 15.6 9.5 14.8 L5.6 15.8 L4 14.2 L8.6 12.6 L2.6 12 Z"/>
+                          </svg>
+                          <span>Załoga</span>
+                        </span>
+                        <div class="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <span class="text-base font-semibold leading-snug break-words" style="color:${crewHl ? hlColor : '#FFFFFF'}">${escapeHtml((f.crew || '').trim() || '–')}</span>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            ${hasChanges ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="background:${hlColor}26;color:${hlColor};border:1px solid ${hlColor}66">Zmiana</span>` : ''}
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-sky-300">✎ Edytuj</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-1.5 shrink-0" onclick="event.stopPropagation()">
+                      <button type="button" aria-label="Przesuń w górę" onclick="moveFlight('${day.id}', ${fIdx}, -1)" ${fIdx === 0 ? 'disabled' : ''} class="w-10 h-10 rounded-xl bg-[#0B131E] border border-slate-700 text-slate-200 text-sm font-bold disabled:opacity-25 active:scale-95 transition">▲</button>
+                      <button type="button" aria-label="Przesuń w dół" onclick="moveFlight('${day.id}', ${fIdx}, 1)" ${fIdx === flightCount - 1 ? 'disabled' : ''} class="w-10 h-10 rounded-xl bg-[#0B131E] border border-slate-700 text-slate-200 text-sm font-bold disabled:opacity-25 active:scale-95 transition">▼</button>
+                    </div>
+                  </div>
+                </div>`;
+            }).join('');
+
+        return `
+          <div class="rounded-3xl overflow-hidden bg-[#0F1927] border-2 shadow-xl" style="border-color:${dayAccent}70">
+            <div class="px-4 py-3.5 border-b border-slate-700/80 space-y-3" style="background: linear-gradient(135deg, ${dayAccent}24 0%, rgba(15, 25, 39, 0.96) 75%);">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${dayAccent}"></span>
+                  <span class="text-sm font-extrabold tracking-wide uppercase truncate" style="color:${dayAccent}">${dayTitleFull}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-[#0B131E]/85 border border-slate-700 text-slate-200">${pluralizeFlights(flightCount)}</span>
+                  ${totalDays > 1 ? `<button type="button" aria-label="Usuń dzień z widoku" onclick="deleteDay('${day.id}')" class="min-h-[38px] min-w-[38px] rounded-xl bg-rose-950/75 text-rose-200 border border-rose-700/60 text-sm font-bold shrink-0 active:scale-95">✕</button>` : ''}
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <label class="text-xs font-bold uppercase tracking-wider text-slate-300 shrink-0">Data:</label>
+                <input type="date" value="${day.date}" onchange="updateDayDate('${day.id}', this.value)" class="flex-1 bg-[#0A111C] border border-slate-600/90 rounded-xl px-3.5 text-white font-bold focus:outline-none focus:border-sky-400">
+              </div>
+            </div>
+
+            <div class="p-3.5 space-y-3.5 bg-[#0C1420]">
+              ${flightsHtml}
+              <button type="button" onclick="openFlightModal('${day.id}', null)" style="border-color:${dayAccent}70;background-color:${dayAccent}14" class="w-full min-h-[54px] rounded-2xl hover:brightness-110 active:scale-[0.99] border-2 text-sm font-extrabold text-white flex items-center justify-center gap-2 transition shadow-sm">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-slate-950 font-black text-base leading-none" style="background-color:${dayAccent}">+</span>
+                <span>Dodaj lot do: ${dayTitleShort}</span>
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function addNextDay() {
+      const maxIso = state.days.map(d => d.date).filter(Boolean).sort().pop();
+      const nextDate = maxIso ? parseIsoDate(maxIso) : new Date();
+      nextDate.setDate(nextDate.getDate() + 1);
+      const nextIso = toIsoDate(nextDate);
+      const loadedFlights = cloneFlights(archive[nextIso]?.flights);
+
+      state.days.push({ id: 'day_' + Date.now(), date: nextIso, flights: loadedFlights });
+      state.days.sort((a, b) => a.date.localeCompare(b.date));
+      saveState(false);
+      showToast(loadedFlights.length ? `Dodano dzień z archiwum (${pluralizeFlights(loadedFlights.length)}).` : 'Dodano kolejny dzień do harmonogramu.', 'success');
+    }
+
+    function updateDayDate(dayId, newIso) {
+      const day = state.days.find(d => d.id === dayId);
+      if (!day || !newIso) return;
+      if (state.days.some(d => d.id !== dayId && d.date === newIso)) {
+        showToast('Ten dzień jest już dodany w bieżącym planie.', 'error');
+        renderDaysEditor();
+        return;
+      }
+      day.date = newIso;
+      if (day.flights.length === 0 && archive[newIso]?.flights?.length > 0) {
+        day.flights = cloneFlights(archive[newIso].flights);
+        showToast(`Wczytano zapisane loty z archiwum dla ${formatDayHeaderLabel(newIso)}.`, 'info');
+      }
+      state.days.sort((a, b) => a.date.localeCompare(b.date));
+      saveState(day.flights.length > 0);
+    }
+
+    function deleteDay(dayId) {
+      if (state.days.length <= 1) return;
+      state.days = state.days.filter(d => d.id !== dayId);
+      saveState(false);
+      showToast('Usunięto dzień z bieżącego widoku (został w archiwum).', 'info');
+    }
+
+    function moveFlight(dayId, index, delta) {
+      const day = state.days.find(d => d.id === dayId);
+      if (!day) return;
+      const target = index + delta;
+      if (target < 0 || target >= day.flights.length) return;
+      [day.flights[index], day.flights[target]] = [day.flights[target], day.flights[index]];
+      saveState();
+    }
+
+    // -----------------------------------------------------------------------
+    // STATUSY SP / INFORMACJE
+    // -----------------------------------------------------------------------
+    function toggleStatusesSection() {
+      $('statusesBody').classList.toggle('hidden');
+      $('statusesChevron').classList.toggle('rotate-180');
+    }
+
+    function addStatus() {
+      const inp = $('newStatusInput');
+      const text = inp.value.trim();
+      if (!text) return;
+      state.statuses.push(text);
+      inp.value = '';
+      saveState(false);
+    }
+
+    function deleteStatus(idx) {
+      state.statuses.splice(idx, 1);
+      saveState(false);
+    }
+
+    function renderStatusesEditor() {
+      $('statusCountLabel').textContent = state.statuses.length;
+      $('statusesList').innerHTML = state.statuses.map((st, idx) => `
+        <div class="flex items-center justify-between gap-2.5 bg-[#0F1E3A] border border-blue-400/40 rounded-xl px-3.5 py-3">
+          <span class="text-sm font-medium text-blue-50 break-words">ⓘ ${escapeHtml(st)}</span>
+          <button type="button" aria-label="Usuń status" onclick="deleteStatus(${idx})" class="min-h-[40px] min-w-[40px] rounded-xl bg-rose-950/75 border border-rose-700/50 text-rose-200 text-sm font-bold shrink-0">✕</button>
+        </div>`).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // MODAL DODAWANIA / EDYCJI LOTU
+    // -----------------------------------------------------------------------
+    function openFlightModal(dayId, flightId = null) {
+      if (!$('fSpSelect').options.length) populateAircraftDropdowns();
+      const day = state.days.find(d => d.id === (dayId || state.days[0].id)) || state.days[0];
+      const existing = flightId ? day.flights.find(f => f.id === flightId) : null;
+      modalEditingContext = existing ? { dayId: day.id, flightId: existing.id } : null;
+
+      const daySelect = $('fDaySelect');
+      daySelect.innerHTML = state.days.map(d => `<option value="${d.id}">${formatDayHeaderLabel(d.date)}</option>`).join('');
+      daySelect.value = day.id;
+      $('modalDayWrapper').classList.toggle('hidden', state.days.length <= 1);
+      $('flightModalTitle').textContent = existing ? `Edycja lotu ${existing.sp}` : 'Dodaj nowy lot';
+
+      setAircraftSelectValue('fSpSelect', 'fSpCustom', existing ? (existing.sp || '').trim() : '');
+      setAircraftSelectValue('fReserveSpSelect', 'fReserveSpCustom', existing ? cleanBackupSp(existing.reserveSp) : '');
+
+      $('fStartTime').value = existing?.startTime || '';
+      $('fEndTime').value = existing?.endTime || '';
+      $('fCrew').value = existing?.crew || '';
+      $('fRoute').value = existing?.route || '';
+      $('fTask').value = existing?.task || '';
+
+      modalFormHighlightColor = existing?.highlightColor || '';
+      modalFormHighlightTargets = existing?.highlightTargets
+        ? emptyHighlightTargets(existing.highlightTargets)
+        : emptyHighlightTargets({ card: true, sp: true });
+
+      $('modalDeleteBtn').classList.toggle('hidden', !existing);
+      syncModalTogglesUI();
+      $('flightModal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeFlightModal() {
+      $('flightModal').classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function selectModalHighlightColor(hex) {
+      const wasEmpty = !modalFormHighlightColor;
+      modalFormHighlightColor = hex;
+      if (hex && (wasEmpty || !Object.values(modalFormHighlightTargets).some(Boolean))) {
+        modalFormHighlightTargets = emptyHighlightTargets({ card: true, sp: true });
+      }
+      syncModalTogglesUI();
+    }
+
+    function toggleModalHighlightTarget(key) {
+      modalFormHighlightTargets[key] = !modalFormHighlightTargets[key];
+      syncModalTogglesUI();
+    }
+
+    function syncModalTogglesUI() {
+      $('highlightColorRow').innerHTML = HIGHLIGHT_COLORS.map(c => {
+        const isSelected = modalFormHighlightColor === c.hex;
+        if (!c.hex) {
+          return `<button type="button" onclick="selectModalHighlightColor('')" class="min-h-[52px] px-3 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-2 transition ${isSelected ? 'bg-sky-500/20 border-sky-400 text-sky-200' : 'bg-[#0A121D] border-slate-700 text-slate-300'}"><span>Brak</span></button>`;
+        }
+        const styleStr = isSelected ? `background-color:${c.hex}26;border-color:${c.hex};color:${c.hex}` : '';
+        return `
+          <button type="button" onclick="selectModalHighlightColor('${c.hex}')" style="${styleStr}" class="min-h-[52px] px-3 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-2 transition ${isSelected ? '' : 'bg-[#0A121D] border-slate-700 text-slate-200'}">
+            <span class="w-4 h-4 rounded-full shrink-0" style="background-color:${c.hex}"></span>
+            <span>${c.label}</span>
+          </button>`;
+      }).join('');
+
+      const targetsBox = $('highlightTargetsBox');
+      if (modalFormHighlightColor) {
+        targetsBox.classList.remove('hidden');
+        $('highlightTargetPills').innerHTML = HIGHLIGHT_TARGETS.map(t => {
+          const active = Boolean(modalFormHighlightTargets[t.key]);
+          const styleStr = active ? `background-color:${modalFormHighlightColor}26;border-color:${modalFormHighlightColor};color:${modalFormHighlightColor}` : '';
+          return `<button type="button" onclick="toggleModalHighlightTarget('${t.key}')" style="${styleStr}" class="min-h-[50px] px-4 rounded-xl border-2 text-sm font-bold transition ${active ? '' : 'bg-[#0A121D] border-slate-700 text-slate-300'}">${active ? '✓ ' : ''}${t.label}</button>`;
+        }).join('');
+      } else {
+        targetsBox.classList.add('hidden');
+      }
+    }
+
+    function saveFlightModal() {
+      const targetDayId = $('fDaySelect').value || state.days[0].id;
+      const spSelVal = $('fSpSelect').value;
+      const sp = (spSelVal === '__custom__' ? $('fSpCustom').value : spSelVal).trim();
+      const resSelVal = $('fReserveSpSelect').value;
+      const reserveSp = cleanBackupSp(resSelVal === '__custom__' ? $('fReserveSpCustom').value : resSelVal);
+      const startTime = $('fStartTime').value.trim();
+      const endTime = $('fEndTime').value.trim();
+      const crew = $('fCrew').value.trim();
+      const route = $('fRoute').value.trim();
+      const task = $('fTask').value.trim();
+
+      if (!sp && !route && !task) {
+        showToast('Wpisz przynajmniej numer SP, trasę lub zadanie.', 'error');
+        return;
+      }
+
+      const flightObj = {
+        id: modalEditingContext ? modalEditingContext.flightId : ('fl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        sp: sp || '---',
+        reserveSp,
+        startTime,
+        endTime,
+        route,
+        task,
+        crew,
+        highlightColor: modalFormHighlightColor,
+        highlightTargets: modalFormHighlightColor ? emptyHighlightTargets(modalFormHighlightTargets) : emptyHighlightTargets()
+      };
+
+      let allowEmptyRemoval = false;
+      if (modalEditingContext) {
+        if (modalEditingContext.dayId !== targetDayId) {
+          const oldDay = state.days.find(d => d.id === modalEditingContext.dayId);
+          if (oldDay) oldDay.flights = oldDay.flights.filter(f => f.id !== modalEditingContext.flightId);
+          const newDay = state.days.find(d => d.id === targetDayId);
+          if (newDay) newDay.flights.push(flightObj);
+          allowEmptyRemoval = true;
+        } else {
+          const curDay = state.days.find(d => d.id === targetDayId);
+          if (curDay) {
+            const idx = curDay.flights.findIndex(f => f.id === modalEditingContext.flightId);
+            if (idx !== -1) curDay.flights[idx] = flightObj;
+          }
+        }
+        showToast('Zapisano zmiany w locie.', 'success');
+      } else {
+        const destDay = state.days.find(d => d.id === targetDayId) || state.days[0];
+        destDay.flights.push(flightObj);
+        showToast('Dodano nowy lot.', 'success');
+      }
+
+      closeFlightModal();
+      saveState(true, allowEmptyRemoval);
+    }
+
+    function deleteEditingFlight() {
+      if (!modalEditingContext) return;
+      const day = state.days.find(d => d.id === modalEditingContext.dayId);
+      if (day) day.flights = day.flights.filter(f => f.id !== modalEditingContext.flightId);
+      closeFlightModal();
+      saveState(true, true);
+      showToast('Usunięto lot.', 'info');
+    }
+
+    // -----------------------------------------------------------------------
+    // CZYSZCZENIE WIDOKU ROBOCZEGO (ZACHOWUJE ARCHIWUM)
+    // -----------------------------------------------------------------------
+    function openConfirmClearModal() { $('confirmClearModal').classList.remove('hidden'); }
+    function closeConfirmClearModal() { $('confirmClearModal').classList.add('hidden'); }
+
+    function executeClearAll() {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      state = {
+        showSingleDayHeader: false,
+        days: [{ id: 'day_' + Date.now(), date: toIsoDate(tomorrow), flights: [] }],
+        statuses: []
+      };
+      closeConfirmClearModal();
+      saveState(false);
+      showToast('Wyczyszczono widok roboczy. Zapisane dni są w Kalendarzu.', 'info');
+    }
+
+    // -----------------------------------------------------------------------
+    // PODGLĄD, EKSPORT PNG I UDOSTĘPNIANIE PLIKU PLANU
+    // -----------------------------------------------------------------------
+    function toggleSingleDayHeader() {
+      state.showSingleDayHeader = !state.showSingleDayHeader;
+      saveState(false);
+    }
+
+    function updatePreviewControls() {
+      const btn = $('toggleSingleDayHeaderBtn');
+      if (state.days.length > 1) {
+        btn.textContent = 'Paski dni: Auto';
+        btn.className = 'min-h-[34px] px-2.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-300 text-[11px] font-bold opacity-75 pointer-events-none';
+      } else if (state.showSingleDayHeader) {
+        btn.textContent = 'Pasek: Wł.';
+        btn.className = 'min-h-[34px] px-2.5 rounded-lg border border-sky-400 bg-sky-500/20 text-sky-300 text-[11px] font-bold';
+      } else {
+        btn.textContent = 'Pasek: Ukryty';
+        btn.className = 'min-h-[34px] px-2.5 rounded-lg border border-slate-700 bg-[#0B131E] text-slate-400 text-[11px] font-bold';
+      }
+    }
+
+    function getPngFilename() {
+      return `harmonogram-lotow-${state.days[0]?.date || toIsoDate(new Date())}.png`;
+    }
+
+    function getPlanFilename() {
+      const firstDate = state.days[0]?.date || toIsoDate(new Date());
+      const lastDate = state.days[state.days.length - 1]?.date || firstDate;
+      return (state.days.length > 1 && lastDate !== firstDate)
+        ? `plan-lotow-${firstDate}_${lastDate}.txt`
+        : `plan-lotow-${firstDate}.txt`;
+    }
+
+    function openShareModal() {
+      renderCanvas();
+      const totalFlights = state.days.reduce((sum, d) => sum + (d.flights?.length || 0), 0);
+      $('shareModalSubtitle').textContent = `${computeScheduleSubtitle(state.days)} • ${pluralizeFlights(totalFlights)}`;
+      $('shareModal').classList.remove('hidden');
+    }
+
+    function closeShareModal() { $('shareModal').classList.add('hidden'); }
+
+    function buildSharePlanText() {
+      const payload = {
+        format: 'HARMONOGRAM_LOTOW_PLAN',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        showSingleDayHeader: Boolean(state.showSingleDayHeader),
+        days: state.days,
+        statuses: state.statuses || []
+      };
+      return [
+        '=== HARMONOGRAM LOTÓW — PLIK DO EDYCJI ===',
+        computeScheduleSubtitle(state.days),
+        'Zaznacz dokładnie ten dzień w Kalendarzu w aplikacji Harmonogram Lotów -> Wczytaj plan z pliku.',
+        '---DANE-START---',
+        JSON.stringify(payload),
+        '---DANE-KONIEC---'
+      ].join('\n');
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function downloadPlanFile() {
+      const filename = getPlanFilename();
+      triggerBlobDownload(new Blob([buildSharePlanText()], { type: 'text/plain;charset=utf-8' }), filename);
+      closeShareModal();
+      showToast(`Zapisano plik ${filename} — możesz wysłać go na WhatsApp lub Signal.`, 'success');
+    }
+
+    async function sharePlanFile() {
+      const filename = getPlanFilename();
+      try {
+        const file = new File([buildSharePlanText()], filename, { type: 'text/plain;charset=utf-8' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: 'Plan lotów do edycji',
+            text: `Edytowalny harmonogram: ${computeScheduleSubtitle(state.days)}`
+          });
+          closeShareModal();
+          showToast('Udostępniono plik z planem lotów.', 'success');
+          return;
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+      }
+      downloadPlanFile();
+    }
+
+    async function copyPlanText() {
+      const content = buildSharePlanText();
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(content);
+          copied = true;
+        }
+      } catch (e) {}
+
+      if (!copied) {
+        const ta = document.createElement('textarea');
+        ta.value = content;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, content.length);
+        try { copied = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      closeShareModal();
+      showToast(
+        copied ? 'Skopiowano plan! Możesz go wysłać przez WhatsApp lub Signal.' : 'Nie udało się skopiować — pobierz plik .txt i wyślij jako załącznik.',
+        copied ? 'success' : 'error'
+      );
+    }
+
+    function downloadPng() {
+      renderCanvas();
+      $('scheduleCanvas').toBlob(blob => {
+        if (!blob) return;
+        triggerBlobDownload(blob, getPngFilename());
+        showToast('Zapisano obraz PNG (1080×1920).', 'success');
+      }, 'image/png');
+    }
+
+    function sharePng() {
+      closeShareModal();
+      renderCanvas();
+      $('scheduleCanvas').toBlob(async blob => {
+        if (!blob) return;
+        try {
+          const file = new File([blob], getPngFilename(), { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'Harmonogram lotów', text: computeScheduleSubtitle(state.days) });
+            showToast('Udostępniono grafikę.', 'success');
+            return;
+          }
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+        }
+        showToast('Przeglądarka nie obsługuje udostępniania plików — pobieram PNG.', 'info');
+        triggerBlobDownload(blob, getPngFilename());
+      }, 'image/png');
+    }
+
+    // -----------------------------------------------------------------------
+    // IMPORT PLANU Z PLIKU (Z BLOKADĄ ZGODNOŚCI DATY)
+    // -----------------------------------------------------------------------
+    function getCurrentImportTargetDates() {
+      if (activeTab === 'calendar') {
+        return calMultiMode ? [...new Set(calMultiDates)].sort() : (calSelectedDate ? [calSelectedDate] : []);
+      }
+      return [...new Set(state.days.map(d => d.date).filter(Boolean))].sort();
+    }
+
+    function formatDatesListHuman(isoDates) {
+      if (!isoDates || isoDates.length === 0) return 'Brak wybranego dnia';
+      return isoDates.length === 1 ? formatDayHeaderFull(isoDates[0]) : isoDates.map(formatDayHeaderLabel).join(' • ');
+    }
+
+    function openImportPlanModal() {
+      const targetDates = getCurrentImportTargetDates();
+      if (targetDates.length === 0) {
+        showToast('Najpierw zaznacz w kalendarzu dzień (lub dni), na który chcesz wgrać plan.', 'error');
+        return;
+      }
+
+      const hasExistingFlights = activeTab === 'calendar'
+        ? targetDates.some(iso => (archive[iso]?.flights?.length || 0) > 0)
+        : state.days.some(d => Array.isArray(d.flights) && d.flights.length > 0);
+
+      if (hasExistingFlights) {
+        showToast('Aby wczytać plan z pliku, dzień musi być pusty — usuń najpierw dodane loty.', 'error');
+        return;
+      }
+
+      $('importPlanTextarea').value = '';
+      $('importPlanFileInput').value = '';
+      $('importPlanTargetLabel').textContent = formatDatesListHuman(targetDates);
+      $('importPlanMismatchBox').classList.add('hidden');
+      pendingMismatchDates = [];
+      $('importPlanModal').classList.remove('hidden');
+    }
+
+    function closeImportPlanModal() { $('importPlanModal').classList.add('hidden'); }
+
+    function jumpToMismatchedDatesInCalendar() {
+      if (!pendingMismatchDates.length) return;
+      const target = [...pendingMismatchDates].sort();
+      const firstDate = parseIsoDate(target[0]);
+
+      calViewYear = firstDate.getFullYear();
+      calViewMonth = firstDate.getMonth();
+      calSelectedDate = target[0];
+      calMultiDates = target.length > 1 ? target : [];
+      calSelectionPending = true;
+
+      closeImportPlanModal();
+      setCalendarMultiMode(target.length > 1);
+      switchTab('calendar');
+
+      const humanTarget = target.length === 1
+        ? formatDayHeaderLabel(target[0])
+        : target.map(formatDayHeaderLabel).join(' + ');
+      showToast(`Przesunięto kalendarz na: ${humanTarget}. Możesz teraz bezpiecznie wczytać plik.`, 'info');
+    }
+
+    function onImportPlanFileSelected(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => processImportedPlanText(String(e.target?.result || ''));
+      reader.onerror = () => showToast('Nie udało się odczytać wybranego pliku.', 'error');
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function importPlanFromTextarea() {
+      const text = $('importPlanTextarea').value.trim();
+      if (!text) {
+        showToast('Wklej najpierw wiadomość z planem lotów albo wybierz plik.', 'error');
+        return;
+      }
+      processImportedPlanText(text);
+    }
+
+    function processImportedPlanText(rawText) {
+      try {
+        let jsonStr = rawText.trim();
+        const startMarker = '---DANE-START---';
+        const endMarker = '---DANE-KONIEC---';
+        const sIdx = jsonStr.indexOf(startMarker);
+        const eIdx = jsonStr.indexOf(endMarker);
+        if (sIdx !== -1 && eIdx !== -1 && eIdx > sIdx) {
+          jsonStr = jsonStr.slice(sIdx + startMarker.length, eIdx).trim();
+        } else {
+          const firstBrace = jsonStr.indexOf('{');
+          const lastBrace = jsonStr.lastIndexOf('}');
+          if (firstBrace !== -1 && lastBrace > firstBrace) jsonStr = jsonStr.slice(firstBrace, lastBrace + 1);
+        }
+
+        const parsed = JSON.parse(jsonStr);
+        if (!parsed || !Array.isArray(parsed.days) || parsed.days.length === 0) {
+          throw new Error('Brak poprawnych dni w pliku planu.');
+        }
+
+        const sanitizedDays = parsed.days.map((d, dIdx) => ({
+          id: 'day_imp_' + Date.now() + '_' + dIdx,
+          date: /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? d.date : toIsoDate(new Date()),
+          flights: Array.isArray(d.flights) ? d.flights.map((f, fIdx) => ({
+            id: 'fl_imp_' + Date.now() + '_' + dIdx + '_' + fIdx,
+            sp: String(f.sp || '---').trim(),
+            reserveSp: cleanBackupSp(f.reserveSp),
+            startTime: String(f.startTime || '').trim(),
+            endTime: String(f.endTime || '').trim(),
+            route: String(f.route || '').trim(),
+            task: String(f.task || '').trim(),
+            crew: String(f.crew || '').trim(),
+            highlightColor: (f.highlightColor === '#F59E0B' || f.highlightColor === '#EF4444') ? f.highlightColor : '',
+            highlightTargets: emptyHighlightTargets(f.highlightTargets)
+          })) : []
+        })).sort((a, b) => a.date.localeCompare(b.date));
+
+        const importedDates = [...new Set(sanitizedDays.map(d => d.date))].sort();
+        const targetDates = getCurrentImportTargetDates();
+        const datesMatch = targetDates.length === importedDates.length && targetDates.every((d, i) => d === importedDates[i]);
+
+        if (!datesMatch) {
+          pendingMismatchDates = importedDates;
+          $('mismatchSelectedDates').textContent = formatDatesListHuman(targetDates);
+          $('mismatchFileDates').textContent = formatDatesListHuman(importedDates);
+          $('mismatchJumpBtn').textContent = importedDates.length === 1
+            ? `📅 Przesuń kalendarz na: ${formatDayHeaderLabel(importedDates[0])}`
+            : `📅 Zaznacz w kalendarzu: ${importedDates.map(formatDayHeaderLabel).join(' + ')}`;
+          const mismatchBox = $('importPlanMismatchBox');
+          mismatchBox.classList.remove('hidden');
+          mismatchBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          $('importPlanFileInput').value = '';
+          showToast('Nie na ten dzień — przesuń kalendarz na właściwą datę.', 'error');
+          return;
+        }
+
+        state.days = sanitizedDays;
+        state.statuses = Array.isArray(parsed.statuses) ? parsed.statuses.map(s => String(s || '').trim()).filter(Boolean) : [];
+        if (typeof parsed.showSingleDayHeader === 'boolean') state.showSingleDayHeader = parsed.showSingleDayHeader;
+
+        const firstImported = parseIsoDate(sanitizedDays[0].date);
+        calViewYear = firstImported.getFullYear();
+        calViewMonth = firstImported.getMonth();
+        calSelectedDate = sanitizedDays[0].date;
+        calSelectionPending = false;
+
+        closeImportPlanModal();
+        saveState(true);
+        switchTab('flights');
+
+        const totalFlights = sanitizedDays.reduce((sum, d) => sum + d.flights.length, 0);
+        showToast(`Wczytano plan (${pluralizeDays(sanitizedDays.length)}, ${pluralizeFlights(totalFlights)}) i zapisano w Kalendarzu.`, 'success');
+      } catch (err) {
+        showToast('Nieprawidłowy plik lub tekst planu. Upewnij się, że wybrano plik z tej aplikacji.', 'error');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SKANER OCR GEMINI VISION (ZAKŁADKA 3)
+    // -----------------------------------------------------------------------
+    function toggleApiPanel() {
+      $('apiPanelBody').classList.toggle('hidden');
+      $('apiChevron').classList.toggle('rotate-180');
+    }
+
+    function saveApiKey() {
+      const key = $('apiKeyInput').value.trim();
+      const rawModel = $('apiModelInput').value.trim().replace(/^models\//, '');
+      const model = rawModel || DEFAULT_GEMINI_MODEL;
+      $('apiModelInput').value = model;
+      safeSetStorage(API_KEY_STORAGE, key);
+      safeSetStorage(API_MODEL_STORAGE, model);
+      showToast(key ? `Zapisano ustawienia API (${model}).` : 'Wyczyszczono własny klucz API.', 'success');
+      $('apiPanelBody').classList.add('hidden');
+    }
+
+    function setOcrImportMode(mode) {
+      ocrImportMode = mode;
+      const activeCls = 'min-h-[44px] px-3 rounded-xl border text-xs font-bold transition bg-sky-500/20 border-sky-400 text-sky-300';
+      const idleCls = 'min-h-[44px] px-3 rounded-xl border text-xs font-bold transition bg-[#0B131E] border-slate-700 text-slate-400';
+      $('ocrModeReplaceBtn').className = mode === 'replace' ? activeCls : idleCls;
+      $('ocrModeAppendBtn').className = mode === 'append' ? activeCls : idleCls;
+    }
+
+    async function onOcrFileSelected(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const { dataUrl, base64 } = await resizeImageFile(file, 1600);
+        ocrSelectedBase64 = base64;
+        $('ocrThumbImg').src = dataUrl;
+        $('ocrPreviewWrapper').classList.remove('hidden');
+        $('ocrStatusMsg').classList.add('hidden');
+      } catch (err) {
+        showToast('Nie udało się wczytać zdjęcia.', 'error');
+      }
+    }
+
+    function resizeImageFile(file, maxDim) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            let { width: w, height: h } = img;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = c.toDataURL('image/jpeg', 0.88);
+            resolve({ dataUrl, base64: dataUrl.split(',')[1] });
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+      for (let i = 0; i <= retries; i++) {
+        const res = await fetch(url, options);
+        if (res.ok || (res.status !== 429 && res.status < 500) || i === retries) return res;
+        await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+      }
+    }
+
+    async function runGeminiOcr() {
+      if (!ocrSelectedBase64) {
+        showToast('Najpierw wybierz zdjęcie notatki.', 'error');
+        return;
+      }
+
+      const statusBox = $('ocrStatusMsg');
+      if (!navigator.onLine) {
+        statusBox.textContent = 'Brak połączenia z internetem. Edycja lotów, kalendarz i generowanie PNG działają w 100% offline — do skanera AI OCR włącz na chwilę internet.';
+        statusBox.className = 'p-3.5 rounded-xl text-xs font-semibold bg-rose-950/70 border border-rose-500/40 text-rose-200';
+        statusBox.classList.remove('hidden');
+        showToast('Skaner OCR wymaga połączenia z internetem.', 'error');
+        return;
+      }
+
+      const btn = $('runOcrBtn');
+      const spinner = $('runOcrSpinner');
+      const label = $('runOcrLabel');
+      btn.disabled = true;
+      spinner.classList.remove('hidden');
+      label.textContent = 'Analizuję zdjęcie przez Gemini AI...';
+      statusBox.classList.add('hidden');
+
+      try {
+        const apiKey = (safeGetStorage(API_KEY_STORAGE) || '').trim();
+        if (!apiKey) {
+          throw new Error('Brak zapisanego klucza API. Otwórz „Ustawienia API” poniżej i wklej swój klucz z Google AI Studio.');
+        }
+        const model = (safeGetStorage(API_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL).trim().replace(/^models\//, '') || DEFAULT_GEMINI_MODEL;
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const todayIso = toIsoDate(new Date());
+
+        const payload = {
+          systemInstruction: {
+            parts: [{
+              text: `Jesteś precyzyjnym asystentem OCR dla polskiego harmonogramu lotów.
+Odczytaj odręczne lub drukowane notatki ze zdjęcia i zwróć wyłącznie poprawny JSON zgodny ze schematem.
+Zasady:
+- Zachowaj wszystkie polskie znaki diakrytyczne (ą, ć, ę, ł, ń, ó, ś, ź, ż) w trasach, zadaniach i nazwiskach załóg.
+- Ujednolicaj pisownię baz lotniczych (np. "Ramstein" przez jedno "m").
+- Jeśli samolot ma zapas (np. "016 / z 015" lub "027 / 015"), ustaw sp="016" i reserveSp="015" (bez litery Z).
+- Dla przylotu/powrotu z jedną godziną (np. "16:40 powrót") ustaw isArrivalOnly=true i startTime="16:40".
+- Jeśli brak roku na notatce, użyj bieżącej daty odniesienia: ${todayIso}.`
+            }]
+          },
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: 'Odczytaj wszystkie dni, loty i ewentualne statusy SP z tego zdjęcia harmonogramu.' },
+              { inlineData: { mimeType: 'image/jpeg', data: ocrSelectedBase64 } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                days: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      date: { type: 'STRING', description: 'Data w formacie YYYY-MM-DD' },
+                      flights: {
+                        type: 'ARRAY',
+                        items: {
+                          type: 'OBJECT',
+                          properties: {
+                            sp: { type: 'STRING' },
+                            reserveSp: { type: 'STRING' },
+                            startTime: { type: 'STRING' },
+                            endTime: { type: 'STRING' },
+                            isArrivalOnly: { type: 'BOOLEAN' },
+                            route: { type: 'STRING' },
+                            task: { type: 'STRING' },
+                            crew: { type: 'STRING' }
+                          },
+                          required: ['sp', 'startTime', 'route', 'crew']
+                        }
+                      }
+                    },
+                    required: ['date', 'flights']
+                  }
+                },
+                statuses: { type: 'ARRAY', items: { type: 'STRING' } }
+              },
+              required: ['days']
+            }
+          }
+        };
+
+        const res = await fetchWithBackoff(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        let result = null;
+        try {
+          result = await res.json();
+        } catch (parseErr) {
+          throw new Error(`Serwer API zwrócił nieprawidłową odpowiedź (HTTP ${res.status}).`);
+        }
+        if (result?.error) throw new Error(result.error.message || 'Błąd API Gemini');
+
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error('Model nie zwrócił danych.');
+
+        const parsed = JSON.parse(text);
+        if (!Array.isArray(parsed.days) || parsed.days.length === 0) {
+          throw new Error('Nie znaleziono żadnych lotów na zdjęciu.');
+        }
+
+        const newDays = parsed.days.map((d, dIdx) => ({
+          id: 'day_ocr_' + Date.now() + '_' + dIdx,
+          date: /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? d.date : todayIso,
+          flights: (d.flights || []).map((f, fIdx) => {
+            const rawStart = (f.startTime || '').trim();
+            const rawEnd = (f.endTime || '').trim();
+            const isArr = Boolean(f.isArrivalOnly);
+            return {
+              id: 'fl_ocr_' + Date.now() + '_' + dIdx + '_' + fIdx,
+              sp: (f.sp || '---').trim(),
+              reserveSp: cleanBackupSp(f.reserveSp),
+              startTime: isArr ? '' : rawStart,
+              endTime: isArr ? (rawStart.includes('↓') ? rawStart : `${rawStart} ↓`.trim()) : rawEnd,
+              route: (f.route || '').trim(),
+              task: (f.task || '').trim(),
+              crew: (f.crew || '').trim(),
+              highlightColor: '',
+              highlightTargets: emptyHighlightTargets()
+            };
+          })
+        }));
+
+        if (ocrImportMode === 'replace') {
+          state.days = newDays.sort((a, b) => a.date.localeCompare(b.date));
+          state.statuses = Array.isArray(parsed.statuses) ? [...new Set(parsed.statuses.map(s => String(s || '').trim()).filter(Boolean))] : [];
+        } else {
+          newDays.forEach(nd => {
+            const existingDay = state.days.find(d => d.date === nd.date);
+            if (existingDay) existingDay.flights.push(...nd.flights);
+            else state.days.push(nd);
+          });
+          state.days.sort((a, b) => a.date.localeCompare(b.date));
+          if (Array.isArray(parsed.statuses)) {
+            const mergedStatuses = [...state.statuses, ...parsed.statuses.map(s => String(s || '').trim()).filter(Boolean)];
+            state.statuses = [...new Set(mergedStatuses)];
+          }
+        }
+
+        const firstOcrDate = parseIsoDate(state.days[0].date);
+        calViewYear = firstOcrDate.getFullYear();
+        calViewMonth = firstOcrDate.getMonth();
+        calSelectedDate = state.days[0].date;
+
+        saveState();
+        switchTab('flights');
+        const totalImported = newDays.reduce((sum, d) => sum + d.flights.length, 0);
+        showToast(`Odczytano ${pluralizeFlights(totalImported)}! Sprawdź nazwiska i zapisz PNG.`, 'success');
+      } catch (err) {
+        const hasKey = Boolean((safeGetStorage(API_KEY_STORAGE) || '').trim());
+        statusBox.textContent = hasKey
+          ? `Błąd odczytu: ${err.message}`
+          : `Błąd odczytu: ${err.message} Dodaj darmowy klucz API w Ustawieniach API poniżej.`;
+        statusBox.className = 'p-3.5 rounded-xl text-xs font-semibold bg-rose-950/70 border border-rose-500/40 text-rose-200';
+        statusBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add('hidden');
+        label.textContent = 'Odczytaj harmonogram ze zdjęcia (AI)';
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // GENERATOR GRAFIKI 1080x1920 PX (HTML5 CANVAS 2D Z DYNAMICZNYM AUTO-FIT)
+    // -----------------------------------------------------------------------
+    function getCachedBackgroundCanvas(W, H) {
+      if (bgCacheCanvas) return bgCacheCanvas;
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#0A121D');
+      grad.addColorStop(0.5, '#131E2E');
+      grad.addColorStop(1, '#0C1523');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      const glow = ctx.createRadialGradient(180, 120, 10, 180, 120, 620);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
+      glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+      for (let x = 22; x < W; x += 22) {
+        for (let y = 22; y < H; y += 22) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      bgCacheCanvas = c;
+      return c;
+    }
+
+    /**
+     * Automatycznie dopasowuje skalę czcionek, paddingów i odstępów kart lotów tak,
+     * aby cała zawartość zmieściła się na jednej stronie 9:16 bez ucinania.
+     * Etap 1: pełna czytelność (100%) dla 1–4 lotów.
+     * Etap 2: delikatne ścieśnienie paddingów i przerw przy lekkim przepełnieniu.
+     * Etap 3: stopniowe, jednoczesne zmniejszanie czcionek, paddingów i odstępów aż do pełnego zmieszczenia.
+     */
+    function computeAutoFitLayout(ctx, appState, contentW, availableH, showDayDividers) {
+      let scale = 1.0;
+      let spacingScale = 1.0;
+      let layout = computeLayout(ctx, appState, contentW, showDayDividers, scale, spacingScale);
+
+      if (layout.totalHeight <= availableH) {
+        return { scale, spacingScale, layout };
+      }
+
+      // Etap 2: najpierw delikatnie zmniejszamy same paddingi i odstępy (zachowując 100% czcionki)
+      for (let sp = 0.94; sp >= 0.78; sp = +(sp - 0.04).toFixed(2)) {
+        const candidate = computeLayout(ctx, appState, contentW, showDayDividers, 1.0, sp);
+        layout = candidate;
+        spacingScale = sp;
+        if (candidate.totalHeight <= availableH) {
+          return { scale: 1.0, spacingScale, layout };
+        }
+      }
+
+      // Etap 3: stopniowe zmniejszanie czcionek (nagłówek, trasa, załoga), paddingów oraz odstępów
+      for (let s = 0.99; s >= 0.24; s = +(s - 0.01).toFixed(2)) {
+        const sp = Math.max(0.46, +(0.78 - (1.0 - s) * 0.48).toFixed(3));
+        const candidate = computeLayout(ctx, appState, contentW, showDayDividers, s, sp);
+        scale = s;
+        spacingScale = sp;
+        layout = candidate;
+        if (candidate.totalHeight <= availableH) {
+          return { scale, spacingScale, layout };
+        }
+      }
+
+      // Etap 4: awaryjne dodatkowe skompresowanie dla ekstremalnie dużej liczby lotów
+      for (let s = 0.23; s >= 0.16; s = +(s - 0.01).toFixed(2)) {
+        const sp = Math.max(0.32, +(0.46 - (0.24 - s) * 1.4).toFixed(3));
+        const candidate = computeLayout(ctx, appState, contentW, showDayDividers, s, sp);
+        scale = s;
+        spacingScale = sp;
+        layout = candidate;
+        if (candidate.totalHeight <= availableH) {
+          return { scale, spacingScale, layout };
+        }
+      }
+
+      return { scale, spacingScale, layout };
+    }
+
+    function renderCanvas() {
+      const canvas = $('scheduleCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = 1080;
+      const H = 1920;
+
+      ctx.drawImage(getCachedBackgroundCanvas(W, H), 0, 0);
+      ctx.textAlign = 'left';
+
+      const marginX = 52;
+      const contentW = W - marginX * 2;
+      const headerY = 70;
+
+      drawAirplaneVector(ctx, marginX, headerY + 4, 62, '#38BDF8');
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 58px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'top';
+      ctx.fillText('HARMONOGRAM LOTÓW', marginX + 82, headerY + 2, contentW - 150);
+
+      drawInfoCircleVector(ctx, W - marginX - 28, headerY + 34, 26, '#64748B', 3);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = `500 28px ${CANVAS_FONT_STACK}`;
+      ctx.fillText(computeScheduleSubtitle(state.days), marginX + 2, headerY + 84, contentW - 4);
+
+      const showDayDividers = state.days.length > 1 || state.showSingleDayHeader;
+      const contentTopY = headerY + 152;
+      const availableH = H - contentTopY - 48;
+
+      const { scale, layout } = computeAutoFitLayout(ctx, state, contentW, availableH, showDayDividers);
+
+      $('canvasScaleBadge').textContent = `${Math.round(scale * 100)}%`;
+
+      let cursorY = contentTopY;
+      layout.blocks.forEach(block => {
+        if (block.type === 'dayHeader') {
+          cursorY += block.topGap;
+          ctx.fillStyle = block.color;
+          ctx.font = `800 ${block.fontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.textBaseline = 'middle';
+          const midY = cursorY + block.height * 0.45;
+          const maxLabelW = contentW - 40;
+          ctx.fillText(block.label, marginX, midY, maxLabelW);
+
+          const measuredW = Math.min(ctx.measureText(block.label).width, maxLabelW);
+          const lineX = marginX + measuredW + Math.max(12, Math.round(20 * scale));
+          if (lineX < W - marginX - 10) {
+            ctx.strokeStyle = block.color;
+            ctx.lineWidth = Math.max(2, 3.5 * scale);
+            ctx.beginPath();
+            ctx.moveTo(lineX, midY);
+            ctx.lineTo(W - marginX, midY);
+            ctx.stroke();
+          }
+          cursorY += block.height + block.bottomGap;
+          return;
+        }
+
+        if (block.type === 'card') {
+          drawFlightCard(ctx, block, marginX, cursorY, contentW, scale);
+          cursorY += block.height + block.gapAfter;
+          return;
+        }
+
+        if (block.type === 'statuses') {
+          cursorY += block.topGap;
+          ctx.fillStyle = '#94A3B8';
+          ctx.font = `700 ${block.headerFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.textBaseline = 'top';
+          ctx.fillText('STATUSY SP / INFORMACJE', marginX, cursorY);
+          cursorY += block.headerHeight;
+
+          block.items.forEach(st => {
+            const r = Math.max(6, Math.round(12 * scale));
+            drawInfoCircleVector(ctx, marginX + r + 2, cursorY + Math.round(block.itemFontSize * 0.55), r, '#E2E8F0', Math.max(1.4, 2 * scale));
+            ctx.fillStyle = '#F8FAFC';
+            ctx.font = `500 ${block.itemFontSize}px ${CANVAS_FONT_STACK}`;
+            ctx.fillText(st, marginX + r * 2 + Math.max(10, Math.round(18 * scale)), cursorY + 1, contentW - (r * 2 + Math.max(14, Math.round(22 * scale))));
+            cursorY += block.itemHeight;
+          });
+        }
+      });
+    }
+
+    function computeLayout(ctx, appState, contentW, showDayDividers, scale, spacingScale = 1.0) {
+      const blocks = [];
+      let totalHeight = 0;
+
+      // Dynamiczne odstępy i paddingi skalowane wraz ze wzrostem liczby kart
+      const cardGap = Math.max(5, Math.round(22 * scale * spacingScale));
+      const dayGapTop = Math.max(7, Math.round(26 * scale * spacingScale));
+      const dayHeaderH = Math.max(18, Math.round(48 * scale));
+      const dayGapBottom = Math.max(4, Math.round(16 * scale * spacingScale));
+
+      const padX = Math.max(12, Math.round(28 * scale));
+      const padTop = Math.max(5, Math.round(22 * scale * spacingScale));
+      const padBottom = Math.max(5, Math.round(22 * scale * spacingScale));
+      const stripeW = Math.max(7, Math.round(18 * scale));
+      const topRowH = Math.max(18, Math.round(54 * scale));
+      const dividerGap = Math.max(3, Math.round(13 * scale * spacingScale));
+
+      // Powiększone domyślne czcionki pól TRASA i ZAŁOGA oraz ich etykiet (wyraźne przy 1–4 lotach)
+      const bodyFontSize = Math.max(10, Math.round(34 * scale));
+      const lineH = Math.max(13, Math.round(45 * scale));
+      const badgeW = Math.max(66, Math.round(160 * scale));
+      const badgeH = Math.max(15, Math.round(40 * scale));
+      const badgeGap = Math.max(8, Math.round(18 * scale));
+      const rowGap = Math.max(4, Math.round(16 * scale * spacingScale));
+
+      const textStartX = stripeW + padX + badgeW + badgeGap;
+      const maxTextW = Math.max(140, contentW - textStartX - padX);
+      const totalDays = appState.days.length;
+
+      appState.days.forEach((day, dIdx) => {
+        const dayAccent = getAutoDayColor(dIdx, totalDays);
+
+        if (showDayDividers) {
+          const topGap = dIdx === 0 ? 0 : dayGapTop;
+          blocks.push({
+            type: 'dayHeader',
+            label: formatDayHeaderCanvas(day.date),
+            color: dayAccent,
+            fontSize: Math.max(13, Math.round(30 * scale)),
+            topGap,
+            height: dayHeaderH,
+            bottomGap: dayGapBottom
+          });
+          totalHeight += topGap + dayHeaderH + dayGapBottom;
+        }
+
+        const fCount = day.flights.length;
+        day.flights.forEach((f, fIdx) => {
+          ctx.font = `500 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+          const wrappedDescLines = wrapCanvasText(ctx, formatFlightRouteTask(f), maxTextW);
+
+          ctx.font = `600 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+          const wrappedCrewLines = wrapCanvasText(ctx, (f.crew || '').trim() || '–', maxTextW);
+
+          const routeBlockH = Math.max(badgeH, wrappedDescLines.length * lineH);
+          const crewBlockH = Math.max(badgeH, wrappedCrewLines.length * lineH);
+          const cardH = padTop + topRowH + dividerGap * 2 + routeBlockH + rowGap + crewBlockH + padBottom;
+          const gapAfter = fIdx < fCount - 1 ? cardGap : 0;
+
+          blocks.push({
+            type: 'card',
+            flight: f,
+            dayColor: dayAccent,
+            height: cardH,
+            gapAfter,
+            padX,
+            padTop,
+            stripeW,
+            topRowH,
+            dividerGap,
+            bodyFontSize,
+            lineH,
+            badgeW,
+            badgeH,
+            rowGap,
+            textStartX,
+            routeBlockH,
+            wrappedDescLines,
+            wrappedCrewLines
+          });
+          totalHeight += cardH + gapAfter;
+        });
+      });
+
+      if (appState.statuses && appState.statuses.length > 0) {
+        const topGap = Math.max(8, Math.round(24 * scale * spacingScale));
+        const headerFontSize = Math.max(12, Math.round(26 * scale));
+        const headerHeight = Math.max(18, Math.round(42 * scale));
+        const itemFontSize = Math.max(12, Math.round(26 * scale));
+        const itemHeight = Math.max(16, Math.round(38 * scale * Math.max(0.7, spacingScale)));
+        blocks.push({ type: 'statuses', topGap, headerFontSize, headerHeight, itemFontSize, itemHeight, items: appState.statuses });
+        totalHeight += topGap + headerHeight + appState.statuses.length * itemHeight;
+      }
+
+      return { blocks, totalHeight };
+    }
+
+    function drawFlightCard(ctx, b, x, y, w, scale) {
+      const f = b.flight;
+      const hlColor = f.highlightColor || '';
+      const t = f.highlightTargets || {};
+      const accent = (hlColor && t.card) ? hlColor : b.dayColor;
+
+      ctx.save();
+      roundRectPath(ctx, x, y, w, b.height, Math.max(8, Math.round(22 * scale)));
+      ctx.fillStyle = 'rgba(22, 34, 49, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = (hlColor && t.card) ? hexToRgba(hlColor, 0.65) : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = (hlColor && t.card) ? Math.max(1.5, 2.5 * scale) : Math.max(1.2, 2 * scale);
+      ctx.stroke();
+      ctx.clip();
+      ctx.fillStyle = accent;
+      ctx.fillRect(x, y, b.stripeW, b.height);
+      ctx.restore();
+
+      const topMidY = y + b.padTop + b.topRowH * 0.5;
+      const leftX = x + b.stripeW + b.padX;
+      const rightEdgeX = x + w - b.padX;
+      const innerW = rightEdgeX - leftX;
+      let spFontSize = Math.max(13, Math.round(44 * scale));
+      let timeFontSize = Math.max(12, Math.round(40 * scale));
+      const minSpFontSize = Math.max(10, Math.round(26 * scale));
+      const minTimeFontSize = Math.max(10, Math.round(22 * scale));
+
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+
+      // Lewa strona: "LOT " + numery SP (auto-dopasowanie przy bardzo długich zapisach wielu SP)
+      const spColor = (hlColor && t.sp) ? hlColor : '#FFFFFF';
+      const cleanRes = cleanBackupSp(f.reserveSp);
+      const spFullText = cleanRes ? `${f.sp || '---'} / Z ${cleanRes}` : (f.sp || '---');
+      const maxSpBlockW = Math.round(innerW * 0.58);
+
+      ctx.font = `800 ${spFontSize}px ${CANVAS_FONT_STACK}`;
+      while (ctx.measureText('LOT ' + spFullText).width > maxSpBlockW && spFontSize > minSpFontSize) {
+        spFontSize -= 1;
+        ctx.font = `800 ${spFontSize}px ${CANVAS_FONT_STACK}`;
+      }
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('LOT ', leftX, topMidY);
+      let curX = leftX + ctx.measureText('LOT ').width;
+      const totalSpW = ctx.measureText(spFullText).width;
+
+      if (hlColor && t.sp) {
+        const spPad = Math.max(4, Math.round(10 * scale));
+        ctx.save();
+        roundRectPath(ctx, curX - spPad, topMidY - spFontSize * 0.62, totalSpW + spPad * 2, spFontSize * 1.24, Math.max(5, Math.round(12 * scale)));
+        ctx.fillStyle = hexToRgba(hlColor, 0.16);
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(hlColor, 0.45);
+        ctx.lineWidth = Math.max(1, 1.5 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = spColor;
+      ctx.fillText(spFullText, curX, topMidY);
+      curX += totalSpW;
+
+      // Prawa strona: Zegar + godziny lotu (auto-dopasowanie przy długich datach)
+      const timeStr = formatFlightTimeDisplay(f);
+      const isDash = timeStr === '--:--';
+      const timeHl = Boolean(hlColor && t.time);
+      const timeColor = timeHl ? hlColor : '#FFFFFF';
+      const timeWeight = timeHl ? '800' : '600';
+      const maxTimeBlockW = Math.max(Math.round(110 * scale), rightEdgeX - (curX + Math.max(10, Math.round(24 * scale))));
+
+      let clockR = Math.max(6, Math.round(17 * scale));
+      let clockGap = Math.max(5, Math.round(12 * scale));
+      ctx.font = `${timeWeight} ${timeFontSize}px ${CANVAS_FONT_STACK}`;
+      let totalTimeBlockW = isDash ? ctx.measureText(timeStr).width : (clockR * 2 + clockGap + ctx.measureText(timeStr).width);
+
+      while (totalTimeBlockW > maxTimeBlockW && timeFontSize > minTimeFontSize) {
+        timeFontSize -= 1;
+        clockR = Math.max(5, Math.round(timeFontSize * 0.42));
+        clockGap = Math.max(4, Math.round(timeFontSize * 0.30));
+        ctx.font = `${timeWeight} ${timeFontSize}px ${CANVAS_FONT_STACK}`;
+        totalTimeBlockW = isDash ? ctx.measureText(timeStr).width : (clockR * 2 + clockGap + ctx.measureText(timeStr).width);
+      }
+
+      const timeStartX = rightEdgeX - totalTimeBlockW;
+      if (timeHl) {
+        const tPad = Math.max(5, Math.round(14 * scale));
+        ctx.save();
+        roundRectPath(ctx, timeStartX - tPad, topMidY - timeFontSize * 0.68, totalTimeBlockW + tPad * 2, timeFontSize * 1.36, Math.max(5, Math.round(12 * scale)));
+        ctx.fillStyle = hexToRgba(hlColor, 0.16);
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(hlColor, 0.5);
+        ctx.lineWidth = Math.max(1, 1.5 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!isDash) {
+        drawClockVector(ctx, timeStartX + clockR, topMidY, clockR, timeColor);
+        ctx.fillStyle = timeColor;
+        ctx.fillText(timeStr, timeStartX + clockR * 2 + clockGap, topMidY);
+      } else {
+        ctx.fillStyle = timeColor;
+        ctx.fillText(timeStr, timeStartX, topMidY);
+      }
+
+      // Poziomy separator pod nagłówkiem karty
+      const divY = y + b.padTop + b.topRowH + b.dividerGap;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(leftX, divY);
+      ctx.lineTo(rightEdgeX, divY);
+      ctx.stroke();
+
+      // Wiersz 1: TRASA oraz Wiersz 2: ZAŁOGA (wyrównane optycznie względem pierwszej linii tekstu)
+      const routeTopY = divY + b.dividerGap;
+      const crewTopY = routeTopY + b.routeBlockH + b.rowGap;
+      const routeHl = Boolean(hlColor && t.route);
+      const crewHl = Boolean(hlColor && t.crew);
+      const textX = x + b.textStartX;
+      const firstLineBoxH = Math.max(b.badgeH, b.lineH);
+      const badgeTopOffset = Math.max(0, Math.round((firstLineBoxH - b.badgeH) * 0.5));
+      const textTopOffset = Math.max(0, Math.round((firstLineBoxH - b.bodyFontSize) * 0.48));
+      const hlPadX = Math.max(4, Math.round(8 * scale));
+      const hlPadY = Math.max(2, Math.round(4 * scale));
+      const hlRadius = Math.max(4, Math.round(8 * scale));
+
+      drawLabeledBadge(ctx, leftX, routeTopY + badgeTopOffset, b.badgeW, b.badgeH, 'TRASA', 'route', routeHl ? hlColor : '', scale);
+      ctx.textBaseline = 'top';
+      ctx.font = `${routeHl ? '700' : '500'} ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      b.wrappedDescLines.forEach((line, lIdx) => {
+        const ly = routeTopY + textTopOffset + lIdx * b.lineH;
+        if (routeHl) {
+          roundRectPath(ctx, textX - hlPadX, ly - hlPadY, ctx.measureText(line).width + hlPadX * 2, b.bodyFontSize + hlPadY * 2 + 2, hlRadius);
+          ctx.fillStyle = hexToRgba(hlColor, 0.15);
+          ctx.fill();
+        }
+        ctx.fillStyle = routeHl ? hlColor : '#E2E8F0';
+        ctx.fillText(line, textX, ly);
+      });
+
+      const midSepY = routeTopY + b.routeBlockH + Math.round(b.rowGap * 0.5);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(leftX, midSepY);
+      ctx.lineTo(rightEdgeX, midSepY);
+      ctx.stroke();
+
+      drawLabeledBadge(ctx, leftX, crewTopY + badgeTopOffset, b.badgeW, b.badgeH, 'ZAŁOGA', 'crew', crewHl ? hlColor : '', scale);
+      ctx.textBaseline = 'top';
+      ctx.font = `${crewHl ? '700' : '600'} ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      b.wrappedCrewLines.forEach((line, lIdx) => {
+        const ly = crewTopY + textTopOffset + lIdx * b.lineH;
+        if (crewHl) {
+          roundRectPath(ctx, textX - hlPadX, ly - hlPadY, ctx.measureText(line).width + hlPadX * 2, b.bodyFontSize + hlPadY * 2 + 2, hlRadius);
+          ctx.fillStyle = hexToRgba(hlColor, 0.16);
+          ctx.fill();
+        }
+        ctx.fillStyle = crewHl ? hlColor : '#FFFFFF';
+        ctx.fillText(line, textX, ly);
+      });
+    }
+
+    function drawLabeledBadge(ctx, x, y, w, h, label, iconType, hlColor, scale) {
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, Math.max(4, Math.round(10 * scale)));
+      ctx.fillStyle = hlColor ? hexToRgba(hlColor, 0.18) : 'rgba(148, 163, 184, 0.10)';
+      ctx.fill();
+      ctx.strokeStyle = hlColor ? hexToRgba(hlColor, 0.65) : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = Math.max(1, 1.5 * scale);
+      ctx.stroke();
+
+      const fgColor = hlColor || '#CBD5E1';
+      const iconSize = Math.max(9, Math.round(21 * scale));
+      const padLeft = Math.max(5, Math.round(12 * scale));
+      const iconGap = Math.max(4, Math.round(9 * scale));
+      const iconY = y + Math.round((h - iconSize) * 0.5);
+
+      if (iconType === 'route') drawRoutePathVector(ctx, x + padLeft, iconY, iconSize, fgColor);
+      else drawPilotWingsVector(ctx, x + padLeft, iconY, iconSize, fgColor);
+
+      ctx.fillStyle = fgColor;
+      ctx.font = `700 ${Math.max(8, Math.round(19 * scale))}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const maxLabelW = Math.max(20, w - padLeft * 2 - iconSize - iconGap);
+      ctx.fillText(label, x + padLeft + iconSize + iconGap, y + h * 0.52, maxLabelW);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // WEKTORY CANVAS I ZAWIJANIE TEKSTU
+    // -----------------------------------------------------------------------
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function hexToRgba(hex, alpha) {
+      const c = hex.replace('#', '');
+      return `rgba(${parseInt(c.slice(0, 2), 16) || 56}, ${parseInt(c.slice(2, 4), 16) || 189}, ${parseInt(c.slice(4, 6), 16) || 248}, ${alpha})`;
+    }
+
+    function wrapCanvasText(ctx, text, maxW) {
+      const words = String(text || '').split(/\s+/).filter(Boolean);
+      const lines = [];
+      let current = '';
+
+      const pushToken = token => {
+        if (ctx.measureText(token).width <= maxW) {
+          const test = current ? `${current} ${token}` : token;
+          if (ctx.measureText(test).width > maxW && current) {
+            lines.push(current);
+            current = token;
+          } else {
+            current = test;
+          }
+          return;
+        }
+        if (current) { lines.push(current); current = ''; }
+        let chunk = '';
+        for (const ch of token) {
+          if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+            lines.push(chunk);
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        current = chunk;
+      };
+
+      words.forEach(pushToken);
+      if (current) lines.push(current);
+      return lines.length ? lines : ['—'];
+    }
+
+    function drawAirplaneVector(ctx, x, y, size, color) {
+      ctx.save();
+      ctx.translate(x + size * 0.5, y + size * 0.5);
+      ctx.rotate(Math.PI / 4);
+      const s = size / 24;
+      ctx.scale(s, s);
+      ctx.translate(-12, -12);
+      ctx.fillStyle = color;
+      ctx.fill(new Path2D('M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z'));
+      ctx.restore();
+    }
+
+    function drawInfoCircleVector(ctx, cx, cy, r, color, lw) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = `700 ${Math.round(r * 1.25)}px ${CANVAS_FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('i', cx, cy + 1);
+      ctx.restore();
+    }
+
+    function drawClockVector(ctx, cx, cy, r, color) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.5, r * 0.17);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 0.55);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + r * 0.45, cy + r * 0.25);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawRoutePathVector(ctx, x, y, size, color) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = Math.max(1.3, size * 0.11);
+      ctx.lineCap = 'round';
+      const r = size * 0.14;
+      const sx = x + size * 0.22, sy = y + size * 0.78;
+      const ex = x + size * 0.78, ey = y + size * 0.22;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sx + r, sy); ctx.bezierCurveTo(x + size * 0.65, sy, x + size * 0.35, ey, ex - r, ey); ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPilotWingsVector(ctx, x, y, size, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      const s = size / 24;
+      ctx.scale(s, s);
+      ctx.fillStyle = color;
+      ctx.fill(new Path2D('M1 9.5 L8.8 10.5 C9.3 9.2 10.5 8.5 12 8.5 C13.5 8.5 14.7 9.2 15.2 10.5 L23 9.5 L21.4 12 L15.4 12.6 L20 14.2 L18.4 15.8 L14.5 14.8 C13.9 15.6 13 16 12 16 C11 16 10.1 15.6 9.5 14.8 L5.6 15.8 L4 14.2 L8.6 12.6 L2.6 12 Z'));
+      ctx.restore();
+    }
+  </script>
+</body>
+</html>

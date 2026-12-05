@@ -1,0 +1,762 @@
+import {
+  CANVAS_AVAILABLE_H,
+  CANVAS_CONTENT_TOP_Y,
+  CANVAS_CONTENT_W,
+  CANVAS_FONT_STACK,
+  CANVAS_HEADER_Y,
+  CANVAS_HEIGHT,
+  CANVAS_MARGIN_X,
+  CANVAS_WIDTH,
+  computeAutoFitLayout,
+  type CardLayoutBlock,
+} from './canvasLayout';
+import { computeScheduleSubtitle } from './schedule';
+import type { HighlightColor, ScheduleState } from './types';
+
+let bgCacheCanvas: HTMLCanvasElement | null = null;
+let cachedAirplanePath: Path2D | null = null;
+const AIRPLANE_SVG_PATH =
+  'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
+
+/**
+ * Signal/WhatsApp JPEG 4:2:0 compression-safe highlight text colors:
+ * Keeps saturated #F59E0B / #EF4444 on thick card bars while brightening text/pills
+ * so highlighted changes stay crisp and high-contrast after messenger compression.
+ */
+function getHighlightPalette(hlColor: HighlightColor) {
+  if (hlColor === '#EF4444') {
+    return {
+      bar: '#EF4444',
+      text: '#FCA5A5',
+      pillBg: 'rgba(239, 68, 68, 0.22)',
+      pillBorder: 'rgba(252, 165, 165, 0.68)',
+      cardBorder: 'rgba(248, 113, 113, 0.72)',
+    };
+  }
+  if (hlColor === '#F59E0B') {
+    return {
+      bar: '#F59E0B',
+      text: '#FCD34D',
+      pillBg: 'rgba(245, 158, 11, 0.22)',
+      pillBorder: 'rgba(252, 211, 77, 0.68)',
+      cardBorder: 'rgba(251, 191, 36, 0.72)',
+    };
+  }
+  return null;
+}
+
+function getCachedBackgroundCanvas(W: number, H: number): HTMLCanvasElement {
+  if (bgCacheCanvas && bgCacheCanvas.width === W && bgCacheCanvas.height === H) {
+    return bgCacheCanvas;
+  }
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  if (!ctx) return c;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#09111C');
+  grad.addColorStop(0.5, '#111C2D');
+  grad.addColorStop(1, '#0B1320');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(180, 120, 10, 180, 120, 620);
+  glow.addColorStop(0, 'rgba(56, 189, 248, 0.085)');
+  glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle low-contrast dot grid batched into a single path for fast mobile startup
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
+  ctx.beginPath();
+  for (let x = 24; x < W; x += 24) {
+    for (let y = 24; y < H; y += 24) {
+      ctx.moveTo(x + 1.15, y);
+      ctx.arc(x, y, 1.15, 0, Math.PI * 2);
+    }
+  }
+  ctx.fill();
+
+  bgCacheCanvas = c;
+  return c;
+}
+
+export function renderScheduleCanvas(
+  canvas: HTMLCanvasElement,
+  appState: ScheduleState
+): { scalePercent: number; totalHeight: number } {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { scalePercent: 100, totalHeight: 0 };
+
+  const W = CANVAS_WIDTH;
+  const H = CANVAS_HEIGHT;
+  const marginX = CANVAS_MARGIN_X;
+  const contentW = CANVAS_CONTENT_W;
+  const headerY = CANVAS_HEADER_Y;
+
+  ctx.drawImage(getCachedBackgroundCanvas(W, H), 0, 0);
+  ctx.textAlign = 'left';
+
+  // Top Header
+  drawAirplaneVector(ctx, marginX, headerY + 4, 62, '#38BDF8');
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 56px ${CANVAS_FONT_STACK}`;
+  ctx.textBaseline = 'top';
+  ctx.fillText('HARMONOGRAM LOTÓW', marginX + 82, headerY + 3, contentW - 148);
+
+  drawInfoCircleVector(ctx, W - marginX - 28, headerY + 34, 25, '#64748B', 3);
+
+  const subtitleText = computeScheduleSubtitle(appState.days);
+  const maxSubtitleW = contentW - 4;
+  let subtitleFontSize = 28;
+  ctx.font = `600 ${subtitleFontSize}px ${CANVAS_FONT_STACK}`;
+  while (ctx.measureText(subtitleText).width > maxSubtitleW && subtitleFontSize > 18) {
+    subtitleFontSize -= 1;
+    ctx.font = `600 ${subtitleFontSize}px ${CANVAS_FONT_STACK}`;
+  }
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText(subtitleText, marginX + 2, headerY + 84, maxSubtitleW);
+
+  const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
+  const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
+
+  if (totalFlights === 0 && appState.statuses.length === 0) {
+    ctx.save();
+    roundRectPath(ctx, marginX, CANVAS_CONTENT_TOP_Y + 40, contentW, 240, 26);
+    ctx.fillStyle = 'rgba(21, 34, 51, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = `700 34px ${CANVAS_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Brak dodanych lotów', W / 2, CANVAS_CONTENT_TOP_Y + 135);
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = `500 26px ${CANVAS_FONT_STACK}`;
+    ctx.fillText('Dodaj loty w zakładce „Loty” lub wczytaj plan z pliku', W / 2, CANVAS_CONTENT_TOP_Y + 188);
+    ctx.restore();
+    return { scalePercent: 100, totalHeight: 0 };
+  }
+
+  const { scale, layout } = computeAutoFitLayout(
+    ctx,
+    appState,
+    contentW,
+    CANVAS_AVAILABLE_H,
+    showDayDividers
+  );
+
+  let cursorY = CANVAS_CONTENT_TOP_Y;
+
+  for (const block of layout.blocks) {
+    if (block.type === 'dayHeader') {
+      cursorY += block.topGap;
+      ctx.fillStyle = block.color;
+      ctx.font = `800 ${block.fontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const midY = cursorY + block.height * 0.48;
+      const maxLabelW = contentW - 40;
+      ctx.fillText(block.label, marginX, midY, maxLabelW);
+
+      const measuredW = Math.min(ctx.measureText(block.label).width, maxLabelW);
+      const lineX = marginX + measuredW + Math.max(12, Math.round(20 * scale));
+      if (lineX < W - marginX - 10) {
+        ctx.strokeStyle = block.color;
+        ctx.lineWidth = Math.max(2, 3.5 * scale);
+        ctx.beginPath();
+        ctx.moveTo(lineX, midY);
+        ctx.lineTo(W - marginX, midY);
+        ctx.stroke();
+      }
+      cursorY += block.height + block.bottomGap;
+      continue;
+    }
+
+    if (block.type === 'card') {
+      drawFlightCard(ctx, block, marginX, cursorY, contentW, scale);
+      cursorY += block.height + block.gapAfter;
+      continue;
+    }
+
+    if (block.type === 'statuses') {
+      cursorY += block.topGap;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = `800 ${block.headerFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText('STATUSY SP / INFORMACJE', marginX, cursorY);
+      cursorY += block.headerHeight;
+
+      const r = Math.max(7, Math.round(12 * scale));
+      const textOffsetX = r * 2 + Math.max(12, Math.round(18 * scale));
+
+      block.items.forEach((item, idx) => {
+        drawInfoCircleVector(
+          ctx,
+          marginX + r + 2,
+          cursorY + Math.round(block.itemFontSize * 0.54),
+          r,
+          '#7DD3FC',
+          Math.max(1.8, 2.3 * scale)
+        );
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = `600 ${block.itemFontSize}px ${CANVAS_FONT_STACK}`;
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+
+        item.lines.forEach((line, lIdx) => {
+          ctx.fillText(line, marginX + textOffsetX, cursorY + lIdx * block.itemLineH);
+        });
+        cursorY += item.lines.length * block.itemLineH + (idx < block.items.length - 1 ? block.itemGap : 0);
+      });
+    }
+  }
+
+  return { scalePercent: Math.round(scale * 100), totalHeight: layout.totalHeight };
+}
+
+function drawFlightCard(
+  ctx: CanvasRenderingContext2D,
+  b: CardLayoutBlock,
+  x: number,
+  y: number,
+  w: number,
+  scale: number
+): void {
+  const f = b.flight;
+  const palette = getHighlightPalette(f.highlightColor);
+  const t = f.highlightTargets;
+  const accent = palette && t.card ? palette.bar : b.dayColor;
+
+  ctx.save();
+  roundRectPath(ctx, x, y, w, b.height, Math.max(10, Math.round(22 * scale)));
+  ctx.fillStyle = 'rgba(21, 34, 51, 0.94)';
+  ctx.fill();
+  ctx.strokeStyle = palette && t.card ? palette.cardBorder : 'rgba(148, 163, 184, 0.34)';
+  ctx.lineWidth = palette && t.card ? Math.max(2, 2.8 * scale) : Math.max(1.4, 2 * scale);
+  ctx.stroke();
+  ctx.clip();
+  ctx.fillStyle = accent;
+  ctx.fillRect(x, y, b.stripeW, b.height);
+  ctx.restore();
+
+  const leftX = x + b.stripeW + b.padX;
+  const rightEdgeX = x + w - b.padX;
+  const h = b.header;
+  const spHl = Boolean(palette && t.sp);
+  const timeHl = Boolean(palette && t.time);
+  const spColor = spHl && palette ? palette.text : '#FFFFFF';
+  const timeColor = timeHl && palette ? palette.text : '#FFFFFF';
+  const timeWeight = timeHl ? '800' : '700';
+
+  ctx.textAlign = 'left';
+
+  if (!h.stacked) {
+    const topMidY = y + b.padTop + h.headerHeight * 0.5;
+    ctx.textBaseline = 'middle';
+
+    // Left: LOT <SP>
+    ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillText('LOT ', leftX, topMidY);
+    const spStartX = leftX + ctx.measureText('LOT ').width;
+    const totalSpW = ctx.measureText(h.spFullText).width;
+
+    if (spHl && palette) {
+      ctx.save();
+      roundRectPath(
+        ctx,
+        spStartX - h.spPadX,
+        topMidY - h.spFontSize * 0.62,
+        totalSpW + h.spPadX * 2,
+        h.spFontSize * 1.24,
+        Math.max(5, Math.round(12 * scale))
+      );
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.pillBorder;
+      ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = spColor;
+    ctx.fillText(h.spFullText, spStartX, topMidY);
+
+    // Right: Clock + Time
+    ctx.font = `${timeWeight} ${h.timeFontSize}px ${CANVAS_FONT_STACK}`;
+    const timeTextW = ctx.measureText(h.timeStr).width;
+    const rawTimeW = h.isDash ? timeTextW : h.clockR * 2 + h.clockGap + timeTextW;
+    const timeStartX = rightEdgeX - rawTimeW - (timeHl ? h.timePadX : 0);
+
+    if (timeHl && palette) {
+      ctx.save();
+      roundRectPath(
+        ctx,
+        timeStartX - h.timePadX,
+        topMidY - h.timeFontSize * 0.66,
+        rawTimeW + h.timePadX * 2,
+        h.timeFontSize * 1.32,
+        Math.max(5, Math.round(12 * scale))
+      );
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.pillBorder;
+      ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (!h.isDash) {
+      drawClockVector(ctx, timeStartX + h.clockR, topMidY, h.clockR, timeColor);
+      ctx.fillStyle = timeColor;
+      ctx.fillText(h.timeStr, timeStartX + h.clockR * 2 + h.clockGap, topMidY);
+    } else {
+      ctx.fillStyle = timeColor;
+      ctx.fillText(h.timeStr, timeStartX, topMidY);
+    }
+  } else {
+    // Stacked 2-line header for extreme SP + long time combinations (guaranteed zero overlap)
+    const spSingleLineH = h.line1H / Math.max(1, h.spLines.length);
+    const timeSingleLineH = h.line2H / Math.max(1, h.timeLines.length);
+
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
+    const lotW = ctx.measureText('LOT ').width;
+    const firstSpMidY = y + b.padTop + spSingleLineH * 0.5;
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillText('LOT ', leftX, firstSpMidY);
+
+    h.spLines.forEach((line, idx) => {
+      const midY = y + b.padTop + idx * spSingleLineH + spSingleLineH * 0.5;
+      const lineX = leftX + lotW;
+      const lw = ctx.measureText(line).width;
+      if (spHl && palette) {
+        ctx.save();
+        roundRectPath(
+          ctx,
+          lineX - h.spPadX,
+          midY - h.spFontSize * 0.58,
+          lw + h.spPadX * 2,
+          h.spFontSize * 1.16,
+          Math.max(5, Math.round(10 * scale))
+        );
+        ctx.fillStyle = palette.pillBg;
+        ctx.fill();
+        ctx.strokeStyle = palette.pillBorder;
+        ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = spColor;
+      ctx.fillText(line, lineX, midY);
+    });
+
+    const line2StartY = y + b.padTop + h.line1H + h.stackGap;
+    ctx.font = `${timeWeight} ${h.timeFontSize}px ${CANVAS_FONT_STACK}`;
+    const timeBaseX = leftX + (timeHl ? h.timePadX : 0);
+
+    h.timeLines.forEach((line, idx) => {
+      const midY = line2StartY + idx * timeSingleLineH + timeSingleLineH * 0.5;
+      const lw = ctx.measureText(line).width;
+      const showClock = idx === 0 && !h.isDash;
+      const rowW = showClock ? h.clockR * 2 + h.clockGap + lw : lw;
+      const textDrawX = showClock ? timeBaseX + h.clockR * 2 + h.clockGap : timeBaseX;
+
+      if (timeHl && palette) {
+        ctx.save();
+        roundRectPath(
+          ctx,
+          timeBaseX - h.timePadX,
+          midY - h.timeFontSize * 0.6,
+          rowW + h.timePadX * 2,
+          h.timeFontSize * 1.2,
+          Math.max(5, Math.round(10 * scale))
+        );
+        ctx.fillStyle = palette.pillBg;
+        ctx.fill();
+        ctx.strokeStyle = palette.pillBorder;
+        ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (showClock) {
+        drawClockVector(ctx, timeBaseX + h.clockR, midY, h.clockR, timeColor);
+      }
+      ctx.fillStyle = timeColor;
+      ctx.fillText(line, textDrawX, midY);
+    });
+  }
+
+  // Horizontal divider under header
+  const divY = y + b.padTop + h.headerHeight + b.dividerGap;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(leftX, divY);
+  ctx.lineTo(rightEdgeX, divY);
+  ctx.stroke();
+
+  const textX = x + b.textStartX;
+  const firstLineBoxH = Math.max(b.badgeH, b.lineH);
+  const badgeTopOffset = Math.max(0, Math.round((firstLineBoxH - b.badgeH) * 0.5));
+  const textTopOffset = Math.max(0, Math.round((firstLineBoxH - b.bodyFontSize) * 0.46));
+  const hlPadX = Math.max(4, Math.round(8 * scale));
+  const hlPadY = Math.max(2, Math.round(4 * scale));
+  const hlRadius = Math.max(4, Math.round(8 * scale));
+
+  // ROW 1: TRASA (strictly route only)
+  const routeTopY = divY + b.dividerGap;
+  const routeHl = Boolean(palette && t.route);
+  drawLabeledBadge(
+    ctx,
+    leftX,
+    routeTopY + badgeTopOffset,
+    b.badgeW,
+    b.badgeH,
+    'TRASA',
+    'route',
+    routeHl ? palette : null,
+    scale
+  );
+  ctx.textBaseline = 'top';
+  ctx.font = `${routeHl ? '700' : '600'} ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
+  b.wrappedRouteLines.forEach((line, lIdx) => {
+    const ly = routeTopY + textTopOffset + lIdx * b.lineH;
+    if (routeHl && palette) {
+      roundRectPath(
+        ctx,
+        textX - hlPadX,
+        ly - hlPadY,
+        ctx.measureText(line).width + hlPadX * 2,
+        b.bodyFontSize + hlPadY * 2 + 2,
+        hlRadius
+      );
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+    }
+    ctx.fillStyle = routeHl && palette ? palette.text : '#F1F5F9';
+    ctx.fillText(line, textX, ly);
+  });
+
+  // Separator between TRASA & ZAŁOGA
+  const sep1Y = routeTopY + b.routeBlockH + Math.round(b.rowGap * 0.5);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(leftX, sep1Y);
+  ctx.lineTo(rightEdgeX, sep1Y);
+  ctx.stroke();
+
+  // ROW 2: ZAŁOGA (bold weight for crisp mobile readability)
+  const crewTopY = routeTopY + b.routeBlockH + b.rowGap;
+  const crewHl = Boolean(palette && t.crew);
+  drawLabeledBadge(
+    ctx,
+    leftX,
+    crewTopY + badgeTopOffset,
+    b.badgeW,
+    b.badgeH,
+    'ZAŁOGA',
+    'crew',
+    crewHl ? palette : null,
+    scale
+  );
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
+  b.wrappedCrewLines.forEach((line, lIdx) => {
+    const ly = crewTopY + textTopOffset + lIdx * b.lineH;
+    if (crewHl && palette) {
+      roundRectPath(
+        ctx,
+        textX - hlPadX,
+        ly - hlPadY,
+        ctx.measureText(line).width + hlPadX * 2,
+        b.bodyFontSize + hlPadY * 2 + 2,
+        hlRadius
+      );
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+    }
+    ctx.fillStyle = crewHl && palette ? palette.text : '#FFFFFF';
+    ctx.fillText(line, textX, ly);
+  });
+
+  // ROW 3 (OPTIONAL): INFO (only when task is non-empty, never mixed with route)
+  if (b.hasInfo) {
+    const sep2Y = crewTopY + b.crewBlockH + Math.round(b.rowGap * 0.5);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(leftX, sep2Y);
+    ctx.lineTo(rightEdgeX, sep2Y);
+    ctx.stroke();
+
+    const infoTopY = crewTopY + b.crewBlockH + b.rowGap;
+    const infoHl = Boolean(palette && t.task);
+    const infoFirstBoxH = Math.max(b.infoBadgeH, b.infoLineH);
+    const infoBadgeOffset = Math.max(0, Math.round((infoFirstBoxH - b.infoBadgeH) * 0.5));
+    const infoTextOffset = Math.max(0, Math.round((infoFirstBoxH - b.infoFontSize) * 0.46));
+
+    drawLabeledBadge(
+      ctx,
+      leftX,
+      infoTopY + infoBadgeOffset,
+      b.badgeW,
+      b.infoBadgeH,
+      'INFO',
+      'info',
+      infoHl ? palette : null,
+      scale
+    );
+
+    ctx.textBaseline = 'top';
+    ctx.font = `${infoHl ? '700' : '600'} ${b.infoFontSize}px ${CANVAS_FONT_STACK}`;
+    b.wrappedInfoLines.forEach((line, lIdx) => {
+      const ly = infoTopY + infoTextOffset + lIdx * b.infoLineH;
+      if (infoHl && palette) {
+        roundRectPath(
+          ctx,
+          textX - hlPadX,
+          ly - hlPadY,
+          ctx.measureText(line).width + hlPadX * 2,
+          b.infoFontSize + hlPadY * 2 + 2,
+          hlRadius
+        );
+        ctx.fillStyle = palette.pillBg;
+        ctx.fill();
+      }
+      ctx.fillStyle = infoHl && palette ? palette.text : '#F1F5F9';
+      ctx.fillText(line, textX, ly);
+    });
+  }
+}
+
+function drawLabeledBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+  iconType: 'route' | 'crew' | 'info',
+  palette: ReturnType<typeof getHighlightPalette>,
+  scale: number
+): void {
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, Math.max(5, Math.round(10 * scale)));
+  ctx.fillStyle = palette
+    ? palette.pillBg
+    : iconType === 'info'
+      ? 'rgba(56, 189, 248, 0.12)'
+      : 'rgba(148, 163, 184, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = palette
+    ? palette.pillBorder
+    : iconType === 'info'
+      ? 'rgba(56, 189, 248, 0.36)'
+      : 'rgba(148, 163, 184, 0.34)';
+  ctx.lineWidth = Math.max(1.1, 1.6 * scale);
+  ctx.stroke();
+
+  const fgColor = palette ? palette.text : iconType === 'info' ? '#BAE6FD' : '#E2E8F0';
+  const iconSize = Math.max(10, Math.round(21 * scale));
+  const padLeft = Math.max(5, Math.round(11 * scale));
+  const iconGap = Math.max(4, Math.round(8 * scale));
+  const iconY = y + Math.round((h - iconSize) * 0.5);
+
+  if (iconType === 'route') {
+    drawRoutePathVector(ctx, x + padLeft, iconY, iconSize, fgColor);
+  } else if (iconType === 'crew') {
+    drawPilotWingsVector(ctx, x + padLeft, iconY, iconSize, fgColor);
+  } else {
+    drawNoteVector(ctx, x + padLeft, iconY, iconSize, fgColor);
+  }
+
+  ctx.fillStyle = fgColor;
+  ctx.font = `800 ${Math.max(9, Math.round(19 * scale))}px ${CANVAS_FONT_STACK}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const maxLabelW = Math.max(20, w - padLeft * 2 - iconSize - iconGap);
+  ctx.fillText(label, x + padLeft + iconSize + iconGap, y + h * 0.52, maxLabelW);
+  ctx.restore();
+}
+
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function drawAirplaneVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(x + size * 0.5, y + size * 0.5);
+  ctx.rotate(Math.PI / 4);
+  const s = size / 24;
+  ctx.scale(s, s);
+  ctx.translate(-12, -12);
+  ctx.fillStyle = color;
+  if (!cachedAirplanePath) {
+    cachedAirplanePath = new Path2D(AIRPLANE_SVG_PATH);
+  }
+  ctx.fill(cachedAirplanePath);
+  ctx.restore();
+}
+
+function drawInfoCircleVector(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string,
+  lw: number
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.font = `700 ${Math.round(r * 1.25)}px ${CANVAS_FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('i', cx, cy + 1);
+  ctx.restore();
+}
+
+function drawClockVector(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.6, r * 0.18);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.55);
+  ctx.lineTo(cx, cy);
+  ctx.lineTo(cx + r * 0.45, cy + r * 0.25);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRoutePathVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(1.4, size * 0.11);
+  ctx.lineCap = 'round';
+  const r = size * 0.14;
+  const sx = x + size * 0.22;
+  const sy = y + size * 0.78;
+  const ex = x + size * 0.78;
+  const ey = y + size * 0.22;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(ex, ey, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(sx + r, sy);
+  ctx.bezierCurveTo(x + size * 0.65, sy, x + size * 0.35, ey, ex - r, ey);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPilotWingsVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = size / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
+  ctx.fill(
+    new Path2D(
+      'M1 9.5 L8.8 10.5 C9.3 9.2 10.5 8.5 12 8.5 C13.5 8.5 14.7 9.2 15.2 10.5 L23 9.5 L21.4 12 L15.4 12.6 L20 14.2 L18.4 15.8 L14.5 14.8 C13.9 15.6 13 16 12 16 C11 16 10.1 15.6 9.5 14.8 L5.6 15.8 L4 14.2 L8.6 12.6 L2.6 12 Z'
+    )
+  );
+  ctx.restore();
+}
+
+function drawNoteVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.4, size * 0.1);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const s = size / 24;
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  // Document outline with folded corner
+  ctx.beginPath();
+  ctx.moveTo(6, 3);
+  ctx.lineTo(14.5, 3);
+  ctx.lineTo(19, 7.5);
+  ctx.lineTo(19, 21);
+  ctx.lineTo(6, 21);
+  ctx.closePath();
+  ctx.stroke();
+  // Text lines
+  ctx.beginPath();
+  ctx.moveTo(9, 11);
+  ctx.lineTo(16, 11);
+  ctx.moveTo(9, 15);
+  ctx.lineTo(16, 15);
+  ctx.moveTo(9, 18.5);
+  ctx.lineTo(13.5, 18.5);
+  ctx.stroke();
+  ctx.restore();
+}
