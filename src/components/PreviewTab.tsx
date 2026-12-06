@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
-import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../lib/canvasLayout';
+import { CANVAS_EMPTY_STATE_HEIGHT, CANVAS_WIDTH } from '../lib/canvasLayout';
 import { renderScheduleCanvas } from '../lib/canvasRenderer';
 import type { ScheduleState } from '../lib/types';
 
@@ -20,18 +20,23 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
   onToggleSingleDayHeader,
 }) => {
   const [scalePercent, setScalePercent] = useState(100);
+  const [canvasDims, setCanvasDims] = useState({
+    width: CANVAS_WIDTH,
+    height: CANVAS_EMPTY_STATE_HEIGHT,
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { scalePercent: pct } = renderScheduleCanvas(canvas, state);
+    const { scalePercent: pct, width, height } = renderScheduleCanvas(canvas, state);
     setScalePercent(pct);
+    setCanvasDims({ width, height });
   }, [state, canvasRef]);
 
   const isMultiDay = state.days.length > 1;
 
   return (
-    <section aria-label="Podgląd grafiki 9:16" className="space-y-3">
+    <section aria-label="Podgląd grafiki PNG" className="space-y-3">
       <div className="bg-[#141F2E] border border-slate-800 rounded-2xl p-2 flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
           <button
@@ -82,14 +87,14 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[390px] aspect-[9/16] rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl bg-[#0A121D]">
+      <div className="mx-auto w-full max-w-[390px] rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl bg-[#0A121D]">
         <canvas
           ref={canvasRef}
-          width={CANVAS_WIDTH}
-          height={CANVAS_HEIGHT}
           data-testid="schedule-canvas"
           data-scale={scalePercent}
-          className="w-full h-full block"
+          data-width={canvasDims.width}
+          data-height={canvasDims.height}
+          className="w-full h-auto block"
         />
       </div>
     </section>

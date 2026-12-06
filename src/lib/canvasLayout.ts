@@ -6,6 +6,7 @@ import {
   formatSpDisplay,
   getAutoDayColor,
 } from './schedule';
+import { tokenizeRouteText, type RouteTextSegment } from './routeCountries';
 import type { Flight, ScheduleState } from './types';
 
 export const CANVAS_WIDTH = 1080;
@@ -15,6 +16,8 @@ export const CANVAS_CONTENT_W = CANVAS_WIDTH - CANVAS_MARGIN_X * 2;
 export const CANVAS_HEADER_Y = 66;
 export const CANVAS_CONTENT_TOP_Y = CANVAS_HEADER_Y + 148;
 export const CANVAS_BOTTOM_MARGIN = 44;
+export const CANVAS_CROPPED_BOTTOM_PAD = 56;
+export const CANVAS_EMPTY_STATE_HEIGHT = CANVAS_CONTENT_TOP_Y + 40 + 240 + CANVAS_CROPPED_BOTTOM_PAD;
 export const CANVAS_AVAILABLE_H = CANVAS_HEIGHT - CANVAS_CONTENT_TOP_Y - CANVAS_BOTTOM_MARGIN;
 
 export const CANVAS_FONT_STACK =
@@ -80,6 +83,7 @@ export interface CardLayoutBlock {
   infoBlockH: number;
   hasInfo: boolean;
   wrappedRouteLines: string[];
+  wrappedRouteStyledLines: RouteTextSegment[][];
   wrappedCrewLines: string[];
   wrappedInfoLines: string[];
 }
@@ -166,6 +170,140 @@ export function wrapCanvasText(
   }
 
   return lines.length > 0 ? lines : [emptyFallback];
+}
+
+function mergeStyledSegments(segments: RouteTextSegment[]): RouteTextSegment[] {
+  const merged: RouteTextSegment[] = [];
+  for (const seg of segments) {
+    if (!seg.text) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.isCountry === seg.isCountry) {
+      prev.text += seg.text;
+    } else {
+      merged.push({ text: seg.text, isCountry: seg.isCountry });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Measures the combined width of styled route segments using exact per-segment font weights.
+ */
+export function measureStyledRouteLine(
+  measurer: TextMeasurer,
+  segments: readonly RouteTextSegment[],
+  baseFont: string,
+  countryFont: string
+): number {
+  let width = 0;
+  for (const seg of segments) {
+    measurer.font = seg.isCountry ? countryFont : baseFont;
+    width += measurer.measureText(seg.text).width;
+  }
+  return width;
+}
+
+/**
+ * Wraps route text while preserving country/island highlight spans across line breaks,
+ * keeping punctuation like "(Francja)" attached to its word and measuring each span
+ * in its exact rendered font weight.
+ */
+export function wrapStyledRouteText(
+  measurer: TextMeasurer,
+  text: string,
+  maxW: number,
+  baseFont: string,
+  countryFont: string,
+  emptyFallback = '—'
+): RouteTextSegment[][] {
+  const safeMaxW = Math.max(40, maxW);
+  const raw = String(text ?? '');
+  if (!raw.trim()) return [[{ text: emptyFallback, isCountry: false }]];
+
+  const paragraphs = raw.split(/\r?\n/);
+  const lines: RouteTextSegment[][] = [];
+
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+
+    const rawSegments = tokenizeRouteText(trimmed);
+    const wordTokens: RouteTextSegment[][] = [];
+    let currentToken: RouteTextSegment[] = [];
+
+    for (const seg of rawSegments) {
+      const parts = seg.text.split(/(\s+)/);
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          if (currentToken.length > 0) {
+            wordTokens.push(mergeStyledSegments(currentToken));
+            currentToken = [];
+          }
+        } else {
+          currentToken.push({ text: part, isCountry: seg.isCountry });
+        }
+      }
+    }
+    if (currentToken.length > 0) {
+      wordTokens.push(mergeStyledSegments(currentToken));
+    }
+
+    let currentLine: RouteTextSegment[] = [];
+
+    for (const token of wordTokens) {
+      const tokenW = measureStyledRouteLine(measurer, token, baseFont, countryFont);
+      if (tokenW <= safeMaxW) {
+        if (currentLine.length === 0) {
+          currentLine = mergeStyledSegments(token);
+        } else {
+          const spaceIsCountry =
+            currentLine[currentLine.length - 1].isCountry && token[0].isCountry;
+          const candidate = mergeStyledSegments([
+            ...currentLine,
+            { text: ' ', isCountry: spaceIsCountry },
+            ...token,
+          ]);
+          if (measureStyledRouteLine(measurer, candidate, baseFont, countryFont) > safeMaxW) {
+            lines.push(mergeStyledSegments(currentLine));
+            currentLine = mergeStyledSegments(token);
+          } else {
+            currentLine = candidate;
+          }
+        }
+      } else {
+        if (currentLine.length > 0) {
+          lines.push(mergeStyledSegments(currentLine));
+          currentLine = [];
+        }
+        let chunk: RouteTextSegment[] = [];
+        for (const seg of token) {
+          for (const ch of Array.from(seg.text)) {
+            const candidate = mergeStyledSegments([
+              ...chunk,
+              { text: ch, isCountry: seg.isCountry },
+            ]);
+            if (
+              measureStyledRouteLine(measurer, candidate, baseFont, countryFont) > safeMaxW &&
+              chunk.length > 0
+            ) {
+              lines.push(mergeStyledSegments(chunk));
+              chunk = [{ text: ch, isCountry: seg.isCountry }];
+            } else {
+              chunk = candidate;
+            }
+          }
+        }
+        currentLine = chunk;
+      }
+    }
+
+    if (currentLine.length > 0) {
+      lines.push(mergeStyledSegments(currentLine));
+    }
+  }
+
+  return lines.length > 0 ? lines : [[{ text: emptyFallback, isCountry: false }]];
 }
 
 /**
@@ -369,8 +507,19 @@ export function computeLayout(
       const header = computeCardHeaderMetrics(measurer, f, innerW, scale);
 
       const routeHl = Boolean(f.highlightColor && f.highlightTargets?.route);
-      measurer.font = `${routeHl ? '700' : '600'} ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
-      const wrappedRouteLines = wrapCanvasText(measurer, formatFlightRouteOnly(f), maxTextW, '—');
+      const routeBaseFont = `${routeHl ? '700' : '600'} ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      const routeCountryFont = `800 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      const wrappedRouteStyledLines = wrapStyledRouteText(
+        measurer,
+        formatFlightRouteOnly(f),
+        maxTextW,
+        routeBaseFont,
+        routeCountryFont,
+        '—'
+      );
+      const wrappedRouteLines = wrappedRouteStyledLines.map((segs) =>
+        segs.map((seg) => seg.text).join('')
+      );
 
       measurer.font = `700 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
       const wrappedCrewLines = wrapCanvasText(measurer, (f.crew || '').trim(), maxTextW, '–');
@@ -419,6 +568,7 @@ export function computeLayout(
         infoBlockH,
         hasInfo,
         wrappedRouteLines,
+        wrappedRouteStyledLines,
         wrappedCrewLines,
         wrappedInfoLines,
       });
@@ -568,3 +718,23 @@ export function computeAutoFitLayout(
 
   return { scale: bestScale, spacingScale: bestSpacing, layout: bestLayout };
 }
+
+/**
+ * Computes the exact tightly-cropped PNG height so short schedules (1–5 flights)
+ * never export empty dark background below the last card/status, while heavy plans
+ * remain capped at CANVAS_HEIGHT (1920 px).
+ */
+export function computeFittedCanvasHeight(contentHeight: number, scale = 1.0): number {
+  if (!Number.isFinite(contentHeight) || contentHeight <= 0) {
+    return CANVAS_EMPTY_STATE_HEIGHT;
+  }
+  const bottomPad =
+    scale >= 0.99
+      ? CANVAS_CROPPED_BOTTOM_PAD
+      : Math.max(CANVAS_BOTTOM_MARGIN, Math.round(CANVAS_CROPPED_BOTTOM_PAD * scale));
+  const raw = Math.ceil(CANVAS_CONTENT_TOP_Y + contentHeight + bottomPad);
+  const clamped = Math.min(CANVAS_HEIGHT, Math.max(CANVAS_CONTENT_TOP_Y + 120, raw));
+  // Keep even pixel height for clean messenger compression
+  return clamped % 2 === 0 ? clamped : Math.min(CANVAS_HEIGHT, clamped + 1);
+}
+

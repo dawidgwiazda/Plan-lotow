@@ -2,14 +2,17 @@ import {
   CANVAS_AVAILABLE_H,
   CANVAS_CONTENT_TOP_Y,
   CANVAS_CONTENT_W,
+  CANVAS_EMPTY_STATE_HEIGHT,
   CANVAS_FONT_STACK,
   CANVAS_HEADER_Y,
-  CANVAS_HEIGHT,
   CANVAS_MARGIN_X,
   CANVAS_WIDTH,
   computeAutoFitLayout,
+  computeFittedCanvasHeight,
+  measureStyledRouteLine,
   type CardLayoutBlock,
 } from './canvasLayout';
+import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
 import { computeScheduleSubtitle } from './schedule';
 import type { HighlightColor, ScheduleState } from './types';
 
@@ -89,17 +92,52 @@ function getCachedBackgroundCanvas(W: number, H: number): HTMLCanvasElement {
 export function renderScheduleCanvas(
   canvas: HTMLCanvasElement,
   appState: ScheduleState
-): { scalePercent: number; totalHeight: number } {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { scalePercent: 100, totalHeight: 0 };
-
+): { scalePercent: number; totalHeight: number; width: number; height: number } {
   const W = CANVAS_WIDTH;
-  const H = CANVAS_HEIGHT;
+  if (canvas.width !== W) canvas.width = W;
+  // Ensure non-zero height before measuring text
+  if (canvas.height === 0) canvas.height = CANVAS_EMPTY_STATE_HEIGHT;
+
+  const measureCtx = canvas.getContext('2d');
+  if (!measureCtx) return { scalePercent: 100, totalHeight: 0, width: W, height: canvas.height };
+
   const marginX = CANVAS_MARGIN_X;
   const contentW = CANVAS_CONTENT_W;
   const headerY = CANVAS_HEADER_Y;
 
-  ctx.drawImage(getCachedBackgroundCanvas(W, H), 0, 0);
+  const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
+  const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
+  const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
+  const isEmpty = totalFlights === 0 && !hasVisibleStatuses;
+
+  let scale = 1.0;
+  let layoutBlocks: ReturnType<typeof computeAutoFitLayout>['layout']['blocks'] = [];
+  let totalHeight = 0;
+  let targetHeight = CANVAS_EMPTY_STATE_HEIGHT;
+
+  if (!isEmpty) {
+    const fitted = computeAutoFitLayout(
+      measureCtx,
+      appState,
+      contentW,
+      CANVAS_AVAILABLE_H,
+      showDayDividers
+    );
+    scale = fitted.scale;
+    layoutBlocks = fitted.layout.blocks;
+    totalHeight = fitted.layout.totalHeight;
+    targetHeight = computeFittedCanvasHeight(totalHeight, scale);
+  }
+
+  // Resize canvas height tightly to content BEFORE painting (setting height clears the buffer)
+  if (canvas.height !== targetHeight) {
+    canvas.height = targetHeight;
+  }
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { scalePercent: 100, totalHeight, width: W, height: targetHeight };
+
+  ctx.drawImage(getCachedBackgroundCanvas(W, targetHeight), 0, 0);
   ctx.textAlign = 'left';
 
   // Top Header
@@ -123,11 +161,7 @@ export function renderScheduleCanvas(
   ctx.fillStyle = '#CBD5E1';
   ctx.fillText(subtitleText, marginX + 2, headerY + 84, maxSubtitleW);
 
-  const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
-  const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
-  const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
-
-  if (totalFlights === 0 && !hasVisibleStatuses) {
+  if (isEmpty) {
     ctx.save();
     roundRectPath(ctx, marginX, CANVAS_CONTENT_TOP_Y + 40, contentW, 240, 26);
     ctx.fillStyle = 'rgba(21, 34, 51, 0.72)';
@@ -144,20 +178,12 @@ export function renderScheduleCanvas(
     ctx.font = `500 26px ${CANVAS_FONT_STACK}`;
     ctx.fillText('Dodaj loty w zakładce „Loty” lub wczytaj plan z pliku', W / 2, CANVAS_CONTENT_TOP_Y + 188);
     ctx.restore();
-    return { scalePercent: 100, totalHeight: 0 };
+    return { scalePercent: 100, totalHeight: 0, width: W, height: targetHeight };
   }
-
-  const { scale, layout } = computeAutoFitLayout(
-    ctx,
-    appState,
-    contentW,
-    CANVAS_AVAILABLE_H,
-    showDayDividers
-  );
 
   let cursorY = CANVAS_CONTENT_TOP_Y;
 
-  for (const block of layout.blocks) {
+  for (const block of layoutBlocks) {
     if (block.type === 'dayHeader') {
       cursorY += block.topGap;
       ctx.fillStyle = block.color;
@@ -222,7 +248,12 @@ export function renderScheduleCanvas(
     }
   }
 
-  return { scalePercent: Math.round(scale * 100), totalHeight: layout.totalHeight };
+  return {
+    scalePercent: Math.round(scale * 100),
+    totalHeight,
+    width: W,
+    height: targetHeight,
+  };
 }
 
 function drawFlightCard(
@@ -430,23 +461,32 @@ function drawFlightCard(
     scale
   );
   ctx.textBaseline = 'top';
-  ctx.font = `${routeHl ? '700' : '600'} ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
-  b.wrappedRouteLines.forEach((line, lIdx) => {
+  const routeBaseFont = `${routeHl ? '700' : '600'} ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
+  const routeCountryFont = `800 ${b.bodyFontSize}px ${CANVAS_FONT_STACK}`;
+  const routeDefaultColor = routeHl && palette ? palette.text : '#F1F5F9';
+
+  b.wrappedRouteStyledLines.forEach((segments, lIdx) => {
     const ly = routeTopY + textTopOffset + lIdx * b.lineH;
     if (routeHl && palette) {
+      const totalLineW = measureStyledRouteLine(ctx, segments, routeBaseFont, routeCountryFont);
       roundRectPath(
         ctx,
         textX - hlPadX,
         ly - hlPadY,
-        ctx.measureText(line).width + hlPadX * 2,
+        totalLineW + hlPadX * 2,
         b.bodyFontSize + hlPadY * 2 + 2,
         hlRadius
       );
       ctx.fillStyle = palette.pillBg;
       ctx.fill();
     }
-    ctx.fillStyle = routeHl && palette ? palette.text : '#F1F5F9';
-    ctx.fillText(line, textX, ly);
+    let cursorX = textX;
+    for (const seg of segments) {
+      ctx.font = seg.isCountry ? routeCountryFont : routeBaseFont;
+      ctx.fillStyle = seg.isCountry ? ROUTE_COUNTRY_HIGHLIGHT_COLOR : routeDefaultColor;
+      ctx.fillText(seg.text, cursorX, ly);
+      cursorX += ctx.measureText(seg.text).width;
+    }
   });
 
   // Separator between TRASA & ZAŁOGA

@@ -19,6 +19,7 @@ import {
   createUniqueId,
   findNextEmptyArchiveDate,
   formatDayHeaderLabel,
+  formatSpDisplay,
   getInitialEmptyState,
   isValidIsoDate,
   mergeDaysByDate,
@@ -134,6 +135,12 @@ export default function App() {
   } | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [pendingDeleteArchiveDate, setPendingDeleteArchiveDate] = useState<string | null>(null);
+  const [pendingDeleteFlight, setPendingDeleteFlight] = useState<{
+    dayId: string;
+    flightId: string;
+    spLabel: string;
+    routeSummary: string;
+  } | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
@@ -188,7 +195,8 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (moveFlightCtx) setMoveFlightCtx(null);
+      if (pendingDeleteFlight) setPendingDeleteFlight(null);
+      else if (moveFlightCtx) setMoveFlightCtx(null);
       else if (flightModalCtx) setFlightModalCtx(null);
       else if (shareModalOpen) setShareModalOpen(false);
       else if (importModalOpen) setImportModalOpen(false);
@@ -198,6 +206,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    pendingDeleteFlight,
     moveFlightCtx,
     flightModalCtx,
     shareModalOpen,
@@ -499,10 +508,25 @@ export default function App() {
     showToast(originalDayId ? 'Zapisano zmiany w locie.' : 'Dodano nowy lot.', 'success');
   };
 
-  const handleDeleteFlight = (dayId: string, flightId: string) => {
+  const handleRequestDeleteFlight = (dayId: string, flightId: string) => {
+    const day = state.days.find((d) => d.id === dayId);
+    const flight = day?.flights.find((f) => f.id === flightId);
+    if (!flight) return;
+    setPendingDeleteFlight({
+      dayId,
+      flightId,
+      spLabel: formatSpDisplay(flight.sp, flight.reserveSp),
+      routeSummary: (flight.route || '').trim(),
+    });
+  };
+
+  const handleExecuteDeleteFlight = () => {
+    if (!pendingDeleteFlight) return;
+    const { dayId, flightId } = pendingDeleteFlight;
     const nextDays = state.days.map((d) =>
       d.id === dayId ? { ...d, flights: d.flights.filter((f) => f.id !== flightId) } : d
     );
+    setPendingDeleteFlight(null);
     setFlightModalCtx(null);
     persistState({ ...state, days: nextDays }, true, true);
     showToast('Usunięto lot.', 'info');
@@ -592,21 +616,20 @@ export default function App() {
       return canvasRef.current;
     }
     const canvas = canvasRef.current ?? document.createElement('canvas');
-    if (canvas.width !== 1080) canvas.width = 1080;
-    if (canvas.height !== 1920) canvas.height = 1920;
     renderScheduleCanvas(canvas, state);
     return canvas;
   };
 
   const handleDownloadPng = () => {
     const canvas = ensureRenderedCanvas();
+    const { width, height } = canvas;
     canvas.toBlob((blob) => {
       if (!blob) {
         showToast('Nie udało się wygenerować pliku PNG. Spróbuj ponownie.', 'error');
         return;
       }
       triggerBlobDownload(blob, getPngFilename(state.days));
-      showToast('Zapisano obraz PNG (1080×1920).', 'success');
+      showToast(`Zapisano obraz PNG (${width}×${height}).`, 'success');
     }, 'image/png');
   };
 
@@ -993,7 +1016,7 @@ export default function App() {
         editingFlight={activeEditingFlight}
         onClose={() => setFlightModalCtx(null)}
         onSave={handleSaveFlight}
-        onDelete={handleDeleteFlight}
+        onDelete={handleRequestDeleteFlight}
         onValidationError={(msg) => showToast(msg, 'error')}
       />
 
@@ -1045,6 +1068,26 @@ export default function App() {
         confirmLabel="Usuń z archiwum"
         onCancel={() => setPendingDeleteArchiveDate(null)}
         onConfirm={handleExecuteDeleteArchiveDay}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteFlight)}
+        title={pendingDeleteFlight ? `Usunąć lot ${pendingDeleteFlight.spLabel}?` : 'Usunąć lot?'}
+        description={
+          pendingDeleteFlight ? (
+            <>
+              Czy na pewno chcesz trwale usunąć lot{' '}
+              <span className="text-white font-bold">LOT {pendingDeleteFlight.spLabel}</span>
+              {pendingDeleteFlight.routeSummary ? ` (${pendingDeleteFlight.routeSummary})` : ''} z
+              harmonogramu? Tej operacji nie można cofnąć.
+            </>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Usuń lot"
+        onCancel={() => setPendingDeleteFlight(null)}
+        onConfirm={handleExecuteDeleteFlight}
       />
 
       <ShareModal

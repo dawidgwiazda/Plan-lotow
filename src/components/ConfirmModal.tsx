@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
+import { acquireBodyScrollLock } from '../lib/scrollLock';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -17,13 +18,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
+  const titleId = useId();
+
   useEffect(() => {
     if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return acquireBodyScrollLock();
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -32,14 +31,14 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="confirmModalTitle"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[65] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div className="bg-[#141F2E] border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
-        <h3 id="confirmModalTitle" className="text-base font-extrabold text-white">
+        <h3 id={titleId} className="text-base font-extrabold text-white">
           {title}
         </h3>
         <p className="text-sm text-slate-300 leading-relaxed">{description}</p>

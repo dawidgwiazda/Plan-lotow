@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   diffIsoDays,
   formatDayHeaderLabel,
@@ -42,11 +43,7 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return acquireBodyScrollLock();
   }, [isOpen]);
 
   if (!isOpen || !flight) return null;

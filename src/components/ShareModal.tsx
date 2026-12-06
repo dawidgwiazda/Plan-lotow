@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { FileText, Image as ImageIcon } from 'lucide-react';
 import { computeScheduleSubtitle, pluralizeFlights } from '../lib/schedule';
+import { acquireBodyScrollLock } from '../lib/scrollLock';
 import type { ScheduleState } from '../lib/types';
 
 interface ShareModalProps {
@@ -24,11 +25,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 }) => {
   useEffect(() => {
     if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return acquireBodyScrollLock();
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -76,10 +73,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-extrabold text-white">
-                Wyślij gotową grafikę PNG (9:16)
+                Wyślij gotową grafikę PNG
               </div>
               <div className="text-xs text-slate-300 mt-0.5 leading-snug">
-                Gotowy obraz 1080×1920 do publikacji i szybkiego podglądu na Signal / WhatsApp.
+                Gotowy obraz dopasowany wysokością do treści (bez pustego tła) na Signal / WhatsApp.
               </div>
             </div>
           </button>

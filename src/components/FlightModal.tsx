@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { CompactClockPicker } from './CompactClockPicker';
+import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   cleanBackupSp,
   createUniqueId,
@@ -107,11 +108,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return acquireBodyScrollLock();
   }, [isOpen]);
 
   if (!isOpen) return null;

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { acquireBodyScrollLock } from '../lib/scrollLock';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -8,8 +9,7 @@ export const PWAInstallButton: React.FC = () => {
 
   useEffect(() => {
     if (!showIOSGuide) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = acquireBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -18,7 +18,7 @@ export const PWAInstallButton: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prev;
+      releaseScrollLock();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [showIOSGuide]);

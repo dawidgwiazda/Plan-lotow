@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {
   CANVAS_AVAILABLE_H,
   CANVAS_CONTENT_W,
+  CANVAS_EMPTY_STATE_HEIGHT,
+  CANVAS_HEIGHT,
   computeAutoFitLayout,
   computeCardHeaderMetrics,
+  computeFittedCanvasHeight,
   computeLayout,
   wrapCanvasText,
+  wrapStyledRouteText,
   type CardLayoutBlock,
   type StatusesLayoutBlock,
   type TextMeasurer,
@@ -194,4 +198,73 @@ test('computeLayout omits whitespace-only statuses and measures highlighted rout
   const boldCard = boldLayout.blocks.find((b): b is CardLayoutBlock => b.type === 'card')!;
   assert.ok(boldCard.wrappedRouteLines.length >= normalCard.wrappedRouteLines.length);
 });
+
+test('computeFittedCanvasHeight crops tightly for 1-4 flights and caps heavy plans at CANVAS_HEIGHT', () => {
+  const m = createMockMeasurer();
+  assert.equal(computeFittedCanvasHeight(0, 1.0), CANVAS_EMPTY_STATE_HEIGHT);
+
+  const oneFlightState: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [{ id: 'd1', date: '2026-12-06', flights: [makeFlight()] }],
+    statuses: [],
+  };
+  const oneFit = computeAutoFitLayout(m, oneFlightState, CANVAS_CONTENT_W, CANVAS_AVAILABLE_H, false);
+  const oneH = computeFittedCanvasHeight(oneFit.layout.totalHeight, oneFit.scale);
+  assert.ok(oneH >= 480 && oneH <= 680, `1-flight PNG height should be tightly cropped, got ${oneH}`);
+  assert.equal(oneH % 2, 0, 'Height should be even');
+
+  const fourFlightsState: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-06',
+        flights: [
+          makeFlight({ id: 'f1' }),
+          makeFlight({ id: 'f2', sp: '016' }),
+          makeFlight({ id: 'f3', sp: '015' }),
+          makeFlight({ id: 'f4', sp: '0221', task: 'Przebazowanie przed Rygą' }),
+        ],
+      },
+    ],
+    statuses: [],
+  };
+  const fourFit = computeAutoFitLayout(m, fourFlightsState, CANVAS_CONTENT_W, CANVAS_AVAILABLE_H, false);
+  const fourH = computeFittedCanvasHeight(fourFit.layout.totalHeight, fourFit.scale);
+  assert.ok(fourH > oneH && fourH < 1650, `4-flight PNG height should crop below cards, got ${fourH}`);
+
+  // Extreme overflow must remain capped at 1920
+  assert.equal(computeFittedCanvasHeight(5000, 0.5), CANVAS_HEIGHT);
+});
+
+test('wrapStyledRouteText keeps parentheses attached and preserves multi-word country highlighting across wrapped lines', () => {
+  const m = createMockMeasurer();
+  const baseFont = '600 35px sans-serif';
+  const boldFont = '800 35px sans-serif';
+
+  const lines = wrapStyledRouteText(
+    m,
+    'Kraków – Biarritz (Francja) – Zjednoczone Emiraty Arabskie – Kraków',
+    520,
+    baseFont,
+    boldFont
+  );
+
+  assert.ok(lines.length >= 2, 'Long foreign route should wrap across multiple lines');
+  const highlightedText = lines
+    .flatMap((line) => line.filter((s) => s.isCountry).map((s) => s.text))
+    .join(' ');
+  assert.ok(highlightedText.includes('Francja'));
+  assert.ok(highlightedText.includes('Zjednoczone'));
+  assert.ok(highlightedText.includes('Emiraty'));
+  assert.ok(highlightedText.includes('Arabskie'));
+
+  // Ensure "(" is never orphaned at the end of a line without "Francja)"
+  for (const line of lines) {
+    const joined = line.map((s) => s.text).join('');
+    assert.equal(joined.endsWith('('), false, `Orphaned "(" on line: ${joined}`);
+  }
+});
+
+
 

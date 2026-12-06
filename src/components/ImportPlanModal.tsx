@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, Upload } from 'lucide-react';
 import { parseAndValidateImportedPlan } from '../lib/planCodec';
 import { formatDatesListHuman, formatDayHeaderLabel } from '../lib/schedule';
+import { acquireBodyScrollLock } from '../lib/scrollLock';
 import type { ScheduleDay } from '../lib/types';
 
 interface ImportPlanModalProps {
@@ -37,11 +38,7 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
     setPastedText('');
     setMismatchInfo(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return acquireBodyScrollLock();
   }, [isOpen]);
 
   if (!isOpen) return null;
