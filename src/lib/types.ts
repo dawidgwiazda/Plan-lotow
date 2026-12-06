@@ -46,8 +46,11 @@ export interface ArchiveEntry {
 
 export type ArchiveMap = Record<string, ArchiveEntry>;
 
+export type StatusHistoryMap = Record<string, string[]>;
+
 export const STORAGE_KEY = 'harmonogram_lotow_prod_v1';
 export const ARCHIVE_STORAGE_KEY = 'harmonogram_lotow_archive_prod_v1';
+export const STATUS_HISTORY_STORAGE_KEY = 'harmonogram_lotow_statuses_prod_v1';
 
 export const BASE_ACCENT_COLOR = '#38BDF8';
 export const DAY_ACCENT_PALETTE = ['#38BDF8', '#34D399', '#A78BFA', '#F472B6'] as const;

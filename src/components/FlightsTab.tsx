@@ -471,7 +471,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                 Statusy SP / Informacje
               </h2>
               <p className="text-xs text-blue-200/80">
-                Komunikaty na dole grafiki (
+                Od tego dnia w przód (
                 <span className="font-bold text-blue-300">{statuses.length}</span>)
               </p>
             </div>
