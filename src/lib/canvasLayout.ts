@@ -368,7 +368,8 @@ export function computeLayout(
     day.flights.forEach((f, fIdx) => {
       const header = computeCardHeaderMetrics(measurer, f, innerW, scale);
 
-      measurer.font = `600 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
+      const routeHl = Boolean(f.highlightColor && f.highlightTargets?.route);
+      measurer.font = `${routeHl ? '700' : '600'} ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
       const wrappedRouteLines = wrapCanvasText(measurer, formatFlightRouteOnly(f), maxTextW, '—');
 
       measurer.font = `700 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
@@ -376,9 +377,10 @@ export function computeLayout(
 
       const taskText = formatFlightTaskOnly(f);
       const hasInfo = taskText.length > 0;
+      const infoHl = Boolean(f.highlightColor && f.highlightTargets?.task);
       let wrappedInfoLines: string[] = [];
       if (hasInfo) {
-        measurer.font = `600 ${infoFontSize}px ${CANVAS_FONT_STACK}`;
+        measurer.font = `${infoHl ? '700' : '600'} ${infoFontSize}px ${CANVAS_FONT_STACK}`;
         wrappedInfoLines = wrapCanvasText(measurer, taskText, maxTextW, '');
       }
 
@@ -424,7 +426,11 @@ export function computeLayout(
     });
   });
 
-  if (appState.statuses && appState.statuses.length > 0) {
+  const cleanStatuses = (appState.statuses || [])
+    .map((s) => String(s ?? '').trim())
+    .filter(Boolean);
+
+  if (cleanStatuses.length > 0) {
     const topGap = Math.max(10, Math.round(24 * scale * spacingScale));
     const headerFontSize = Math.max(14, Math.round(27 * scale));
     const headerHeight = Math.max(20, Math.round(44 * scale));
@@ -436,7 +442,7 @@ export function computeLayout(
     const statusTextMaxW = Math.max(140, contentW - textOffsetX);
 
     measurer.font = `600 ${itemFontSize}px ${CANVAS_FONT_STACK}`;
-    const wrappedItems: StatusWrappedItem[] = appState.statuses.map((st) => ({
+    const wrappedItems: StatusWrappedItem[] = cleanStatuses.map((st) => ({
       lines: wrapCanvasText(measurer, st, statusTextMaxW, ''),
     }));
 

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronDown, Clock, FileText, Plus, Upload } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeftRight, Check, ChevronDown, Clock, FileText, Pencil, Plus, Upload } from 'lucide-react';
 import {
   formatDayHeaderLabel,
   formatFlightRouteOnly,
@@ -23,7 +23,9 @@ interface FlightsTabProps {
   onUpdateDayDate: (dayId: string, newIso: string) => void;
   onDeleteDay: (dayId: string) => void;
   onMoveFlight: (dayId: string, index: number, delta: number) => void;
+  onOpenMoveFlightModal: (dayId: string, flightId: string) => void;
   onAddStatus: (text: string) => void;
+  onUpdateStatus: (index: number, text: string) => void;
   onDeleteStatus: (index: number) => void;
 }
 
@@ -36,11 +38,22 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onUpdateDayDate,
   onDeleteDay,
   onMoveFlight,
+  onOpenMoveFlightModal,
   onAddStatus,
+  onUpdateStatus,
   onDeleteStatus,
 }) => {
   const [statusesOpen, setStatusesOpen] = useState(false);
   const [newStatus, setNewStatus] = useState('');
+  const [editingStatusIdx, setEditingStatusIdx] = useState<number | null>(null);
+  const [editingStatusText, setEditingStatusText] = useState('');
+
+  useEffect(() => {
+    if (editingStatusIdx !== null && editingStatusIdx >= statuses.length) {
+      setEditingStatusIdx(null);
+      setEditingStatusText('');
+    }
+  }, [statuses.length, editingStatusIdx]);
 
   const totalDays = days.length;
   const hasAnyFlights = days.some((d) => d.flights.length > 0);
@@ -50,6 +63,34 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     if (!trimmed) return;
     onAddStatus(trimmed);
     setNewStatus('');
+  };
+
+  const handleStartEditStatus = (idx: number, currentText: string) => {
+    setEditingStatusIdx(idx);
+    setEditingStatusText(currentText);
+  };
+
+  const handleSaveEditStatus = () => {
+    if (editingStatusIdx === null) return;
+    const trimmed = editingStatusText.trim();
+    if (!trimmed) return;
+    onUpdateStatus(editingStatusIdx, trimmed);
+    setEditingStatusIdx(null);
+    setEditingStatusText('');
+  };
+
+  const handleCancelEditStatus = () => {
+    setEditingStatusIdx(null);
+    setEditingStatusText('');
+  };
+
+  const handleRemoveStatus = (idx: number) => {
+    if (editingStatusIdx === idx) {
+      handleCancelEditStatus();
+    } else if (editingStatusIdx !== null && idx < editingStatusIdx) {
+      setEditingStatusIdx(editingStatusIdx - 1);
+    }
+    onDeleteStatus(idx);
   };
 
   return (
@@ -206,7 +247,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           style={{ backgroundColor: stripeColor }}
                         />
 
-                        <div className="flex items-start gap-2 p-3.5">
+                        <div className="flex items-stretch gap-2 p-3.5">
                           <button
                             type="button"
                             onClick={() => onOpenFlightModal(day.id, f.id)}
@@ -353,24 +394,35 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             )}
                           </button>
 
-                          <div className="flex flex-col gap-1.5 shrink-0">
+                          <div className="flex flex-col justify-between items-center gap-2 shrink-0">
+                            <div className="flex flex-col gap-1.5">
+                              <button
+                                type="button"
+                                aria-label={`Przesuń lot ${spDisplay} w górę`}
+                                disabled={fIdx === 0}
+                                onClick={() => onMoveFlight(day.id, fIdx, -1)}
+                                className="w-10 h-10 rounded-xl bg-[#0B131E] border border-slate-700 text-slate-200 text-sm font-bold disabled:opacity-25 active:scale-95 transition"
+                              >
+                                ▲
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Przesuń lot ${spDisplay} w dół`}
+                                disabled={fIdx === flightCount - 1}
+                                onClick={() => onMoveFlight(day.id, fIdx, 1)}
+                                className="w-10 h-10 rounded-xl bg-[#0B131E] border border-slate-700 text-slate-200 text-sm font-bold disabled:opacity-25 active:scale-95 transition"
+                              >
+                                ▼
+                              </button>
+                            </div>
                             <button
                               type="button"
-                              aria-label={`Przesuń lot ${spDisplay} w górę`}
-                              disabled={fIdx === 0}
-                              onClick={() => onMoveFlight(day.id, fIdx, -1)}
-                              className="w-10 h-10 rounded-xl bg-[#0B131E] border border-slate-700 text-slate-200 text-sm font-bold disabled:opacity-25 active:scale-95 transition"
+                              title="Przenieś lot na inny dzień"
+                              aria-label={`Przenieś lot ${spDisplay} na inny dzień`}
+                              onClick={() => onOpenMoveFlightModal(day.id, f.id)}
+                              className="w-10 h-10 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/45 text-sky-300 flex items-center justify-center active:scale-95 transition"
                             >
-                              ▲
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Przesuń lot ${spDisplay} w dół`}
-                              disabled={fIdx === flightCount - 1}
-                              onClick={() => onMoveFlight(day.id, fIdx, 1)}
-                              className="w-10 h-10 rounded-xl bg-[#0B131E] border border-slate-700 text-slate-200 text-sm font-bold disabled:opacity-25 active:scale-95 transition"
-                            >
-                              ▼
+                              <ArrowLeftRight className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
@@ -459,22 +511,87 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
 
             {statuses.length > 0 && (
               <div className="space-y-2">
-                {statuses.map((st, idx) => (
-                  <div
-                    key={`${idx}-${st.slice(0, 12)}`}
-                    className="flex items-center justify-between gap-2.5 bg-[#0F1E3A] border border-blue-400/40 rounded-xl px-3.5 py-3"
-                  >
-                    <span className="text-sm font-medium text-blue-50 break-words">ⓘ {st}</span>
-                    <button
-                      type="button"
-                      aria-label={`Usuń status: ${st}`}
-                      onClick={() => onDeleteStatus(idx)}
-                      className="min-h-[40px] min-w-[40px] rounded-xl bg-rose-950/75 hover:bg-rose-900/80 border border-rose-700/50 text-rose-200 text-sm font-bold shrink-0"
+                {statuses.map((st, idx) => {
+                  const isEditing = editingStatusIdx === idx;
+                  if (isEditing) {
+                    return (
+                      <div
+                        key={`edit-${idx}`}
+                        className="bg-[#0F1E3A] border-2 border-sky-400/80 rounded-xl p-2.5 space-y-2"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          aria-label="Edytuj treść komunikatu statusu SP"
+                          value={editingStatusText}
+                          onChange={(e) => setEditingStatusText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveEditStatus();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              handleCancelEditStatus();
+                            }
+                          }}
+                          className="w-full min-h-[48px] bg-[#070E1C] border border-sky-400/60 rounded-xl px-3.5 text-base text-blue-50 placeholder-blue-200/45 focus:outline-none focus:border-sky-400"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCancelEditStatus}
+                            className="min-h-[42px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold transition"
+                          >
+                            Anuluj
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editingStatusText.trim()}
+                            onClick={handleSaveEditStatus}
+                            className="min-h-[42px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition"
+                          >
+                            <Check className="w-4 h-4 stroke-[2.6]" />
+                            <span>Zapisz</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={`${idx}-${st.slice(0, 12)}`}
+                      className="flex items-center justify-between gap-2 bg-[#0F1E3A] border border-blue-400/40 rounded-xl px-3 py-2.5"
                     >
-                      ✕
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditStatus(idx, st)}
+                        aria-label={`Edytuj status: ${st}`}
+                        className="flex-1 min-w-0 min-h-[40px] text-left text-sm font-medium text-blue-50 hover:text-sky-200 break-words py-1 transition"
+                      >
+                        ⓘ {st}
+                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Edytuj komunikat: ${st}`}
+                          onClick={() => handleStartEditStatus(idx, st)}
+                          className="min-h-[42px] min-w-[42px] rounded-xl bg-blue-500/20 hover:bg-blue-500/35 border border-blue-400/50 text-sky-200 flex items-center justify-center active:scale-95 transition"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Usuń status: ${st}`}
+                          onClick={() => handleRemoveStatus(idx)}
+                          className="min-h-[42px] min-w-[42px] rounded-xl bg-rose-950/75 hover:bg-rose-900/80 border border-rose-700/50 text-rose-200 text-sm font-bold flex items-center justify-center active:scale-95 transition"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

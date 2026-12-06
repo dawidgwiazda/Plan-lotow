@@ -5,6 +5,7 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { FlightModal } from './components/FlightModal';
 import { FlightsTab } from './components/FlightsTab';
 import { ImportPlanModal } from './components/ImportPlanModal';
+import { MoveFlightModal } from './components/MoveFlightModal';
 import { OcrTab } from './components/OcrTab';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PreviewTab } from './components/PreviewTab';
@@ -15,13 +16,18 @@ import { buildSharePlanText, getPlanFilename, getPngFilename } from './lib/planC
 import {
   cloneFlights,
   computeScheduleSubtitle,
+  createUniqueId,
+  findNextEmptyArchiveDate,
   formatDayHeaderLabel,
   getInitialEmptyState,
   isValidIsoDate,
   mergeDaysByDate,
+  mergeOcrAppendWithArchive,
+  moveFlightBetweenDays,
   parseIsoDate,
   pluralizeDays,
   pluralizeFlights,
+  sanitizeArchiveMap,
   toIsoDate,
 } from './lib/schedule';
 import {
@@ -59,7 +65,9 @@ function loadInitialState(): ScheduleState {
         return {
           showSingleDayHeader: Boolean(parsed.showSingleDayHeader),
           days: mergeDaysByDate(parsed.days),
-          statuses: Array.isArray(parsed.statuses) ? parsed.statuses : [],
+          statuses: Array.isArray(parsed.statuses)
+            ? parsed.statuses.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : [],
         };
       }
     }
@@ -75,7 +83,7 @@ function loadInitialArchive(initialState: ScheduleState): ArchiveMap {
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed as ArchiveMap;
+        return sanitizeArchiveMap(parsed);
       }
     }
   } catch {
@@ -119,6 +127,10 @@ export default function App() {
   const [flightModalCtx, setFlightModalCtx] = useState<{
     dayId: string;
     flightId: string | null;
+  } | null>(null);
+  const [moveFlightCtx, setMoveFlightCtx] = useState<{
+    dayId: string;
+    flightId: string;
   } | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [pendingDeleteArchiveDate, setPendingDeleteArchiveDate] = useState<string | null>(null);
@@ -175,8 +187,9 @@ export default function App() {
   // Close topmost modal on Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (flightModalCtx) setFlightModalCtx(null);
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (moveFlightCtx) setMoveFlightCtx(null);
+      else if (flightModalCtx) setFlightModalCtx(null);
       else if (shareModalOpen) setShareModalOpen(false);
       else if (importModalOpen) setImportModalOpen(false);
       else if (confirmClearOpen) setConfirmClearOpen(false);
@@ -185,6 +198,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    moveFlightCtx,
     flightModalCtx,
     shareModalOpen,
     importModalOpen,
@@ -204,8 +218,8 @@ export default function App() {
           : [];
     if (datesToOpen.length === 0) return;
 
-    const nextDays: ScheduleDay[] = datesToOpen.map((isoDate, idx) => ({
-      id: `day_${Date.now()}_${idx}`,
+    const nextDays: ScheduleDay[] = datesToOpen.map((isoDate) => ({
+      id: createUniqueId('day'),
       date: isoDate,
       flights: cloneFlights(archive[isoDate]?.flights),
     }));
@@ -273,7 +287,7 @@ export default function App() {
     setCalSelectionPending(false);
     const flightsCopy = cloneFlights(archive[isoDate]?.flights);
     persistState(
-      { ...state, days: [{ id: `day_${Date.now()}`, date: isoDate, flights: flightsCopy }] },
+      { ...state, days: [{ id: createUniqueId('day'), date: isoDate, flights: flightsCopy }] },
       false
     );
     setActiveTab(targetTab);
@@ -295,7 +309,7 @@ export default function App() {
     }
     const nextDays = [
       ...state.days,
-      { id: `day_${Date.now()}`, date: isoDate, flights: cloneFlights(archive[isoDate]?.flights) },
+      { id: createUniqueId('day'), date: isoDate, flights: cloneFlights(archive[isoDate]?.flights) },
     ].sort((a, b) => a.date.localeCompare(b.date));
     persistState({ ...state, days: nextDays }, false);
     setActiveTab('flights');
@@ -310,8 +324,8 @@ export default function App() {
       return;
     }
     const sorted = [...calMultiDates].sort();
-    const nextDays: ScheduleDay[] = sorted.map((isoDate, idx) => ({
-      id: `day_${Date.now()}_${idx}`,
+    const nextDays: ScheduleDay[] = sorted.map((isoDate) => ({
+      id: createUniqueId('day'),
       date: isoDate,
       flights: cloneFlights(archive[isoDate]?.flights),
     }));
@@ -356,7 +370,7 @@ export default function App() {
 
     const nextDays = [
       ...state.days,
-      { id: `day_${Date.now()}`, date: nextIso, flights: loadedFlights },
+      { id: createUniqueId('day'), date: nextIso, flights: loadedFlights },
     ].sort((a, b) => a.date.localeCompare(b.date));
 
     persistState({ ...state, days: nextDays }, false);
@@ -404,15 +418,28 @@ export default function App() {
       })
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    persistState({ ...state, days: nextDays }, movedFlightsToNewDate);
-    if (movedFlightsToNewDate && oldIso && oldIso !== newIso) {
+    persistState({ ...state, days: nextDays }, false);
+    if (movedFlightsToNewDate) {
       setArchive((prev) => {
-        if (!prev[oldIso]) return prev;
         const next = { ...prev };
-        delete next[oldIso];
+        if (oldIso && oldIso !== newIso) delete next[oldIso];
+        const movedDay = nextDays.find((d) => d.id === dayId);
+        if (movedDay && movedDay.flights.length > 0) {
+          next[newIso] = {
+            date: newIso,
+            flights: cloneFlights(movedDay.flights),
+            updatedAt: Date.now(),
+          };
+        }
         safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(next));
         return next;
       });
+    }
+    if (nextDays.length === 1) {
+      const parsedNew = parseIsoDate(newIso);
+      setCalViewYear(parsedNew.getFullYear());
+      setCalViewMonth(parsedNew.getMonth());
+      setCalSelectedDate(newIso);
     }
     if (loadedFromArchive) {
       showToast(`Wczytano zapisane loty z archiwum dla ${formatDayHeaderLabel(newIso)}.`, 'info');
@@ -481,8 +508,46 @@ export default function App() {
     showToast('Usunięto lot.', 'info');
   };
 
+  const handleMoveFlightToDate = (targetDate: string) => {
+    if (!moveFlightCtx) return;
+    const result = moveFlightBetweenDays(
+      state.days,
+      archive,
+      moveFlightCtx.dayId,
+      moveFlightCtx.flightId,
+      targetDate
+    );
+    if (!result) {
+      setMoveFlightCtx(null);
+      return;
+    }
+
+    const nextState: ScheduleState = { ...state, days: result.days };
+    setState(nextState);
+    safeSetStorage(STORAGE_KEY, JSON.stringify(nextState));
+    setArchive(result.archive);
+    safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(result.archive));
+    setMoveFlightCtx(null);
+    showToast(
+      `Przeniesiono lot ${result.movedFlight.sp} na: ${formatDayHeaderLabel(targetDate)}.`,
+      'success'
+    );
+  };
+
   const handleAddStatus = (text: string) => {
     persistState({ ...state, statuses: [...state.statuses, text] }, false);
+  };
+
+  const handleUpdateStatus = (idx: number, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    persistState(
+      {
+        ...state,
+        statuses: state.statuses.map((item, i) => (i === idx ? trimmed : item)),
+      },
+      false
+    );
   };
 
   const handleDeleteStatus = (idx: number) => {
@@ -496,22 +561,28 @@ export default function App() {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const tomorrowIso = toIsoDate(tomorrow);
+    // Avoid creating a split-brain empty workspace on a date that already has archived flights
+    const freeIso = findNextEmptyArchiveDate(tomorrowIso, archive);
+    const freeDateObj = parseIsoDate(freeIso);
     persistState(
       {
         showSingleDayHeader: false,
-        days: [{ id: `day_${Date.now()}`, date: tomorrowIso, flights: [] }],
+        days: [{ id: createUniqueId('day'), date: freeIso, flights: [] }],
         statuses: [],
       },
       false
     );
-    setCalViewYear(tomorrow.getFullYear());
-    setCalViewMonth(tomorrow.getMonth());
-    setCalSelectedDate(tomorrowIso);
+    setCalViewYear(freeDateObj.getFullYear());
+    setCalViewMonth(freeDateObj.getMonth());
+    setCalSelectedDate(freeIso);
     setCalMultiMode(false);
     setCalMultiDates([]);
     setCalSelectionPending(false);
     setConfirmClearOpen(false);
-    showToast('Wyczyszczono widok roboczy. Zapisane dni są w Kalendarzu.', 'info');
+    showToast(
+      `Wyczyszczono widok roboczy (${formatDayHeaderLabel(freeIso)}). Zapisane dni są w Kalendarzu.`,
+      'info'
+    );
   };
 
   // Preview & Share handlers
@@ -653,9 +724,8 @@ export default function App() {
       return;
     }
     const hasExisting =
-      activeTab === 'calendar'
-        ? targets.some((iso) => (archive[iso]?.flights?.length ?? 0) > 0)
-        : state.days.some((d) => d.flights.length > 0);
+      targets.some((iso) => (archive[iso]?.flights?.length ?? 0) > 0) ||
+      (activeTab !== 'calendar' && state.days.some((d) => d.flights.length > 0));
 
     if (hasExisting) {
       showToast('Aby wczytać plan z pliku, dzień musi być pusty — usuń najpierw dodane loty.', 'error');
@@ -730,9 +800,8 @@ export default function App() {
       nextDays = mergeDaysByDate(newDays);
       nextStatuses = newStatuses;
     } else {
-      // Drop empty placeholder days before appending so scanning a new date doesn't force multi-day mode
-      const nonEmptyExisting = state.days.filter((d) => d.flights.length > 0);
-      nextDays = mergeDaysByDate([...nonEmptyExisting, ...newDays]);
+      // Preserve both currently open non-empty days and any archived flights on scanned dates
+      nextDays = mergeOcrAppendWithArchive(state.days, archive, newDays);
       nextStatuses = [...new Set([...state.statuses, ...newStatuses])];
     }
 
@@ -862,7 +931,9 @@ export default function App() {
             onUpdateDayDate={handleUpdateDayDate}
             onDeleteDay={handleDeleteDay}
             onMoveFlight={handleMoveFlight}
+            onOpenMoveFlightModal={(dayId, flightId) => setMoveFlightCtx({ dayId, flightId })}
             onAddStatus={handleAddStatus}
+            onUpdateStatus={handleUpdateStatus}
             onDeleteStatus={handleDeleteStatus}
           />
         )}
@@ -926,12 +997,33 @@ export default function App() {
         onValidationError={(msg) => showToast(msg, 'error')}
       />
 
+      {(() => {
+        const moveDay = moveFlightCtx
+          ? state.days.find((d) => d.id === moveFlightCtx.dayId) || null
+          : null;
+        const moveFlight =
+          moveDay && moveFlightCtx
+            ? moveDay.flights.find((f) => f.id === moveFlightCtx.flightId) || null
+            : null;
+        return (
+          <MoveFlightModal
+            isOpen={Boolean(moveDay && moveFlight)}
+            flight={moveFlight}
+            sourceDate={moveDay?.date || state.days[0]?.date || ''}
+            openDays={state.days}
+            archive={archive}
+            onConfirm={handleMoveFlightToDate}
+            onClose={() => setMoveFlightCtx(null)}
+          />
+        );
+      })()}
+
       <ConfirmModal
         isOpen={confirmClearOpen}
         title="Wyczyścić widok roboczy?"
         description={
           <>
-            Wyczyści wyłącznie bieżący ekran roboczy i ustawi pusty dzień na jutro.{' '}
+            Wyczyści wyłącznie bieżący ekran roboczy i otworzy najbliższy pusty dzień (od jutra).{' '}
             <span className="text-emerald-300 font-semibold">
               Wszystkie zapisane dni pozostają bezpieczne w Kalendarzu (Archiwum).
             </span>

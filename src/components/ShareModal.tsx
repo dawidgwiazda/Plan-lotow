@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { FileText, Image as ImageIcon } from 'lucide-react';
 import { computeScheduleSubtitle, pluralizeFlights } from '../lib/schedule';
 import type { ScheduleState } from '../lib/types';
@@ -22,6 +22,15 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   onDownloadPlanFile,
   onCopyPlanText,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const totalFlights = state.days.reduce((sum, d) => sum + d.flights.length, 0);

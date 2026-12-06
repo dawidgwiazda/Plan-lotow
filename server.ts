@@ -16,6 +16,14 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_OCR_MODELS = new Set(['gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+const MAX_IMAGE_BASE64_LENGTH = 12_000_000;
 
 function createGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -37,8 +45,12 @@ async function startServer() {
   app.post('/api/ocr', async (req, res) => {
     try {
       const { imageBase64, mimeType, referenceDate, model } = req.body ?? {};
-      if (typeof imageBase64 !== 'string' || imageBase64.length < 20) {
+      if (typeof imageBase64 !== 'string') {
         return res.status(400).json({ error: 'Brak poprawnych danych obrazu do analizy.' });
+      }
+      const normalizedBase64 = imageBase64.replace(/\s+/g, '');
+      if (normalizedBase64.length < 20 || normalizedBase64.length > MAX_IMAGE_BASE64_LENGTH) {
+        return res.status(400).json({ error: 'Nieprawidłowy rozmiar danych obrazu do analizy.' });
       }
 
       const ai = createGeminiClient();
@@ -50,7 +62,9 @@ async function startServer() {
       }
 
       const safeMime =
-        typeof mimeType === 'string' && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+        typeof mimeType === 'string' && ALLOWED_IMAGE_MIMES.has(mimeType)
+          ? mimeType
+          : 'image/jpeg';
       const selectedModel =
         typeof model === 'string' && ALLOWED_OCR_MODELS.has(model) ? model : 'gemini-4-hydrogen';
 
@@ -88,7 +102,7 @@ ZASADY KRYTYCZNE:
             {
               inlineData: {
                 mimeType: safeMime,
-                data: imageBase64,
+                data: normalizedBase64,
               },
             },
           ],
@@ -159,8 +173,19 @@ ZASADY KRYTYCZNE:
         });
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Nieznany błąd podczas analizy OCR.';
-      return res.status(500).json({ error: message });
+      console.error('[OCR] Failed to analyze image:', err);
+      const status =
+        typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
+          ? err.status
+          : 500;
+      if (status === 429) {
+        return res.status(429).json({
+          error: 'Przekroczono limit zapytań OCR. Odczekaj chwilę i spróbuj ponownie.',
+        });
+      }
+      return res.status(500).json({
+        error: 'Wystąpił błąd podczas analizy zdjęcia po stronie serwera. Spróbuj ponownie.',
+      });
     }
   });
 
@@ -236,4 +261,7 @@ export class ErrorOverlay extends HTMLElement {}
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});

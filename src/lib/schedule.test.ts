@@ -4,7 +4,11 @@ import {
   build17DayCalendarTable,
   cleanBackupSp,
   computeScheduleSubtitle,
+  createUniqueId,
+  diffIsoDays,
   emptyHighlightTargets,
+  findNextEmptyArchiveDate,
+  formatDayOffsetLabel,
   formatFlightRouteOnly,
   formatFlightTaskOnly,
   formatFlightTimeDisplay,
@@ -12,10 +16,14 @@ import {
   getIsoWeekNumber,
   isValidIsoDate,
   mergeDaysByDate,
+  mergeOcrAppendWithArchive,
+  moveFlightBetweenDays,
   normalizeOcrPayload,
   pluralizeDays,
   pluralizeFlights,
+  sanitizeArchiveMap,
   sanitizeHighlightColor,
+  shiftIsoDate,
   stripJsonMarkdownFences,
 } from './schedule';
 
@@ -202,3 +210,167 @@ test('sanitizeHighlightColor accepts canonical hex and case-insensitive aliases 
   assert.equal(sanitizeHighlightColor('invalid'), '');
   assert.equal(sanitizeHighlightColor(null), '');
 });
+
+test('shiftIsoDate, diffIsoDays, and formatDayOffsetLabel handle month/year rollovers cleanly', () => {
+  assert.equal(shiftIsoDate('2026-12-07', 1), '2026-12-08');
+  assert.equal(shiftIsoDate('2026-12-07', -1), '2026-12-06');
+  assert.equal(shiftIsoDate('2026-12-31', 1), '2027-01-01');
+  assert.equal(shiftIsoDate('2027-01-01', -1), '2026-12-31');
+  assert.equal(diffIsoDays('2026-12-07', '2026-12-08'), 1);
+  assert.equal(diffIsoDays('2026-12-07', '2026-12-05'), -2);
+  assert.equal(formatDayOffsetLabel(0), 'Ten sam dzień');
+  assert.equal(formatDayOffsetLabel(1), '+1 dzień (dzień później)');
+  assert.equal(formatDayOffsetLabel(-1), '−1 dzień (dzień wcześniej)');
+  assert.equal(formatDayOffsetLabel(3), '+3 dni później');
+});
+
+test('moveFlightBetweenDays moves to an unopened archived day and preserves existing archived flights', () => {
+  const f1 = {
+    id: 'fl_1',
+    sp: '027',
+    reserveSp: '012',
+    startTime: '14:00',
+    endTime: '18:00',
+    route: 'Kraków – Wrocław',
+    task: 'Przebazowanie',
+    crew: 'Jaworski',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+  const existingOnTue = {
+    ...f1,
+    id: 'fl_tue',
+    sp: '020',
+    route: 'Kraków – Warszawa',
+  };
+  const days = [{ id: 'd_mon', date: '2026-12-07', flights: [f1] }];
+  const archive = {
+    '2026-12-07': { date: '2026-12-07', flights: [f1], updatedAt: 1 },
+    '2026-12-08': { date: '2026-12-08', flights: [existingOnTue], updatedAt: 1 },
+  };
+
+  // Same day should return null
+  assert.equal(moveFlightBetweenDays(days, archive, 'd_mon', 'fl_1', '2026-12-07'), null);
+
+  const res = moveFlightBetweenDays(days, archive, 'd_mon', 'fl_1', '2026-12-08', 999);
+  assert.ok(res);
+  assert.equal(res.days[0].flights.length, 0);
+  // Source archive cleaned up because 0 flights remain
+  assert.equal(res.archive['2026-12-07'], undefined);
+  // Target archive preserved existing flight and appended moved flight
+  assert.equal(res.archive['2026-12-08'].flights.length, 2);
+  assert.equal(res.archive['2026-12-08'].flights[0].id, 'fl_tue');
+  assert.equal(res.archive['2026-12-08'].flights[1].id, 'fl_1');
+});
+
+test('moveFlightBetweenDays moves directly between two days currently open in multi-day view', () => {
+  const f1 = {
+    id: 'fl_1',
+    sp: '027',
+    reserveSp: '',
+    startTime: '09:00',
+    endTime: '12:00',
+    route: 'EPKK – EPWA',
+    task: '',
+    crew: 'Kowalski',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+  const f2 = { ...f1, id: 'fl_2', sp: '021' };
+  const days = [
+    { id: 'd_mon', date: '2026-12-07', flights: [f1, f2] },
+    { id: 'd_tue', date: '2026-12-08', flights: [] },
+  ];
+  const archive = {
+    '2026-12-07': { date: '2026-12-07', flights: [f1, f2], updatedAt: 1 },
+  };
+
+  const res = moveFlightBetweenDays(days, archive, 'd_mon', 'fl_1', '2026-12-08', 999);
+  assert.ok(res);
+  assert.equal(res.days[0].flights.length, 1);
+  assert.equal(res.days[0].flights[0].id, 'fl_2');
+  assert.equal(res.days[1].flights.length, 1);
+  assert.equal(res.days[1].flights[0].id, 'fl_1');
+  assert.equal(res.archive['2026-12-07'].flights.length, 1);
+  assert.equal(res.archive['2026-12-08'].flights.length, 1);
+});
+
+test('createUniqueId never collides on back-to-back calls within the same millisecond', () => {
+  const ids = new Set(Array.from({ length: 50 }, () => createUniqueId('day')));
+  assert.equal(ids.size, 50);
+});
+
+test('sanitizeArchiveMap strips malformed keys/entries and fills missing flight fields safely', () => {
+  const cleaned = sanitizeArchiveMap({
+    'not-a-date': { date: 'not-a-date', flights: [{ id: 'x', sp: '011' }], updatedAt: 1 },
+    '2026-02-30': { date: '2026-02-30', flights: [{ id: 'y', sp: '012' }], updatedAt: 1 },
+    '2026-12-07': { date: '2026-12-07', flights: [], updatedAt: 1 },
+    '2026-12-08': {
+      date: '2026-12-08',
+      flights: [null, { sp: '027', reserveSp: 'Z 012', highlightColor: 'red' }],
+      updatedAt: 'bad',
+    },
+  });
+
+  assert.deepEqual(Object.keys(cleaned), ['2026-12-08']);
+  assert.equal(cleaned['2026-12-08'].flights.length, 1);
+  assert.equal(cleaned['2026-12-08'].flights[0].sp, '027');
+  assert.equal(cleaned['2026-12-08'].flights[0].reserveSp, '012');
+  assert.equal(cleaned['2026-12-08'].flights[0].highlightColor, '#EF4444');
+  assert.ok(cleaned['2026-12-08'].flights[0].id.startsWith('fl_'));
+});
+
+test('findNextEmptyArchiveDate skips occupied dates to prevent overwriting archive', () => {
+  const dummyFlight = {
+    id: 'fl_1',
+    sp: '020',
+    reserveSp: '',
+    startTime: '08:00',
+    endTime: '10:00',
+    route: 'EPKK – EPWA',
+    task: '',
+    crew: 'Kowalski',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+  const archive = {
+    '2026-12-07': { date: '2026-12-07', flights: [dummyFlight], updatedAt: 1 },
+    '2026-12-08': { date: '2026-12-08', flights: [dummyFlight], updatedAt: 1 },
+  };
+
+  assert.equal(findNextEmptyArchiveDate('2026-12-07', archive), '2026-12-09');
+  assert.equal(findNextEmptyArchiveDate('2026-12-09', archive), '2026-12-09');
+});
+
+test('mergeOcrAppendWithArchive preserves archived flights on unopened target dates', () => {
+  const makeF = (id: string, sp: string) => ({
+    id,
+    sp,
+    reserveSp: '',
+    startTime: '08:00',
+    endTime: '10:00',
+    route: 'EPKK – EPWA',
+    task: '',
+    crew: 'Kowalski',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  });
+
+  const openDays = [{ id: 'd_mon', date: '2026-12-07', flights: [makeF('fl_mon', '011')] }];
+  const archive = {
+    '2026-12-07': { date: '2026-12-07', flights: [makeF('fl_mon', '011')], updatedAt: 1 },
+    '2026-12-08': { date: '2026-12-08', flights: [makeF('fl_tue_old', '020')], updatedAt: 1 },
+  };
+  const ocrDays = [{ id: 'd_ocr', date: '2026-12-08', flights: [makeF('fl_tue_new', '027')] }];
+
+  const merged = mergeOcrAppendWithArchive(openDays, archive, ocrDays);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].date, '2026-12-07');
+  assert.equal(merged[1].date, '2026-12-08');
+  assert.deepEqual(
+    merged[1].flights.map((f) => f.id),
+    ['fl_tue_old', 'fl_tue_new']
+  );
+});
+
+

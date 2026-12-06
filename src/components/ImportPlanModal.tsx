@@ -33,11 +33,15 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setPastedText('');
-      setMismatchInfo(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+    if (!isOpen) return;
+    setPastedText('');
+    setMismatchInfo(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -60,7 +64,12 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      onShowToast('Wybrany plik jest zbyt duży (maks. 2 MB).', 'error');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => processRawText(String(ev.target?.result ?? ''));
     reader.onerror = () => onShowToast('Nie udało się odczytać wybranego pliku.', 'error');

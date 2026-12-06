@@ -151,3 +151,47 @@ test('computeAutoFitLayout keeps 1–3 flights at 100% scale and fits 10 heavy f
   const c73 = l73.blocks.find((b): b is CardLayoutBlock => b.type === 'card')!;
   assert.ok(c73.badgeW >= c71.badgeW && c73.badgeW - c71.badgeW <= 6, `Smooth badgeW expected, got ${c71.badgeW} -> ${c73.badgeW}`);
 });
+
+test('computeLayout omits whitespace-only statuses and measures highlighted routes in bold weight', () => {
+  const m = createMockMeasurer();
+  const baseRoute = 'Kraków – Warszawa – Gdańsk – Wrocław – Katowice';
+  const normalState: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [{ id: 'd1', date: '2026-12-07', flights: [makeFlight({ route: baseRoute })] }],
+    statuses: ['   ', ''],
+  };
+  const boldState: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-07',
+        flights: [
+          makeFlight({
+            route: baseRoute,
+            highlightColor: '#F59E0B',
+            highlightTargets: emptyHighlightTargets({ route: true }),
+          }),
+        ],
+      },
+    ],
+    statuses: ['   ', 'SP 020 — Sprawny'],
+  };
+
+  const normalLayout = computeLayout(m, normalState, CANVAS_CONTENT_W, false, 1.0, 1.0);
+  const boldLayout = computeLayout(m, boldState, CANVAS_CONTENT_W, false, 1.0, 1.0);
+
+  assert.equal(
+    normalLayout.blocks.some((b) => b.type === 'statuses'),
+    false,
+    'Whitespace-only statuses must not produce a statuses block'
+  );
+  const boldStatus = boldLayout.blocks.find((b): b is StatusesLayoutBlock => b.type === 'statuses');
+  assert.ok(boldStatus);
+  assert.equal(boldStatus.items.length, 1);
+
+  const normalCard = normalLayout.blocks.find((b): b is CardLayoutBlock => b.type === 'card')!;
+  const boldCard = boldLayout.blocks.find((b): b is CardLayoutBlock => b.type === 'card')!;
+  assert.ok(boldCard.wrappedRouteLines.length >= normalCard.wrappedRouteLines.length);
+});
+

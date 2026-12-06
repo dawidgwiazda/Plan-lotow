@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Clock } from 'lucide-react';
+import { CompactClockPicker } from './CompactClockPicker';
 import {
   cleanBackupSp,
+  createUniqueId,
   emptyHighlightTargets,
   formatDayHeaderLabel,
 } from '../lib/schedule';
@@ -52,6 +55,10 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   const [hlTargets, setHlTargets] = useState<HighlightTargets>(
     emptyHighlightTargets({ card: true, sp: true })
   );
+  const [clockField, setClockField] = useState<'start' | 'end' | null>(null);
+  const [manualField, setManualField] = useState<'start' | 'end' | null>(null);
+  const startInputRef = useRef<HTMLInputElement | null>(null);
+  const endInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -92,7 +99,11 @@ export const FlightModal: React.FC<FlightModalProps> = ({
         ? emptyHighlightTargets(editingFlight.highlightTargets)
         : emptyHighlightTargets({ card: true, sp: true })
     );
-  }, [isOpen, initialDayId, editingFlight, days]);
+    setClockField(null);
+    setManualField(null);
+    // Intentionally exclude `days` so external re-renders never wipe unsaved modal edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialDayId, editingFlight]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -129,10 +140,11 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       return;
     }
 
+    const resolvedDayId = targetDayId || days[0]?.id;
+    if (!resolvedDayId) return;
+
     const flightObj: Flight = {
-      id:
-        editingFlight?.id ||
-        `fl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: editingFlight?.id || createUniqueId('fl'),
       sp: sp || '---',
       reserveSp,
       startTime: startTime.trim(),
@@ -144,7 +156,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       highlightTargets: hlColor ? emptyHighlightTargets(hlTargets) : emptyHighlightTargets(),
     };
 
-    onSave(targetDayId || days[0].id, flightObj, editingFlight ? initialDayId : null);
+    onSave(resolvedDayId, flightObj, editingFlight ? initialDayId : null);
   };
 
   return (
@@ -276,34 +288,96 @@ export const FlightModal: React.FC<FlightModalProps> = ({
               <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
                 2. Godziny lotu
               </span>
-              <span className="text-[11px] text-slate-400">Dowolny tekst / strzałki / data</span>
+              <span className="text-[11px] text-slate-400">Zegarek lub wpis ręczny</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label htmlFor="fStartTime" className="block text-sm font-bold text-slate-200">
                   Start
                 </label>
-                <input
-                  id="fStartTime"
-                  type="text"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  placeholder="np. 08:20"
-                  className="w-full min-h-[52px] bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white font-semibold placeholder-slate-400 focus:outline-none focus:border-sky-400"
-                />
+                <div className="relative flex items-center">
+                  <input
+                    ref={startInputRef}
+                    id="fStartTime"
+                    type="text"
+                    readOnly={manualField !== 'start'}
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    onClick={() => {
+                      if (manualField !== 'start') setClockField('start');
+                    }}
+                    onKeyDown={(e) => {
+                      if (manualField !== 'start' && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setClockField('start');
+                      }
+                    }}
+                    onBlur={() => {
+                      if (manualField === 'start') setManualField(null);
+                    }}
+                    placeholder="np. 08:20"
+                    className={`w-full min-h-[52px] bg-[#0A121D] border rounded-xl pl-3.5 pr-11 text-white font-semibold tabular-nums placeholder-slate-400 focus:outline-none focus:border-sky-400 ${
+                      manualField === 'start'
+                        ? 'border-sky-400'
+                        : 'border-slate-600 cursor-pointer'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Otwórz zegar dla godziny startu"
+                    onClick={() => {
+                      setManualField(null);
+                      setClockField('start');
+                    }}
+                    className="absolute right-1 min-h-[44px] min-w-[40px] rounded-lg text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
+                  >
+                    <Clock className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="fEndTime" className="block text-sm font-bold text-slate-200">
                   Lądowanie / powrót
                 </label>
-                <input
-                  id="fEndTime"
-                  type="text"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  placeholder="np. 16:40 ↓ lub Niedziela"
-                  className="w-full min-h-[52px] bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white font-semibold placeholder-slate-400 focus:outline-none focus:border-sky-400"
-                />
+                <div className="relative flex items-center">
+                  <input
+                    ref={endInputRef}
+                    id="fEndTime"
+                    type="text"
+                    readOnly={manualField !== 'end'}
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    onClick={() => {
+                      if (manualField !== 'end') setClockField('end');
+                    }}
+                    onKeyDown={(e) => {
+                      if (manualField !== 'end' && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setClockField('end');
+                      }
+                    }}
+                    onBlur={() => {
+                      if (manualField === 'end') setManualField(null);
+                    }}
+                    placeholder="np. 16:40"
+                    className={`w-full min-h-[52px] bg-[#0A121D] border rounded-xl pl-3.5 pr-11 text-white font-semibold tabular-nums placeholder-slate-400 focus:outline-none focus:border-sky-400 ${
+                      manualField === 'end'
+                        ? 'border-sky-400'
+                        : 'border-slate-600 cursor-pointer'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Otwórz zegar dla godziny lądowania"
+                    onClick={() => {
+                      setManualField(null);
+                      setClockField('end');
+                    }}
+                    className="absolute right-1 min-h-[44px] min-w-[40px] rounded-lg text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
+                  >
+                    <Clock className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -483,6 +557,33 @@ export const FlightModal: React.FC<FlightModalProps> = ({
           </div>
         </div>
       </form>
+
+      <CompactClockPicker
+        isOpen={clockField !== null}
+        label={clockField === 'end' ? 'Lądowanie / powrót' : 'Start'}
+        initialValue={clockField === 'end' ? endTime : startTime}
+        onConfirm={(val) => {
+          if (clockField === 'start') setStartTime(val);
+          else if (clockField === 'end') setEndTime(val);
+          setClockField(null);
+        }}
+        onClear={() => {
+          if (clockField === 'start') setStartTime('');
+          else if (clockField === 'end') setEndTime('');
+          setClockField(null);
+        }}
+        onSwitchToKeyboard={() => {
+          const target = clockField;
+          setClockField(null);
+          if (!target) return;
+          setManualField(target);
+          window.requestAnimationFrame(() => {
+            const input = target === 'end' ? endInputRef.current : startInputRef.current;
+            input?.focus();
+          });
+        }}
+        onClose={() => setClockField(null)}
+      />
     </div>
   );
 };

@@ -15,8 +15,11 @@ import type { HighlightColor, ScheduleState } from './types';
 
 let bgCacheCanvas: HTMLCanvasElement | null = null;
 let cachedAirplanePath: Path2D | null = null;
+let cachedPilotWingsPath: Path2D | null = null;
 const AIRPLANE_SVG_PATH =
   'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
+const PILOT_WINGS_SVG_PATH =
+  'M1 9.5 L8.8 10.5 C9.3 9.2 10.5 8.5 12 8.5 C13.5 8.5 14.7 9.2 15.2 10.5 L23 9.5 L21.4 12 L15.4 12.6 L20 14.2 L18.4 15.8 L14.5 14.8 C13.9 15.6 13 16 12 16 C11 16 10.1 15.6 9.5 14.8 L5.6 15.8 L4 14.2 L8.6 12.6 L2.6 12 Z';
 
 /**
  * Signal/WhatsApp JPEG 4:2:0 compression-safe highlight text colors:
@@ -122,8 +125,9 @@ export function renderScheduleCanvas(
 
   const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
   const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
+  const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
 
-  if (totalFlights === 0 && appState.statuses.length === 0) {
+  if (totalFlights === 0 && !hasVisibleStatuses) {
     ctx.save();
     roundRectPath(ctx, marginX, CANVAS_CONTENT_TOP_Y + 40, contentW, 240, 26);
     ctx.fillStyle = 'rgba(21, 34, 51, 0.72)';
@@ -717,11 +721,10 @@ function drawPilotWingsVector(
   const s = size / 24;
   ctx.scale(s, s);
   ctx.fillStyle = color;
-  ctx.fill(
-    new Path2D(
-      'M1 9.5 L8.8 10.5 C9.3 9.2 10.5 8.5 12 8.5 C13.5 8.5 14.7 9.2 15.2 10.5 L23 9.5 L21.4 12 L15.4 12.6 L20 14.2 L18.4 15.8 L14.5 14.8 C13.9 15.6 13 16 12 16 C11 16 10.1 15.6 9.5 14.8 L5.6 15.8 L4 14.2 L8.6 12.6 L2.6 12 Z'
-    )
-  );
+  if (!cachedPilotWingsPath) {
+    cachedPilotWingsPath = new Path2D(PILOT_WINGS_SVG_PATH);
+  }
+  ctx.fill(cachedPilotWingsPath);
   ctx.restore();
 }
 

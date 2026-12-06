@@ -4,6 +4,7 @@ import {
   HIGHLIGHT_TARGETS,
   PL_DAYS,
   PL_MONTHS_GEN,
+  type ArchiveMap,
   type Flight,
   type HighlightColor,
   type HighlightTargets,
@@ -169,13 +170,89 @@ export function formatDatesListHuman(isoDates: string[]): string {
     : isoDates.map(formatDayHeaderLabel).join(' • ');
 }
 
+let uniqueIdCounter = 0;
+
+export function createUniqueId(prefix: string): string {
+  uniqueIdCounter += 1;
+  return `${prefix}_${Date.now()}_${uniqueIdCounter}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export function cloneFlights(flights?: Flight[]): Flight[] {
   if (!Array.isArray(flights)) return [];
-  return flights.map((f) => ({
-    ...f,
-    highlightColor: sanitizeHighlightColor(f.highlightColor),
-    highlightTargets: emptyHighlightTargets(f.highlightTargets),
-  }));
+  return flights
+    .filter((f): f is Flight => Boolean(f && typeof f === 'object'))
+    .map((f) => ({
+      id: typeof f.id === 'string' && f.id.trim() ? f.id : createUniqueId('fl'),
+      sp: typeof f.sp === 'string' ? f.sp : String(f.sp ?? '---'),
+      reserveSp: cleanBackupSp(f.reserveSp),
+      startTime: typeof f.startTime === 'string' ? f.startTime : String(f.startTime ?? ''),
+      endTime: typeof f.endTime === 'string' ? f.endTime : String(f.endTime ?? ''),
+      route: typeof f.route === 'string' ? f.route : String(f.route ?? ''),
+      task: typeof f.task === 'string' ? f.task : String(f.task ?? ''),
+      crew: typeof f.crew === 'string' ? f.crew : String(f.crew ?? ''),
+      highlightColor: sanitizeHighlightColor(f.highlightColor),
+      highlightTargets: emptyHighlightTargets(
+        f.highlightTargets && typeof f.highlightTargets === 'object' ? f.highlightTargets : {}
+      ),
+    }));
+}
+
+export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: ArchiveMap = {};
+  for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isValidIsoDate(key) || !entry || typeof entry !== 'object') continue;
+    const candidate = entry as { flights?: unknown; updatedAt?: unknown };
+    const flights = Array.isArray(candidate.flights) ? cloneFlights(candidate.flights as Flight[]) : [];
+    if (flights.length === 0) continue;
+    result[key] = {
+      date: key,
+      flights,
+      updatedAt:
+        typeof candidate.updatedAt === 'number' && Number.isFinite(candidate.updatedAt)
+          ? candidate.updatedAt
+          : Date.now(),
+    };
+  }
+  return result;
+}
+
+export function findNextEmptyArchiveDate(startIso: string, archive: ArchiveMap, maxDaysAhead = 365): string {
+  const baseIso = isValidIsoDate(startIso) ? startIso : toIsoDate(new Date());
+  for (let offset = 0; offset <= maxDaysAhead; offset++) {
+    const candidate = offset === 0 ? baseIso : shiftIsoDate(baseIso, offset);
+    if ((archive[candidate]?.flights?.length ?? 0) === 0) {
+      return candidate;
+    }
+  }
+  return baseIso;
+}
+
+export function mergeOcrAppendWithArchive(
+  existingOpenDays: ScheduleDay[],
+  archive: ArchiveMap,
+  newDays: ScheduleDay[]
+): ScheduleDay[] {
+  const nonEmptyExisting = existingOpenDays.filter((d) => d.flights.length > 0);
+  const openDates = new Set(nonEmptyExisting.map((d) => d.date));
+
+  const archivedBaseDays: ScheduleDay[] = [];
+  const seenArchivedDates = new Set<string>();
+  for (const incoming of newDays) {
+    if (!isValidIsoDate(incoming.date)) continue;
+    if (openDates.has(incoming.date) || seenArchivedDates.has(incoming.date)) continue;
+    const archivedFlights = archive[incoming.date]?.flights;
+    if (archivedFlights && archivedFlights.length > 0) {
+      seenArchivedDates.add(incoming.date);
+      archivedBaseDays.push({
+        id: createUniqueId('day'),
+        date: incoming.date,
+        flights: cloneFlights(archivedFlights),
+      });
+    }
+  }
+
+  return mergeDaysByDate([...nonEmptyExisting, ...archivedBaseDays, ...newDays]);
 }
 
 export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
@@ -187,7 +264,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
       existing.flights.push(...cloneFlights(day.flights));
     } else {
       byDate.set(iso, {
-        id: day.id || `day_${iso}`,
+        id: typeof day.id === 'string' && day.id.trim() ? day.id : createUniqueId('day'),
         date: iso,
         flights: cloneFlights(day.flights),
       });
@@ -199,7 +276,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
 export function getInitialEmptyState(referenceDate: Date = new Date()): ScheduleState {
   return {
     showSingleDayHeader: false,
-    days: [{ id: `day_${Date.now()}`, date: toIsoDate(referenceDate), flights: [] }],
+    days: [{ id: createUniqueId('day'), date: toIsoDate(referenceDate), flights: [] }],
     statuses: [],
   };
 }
@@ -296,3 +373,104 @@ export function normalizeOcrPayload(
     statuses,
   };
 }
+
+export function shiftIsoDate(isoStr: string, deltaDays: number): string {
+  const base = parseIsoDate(isoStr);
+  const shifted = new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays);
+  return toIsoDate(shifted);
+}
+
+export function diffIsoDays(fromIso: string, toIso: string): number {
+  const a = parseIsoDate(fromIso);
+  const b = parseIsoDate(toIso);
+  const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((utcB - utcA) / 86400000);
+}
+
+export function formatDayOffsetLabel(deltaDays: number): string {
+  if (deltaDays === 0) return 'Ten sam dzień';
+  if (deltaDays === 1) return '+1 dzień (dzień później)';
+  if (deltaDays === -1) return '−1 dzień (dzień wcześniej)';
+  const abs = Math.abs(deltaDays);
+  return deltaDays > 0 ? `+${abs} dni później` : `−${abs} dni wcześniej`;
+}
+
+export interface MoveFlightDateResult {
+  days: ScheduleDay[];
+  archive: ArchiveMap;
+  movedFlight: Flight;
+  sourceDate: string;
+  targetDate: string;
+}
+
+/**
+ * Purely moves a single flight from sourceDayId onto targetDate, updating both
+ * the currently open days list and the full calendar archive atomically.
+ * Preserves any existing flights already archived on targetDate.
+ */
+export function moveFlightBetweenDays(
+  days: ScheduleDay[],
+  archive: ArchiveMap,
+  sourceDayId: string,
+  flightId: string,
+  targetDate: string,
+  now: number = Date.now()
+): MoveFlightDateResult | null {
+  if (!isValidIsoDate(targetDate)) return null;
+  const sourceDay = days.find((d) => d.id === sourceDayId);
+  if (!sourceDay || sourceDay.date === targetDate) return null;
+
+  const flight = sourceDay.flights.find((f) => f.id === flightId);
+  if (!flight) return null;
+
+  const [movedFlight] = cloneFlights([flight]);
+  const nextArchive: ArchiveMap = { ...archive };
+  const targetOpenInView = days.some((d) => d.date === targetDate);
+
+  const nextDays: ScheduleDay[] = days.map((d) => {
+    if (d.id === sourceDayId) {
+      const remaining = d.flights.filter((f) => f.id !== flightId);
+      if (remaining.length > 0) {
+        nextArchive[d.date] = {
+          date: d.date,
+          flights: cloneFlights(remaining),
+          updatedAt: now,
+        };
+      } else {
+        delete nextArchive[d.date];
+      }
+      return { ...d, flights: remaining };
+    }
+    if (d.date === targetDate) {
+      const updatedFlights = [...d.flights.filter((f) => f.id !== flightId), movedFlight];
+      nextArchive[targetDate] = {
+        date: targetDate,
+        flights: cloneFlights(updatedFlights),
+        updatedAt: now,
+      };
+      return { ...d, flights: updatedFlights };
+    }
+    return d;
+  });
+
+  if (!targetOpenInView) {
+    const existingArchived = cloneFlights(nextArchive[targetDate]?.flights).filter(
+      (f) => f.id !== flightId
+    );
+    nextArchive[targetDate] = {
+      date: targetDate,
+      flights: [...existingArchived, movedFlight],
+      updatedAt: now,
+    };
+  }
+
+  return {
+    days: nextDays,
+    archive: nextArchive,
+    movedFlight,
+    sourceDate: sourceDay.date,
+    targetDate,
+  };
+}
+
