@@ -88,7 +88,7 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
               </h2>
             </div>
             <p className="mt-1 text-xs font-semibold text-slate-300 truncate">
-              LOT {spDisplay}
+              {spDisplay}
               <span className="text-slate-500 mx-1.5">·</span>
               <span className="tabular-nums text-slate-400">{timeDisplay}</span>
             </p>

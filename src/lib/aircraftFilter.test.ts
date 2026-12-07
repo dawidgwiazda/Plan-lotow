@@ -171,13 +171,20 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
     showC295: false,
     showM28: true,
     showMaintenance: true,
+    swapHeaderOrder: false,
   });
   assert.deepEqual(
-    sanitizeAppSettings({ showC295: false, showM28: false, showMaintenance: false }),
+    sanitizeAppSettings({
+      showC295: false,
+      showM28: false,
+      showMaintenance: false,
+      swapHeaderOrder: true,
+    }),
     {
       showC295: false,
       showM28: false,
       showMaintenance: false,
+      swapHeaderOrder: true,
     }
   );
 });

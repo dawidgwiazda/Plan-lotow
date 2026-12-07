@@ -57,6 +57,7 @@ export interface AppSettings {
   showC295: boolean;
   showM28: boolean;
   showMaintenance: boolean;
+  swapHeaderOrder: boolean;
 }
 
 export const STORAGE_KEY = 'harmonogram_lotow_prod_v1';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plane, Settings, Wrench } from 'lucide-react';
+import { ArrowLeftRight, Plane, Settings, Wrench } from 'lucide-react';
 import type { AppSettings } from '../lib/types';
 
 interface SettingsTabProps {
@@ -12,7 +12,7 @@ interface ToggleRowConfig {
   label: string;
   subtitle?: string;
   icon: React.ReactNode;
-  accent: 'sky' | 'emerald' | 'teal';
+  accent: 'sky' | 'emerald' | 'teal' | 'indigo';
 }
 
 const TOGGLE_ROWS: ToggleRowConfig[] = [
@@ -36,6 +36,13 @@ const TOGGLE_ROWS: ToggleRowConfig[] = [
     icon: <Wrench className="w-5 h-5" />,
     accent: 'teal',
   },
+  {
+    key: 'swapHeaderOrder',
+    label: 'Godzina po lewej',
+    subtitle: 'Zamień miejscami godzinę i nr SP',
+    icon: <ArrowLeftRight className="w-5 h-5" />,
+    accent: 'indigo',
+  },
 ];
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSetting }) => {
@@ -52,7 +59,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSett
             <h2 className="text-base font-extrabold tracking-wide text-white uppercase">
               Ustawienia
             </h2>
-            <p className="text-xs text-slate-400">Widoczność na podglądzie PNG</p>
+            <p className="text-xs text-slate-400">Widoczność i układ kart</p>
           </div>
         </div>
 
@@ -68,9 +75,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSett
                   ? isChecked
                     ? 'bg-teal-500/20 border-teal-400/45 text-teal-300'
                     : 'bg-slate-800/80 border-slate-700 text-slate-400'
-                  : isChecked
-                    ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
-                    : 'bg-slate-800/80 border-slate-700 text-slate-400';
+                  : row.accent === 'indigo'
+                    ? isChecked
+                      ? 'bg-indigo-500/20 border-indigo-400/45 text-indigo-300'
+                      : 'bg-slate-800/80 border-slate-700 text-slate-400'
+                    : isChecked
+                      ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
+                      : 'bg-slate-800/80 border-slate-700 text-slate-400';
 
             const trackClass =
               row.accent === 'emerald'
@@ -81,31 +92,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSett
                   ? isChecked
                     ? 'bg-teal-500 border-teal-400'
                     : 'bg-slate-800 border-slate-600'
-                  : isChecked
-                    ? 'bg-sky-500 border-sky-400'
-                    : 'bg-slate-800 border-slate-600';
+                  : row.accent === 'indigo'
+                    ? isChecked
+                      ? 'bg-indigo-500 border-indigo-400'
+                      : 'bg-slate-800 border-slate-600'
+                    : isChecked
+                      ? 'bg-sky-500 border-sky-400'
+                      : 'bg-slate-800 border-slate-600';
 
             return (
               <div
                 key={row.key}
-                className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 transition ${
+                className={`rounded-2xl border px-3 py-3.5 flex items-center justify-between gap-2 transition ${
                   isChecked
                     ? 'bg-[#0F1927] border-slate-700/90'
                     : 'bg-[#0B131E]/85 border-slate-800/90'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <div
                     className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition ${iconBoxClass}`}
                   >
                     {row.icon}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-base font-extrabold text-white leading-tight">
+                    <div className="text-[15px] font-extrabold text-white leading-tight">
                       {row.label}
                     </div>
                     {row.subtitle && (
-                      <div className="text-xs font-semibold text-slate-400 mt-0.5">
+                      <div className="text-xs font-semibold text-slate-400 mt-0.5 leading-snug">
                         {row.subtitle}
                       </div>
                     )}
@@ -118,7 +133,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSett
                   aria-checked={isChecked}
                   aria-label={row.label}
                   onClick={() => onToggleSetting(row.key)}
-                  className="min-h-[48px] pl-3 pr-1 flex items-center gap-2.5 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl active:scale-95 transition"
+                  className="min-h-[48px] pl-1 pr-0.5 flex items-center gap-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl active:scale-95 transition"
                 >
                   <span
                     className={`text-xs font-extrabold uppercase tracking-wider w-9 text-right ${

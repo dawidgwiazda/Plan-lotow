@@ -19,7 +19,6 @@ export const ROUTE_COUNTRY_KEYWORDS: readonly string[] = [
   'Anglia',
   'Arabia Saudyjska',
   'Arabska Republika Egiptu',
-  'AS',
   'Austria',
   'Azory',
   'Bahrajn',
@@ -266,7 +265,7 @@ function pushMergedSegment(target: RouteTextSegment[], text: string, isCountry: 
  * Splits a route string into ordered plain and country-highlighted segments.
  * Uses Unicode-aware word boundaries so Polish diacritics (Łotwa, Włochy, Białoruś)
  * match cleanly without false positives inside unrelated words (e.g. Kos vs Koszalin,
- * AS vs Warszawa, FR vs Frankfurt).
+ * FR vs Frankfurt).
  */
 export function tokenizeRouteText(text: string): RouteTextSegment[] {
   const raw = String(text ?? '').normalize('NFC');

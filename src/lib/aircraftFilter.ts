@@ -4,6 +4,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showC295: true,
   showM28: true,
   showMaintenance: true,
+  swapHeaderOrder: false,
 };
 
 export const C295_AIRCRAFT_NUMBERS: ReadonlySet<string> = new Set([
@@ -48,6 +49,10 @@ export function sanitizeAppSettings(raw: unknown): AppSettings {
       typeof obj.showMaintenance === 'boolean'
         ? obj.showMaintenance
         : DEFAULT_APP_SETTINGS.showMaintenance,
+    swapHeaderOrder:
+      typeof obj.swapHeaderOrder === 'boolean'
+        ? obj.swapHeaderOrder
+        : DEFAULT_APP_SETTINGS.swapHeaderOrder,
   };
 }
 

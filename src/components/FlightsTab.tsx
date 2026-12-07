@@ -31,6 +31,7 @@ import type { ScheduleDay } from '../lib/types';
 interface FlightsTabProps {
   days: ScheduleDay[];
   statuses: string[];
+  swapHeaderOrder: boolean;
   onAddNextDay: () => void;
   onOpenFlightModal: (dayId: string | null, flightId?: string | null) => void;
   onOpenImportPlanModal: () => void;
@@ -49,6 +50,7 @@ interface FlightsTabProps {
 export const FlightsTab: React.FC<FlightsTabProps> = ({
   days,
   statuses,
+  swapHeaderOrder,
   onAddNextDay,
   onOpenFlightModal,
   onOpenImportPlanModal,
@@ -299,6 +301,50 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           }
                         : undefined;
 
+                    const spHl = Boolean(hlColor && t.sp);
+                    const timeHl = Boolean(hlColor && t.time);
+                    const timeDisplay = formatFlightTimeDisplay(f);
+                    const isDashTime = timeDisplay === '--:--';
+
+                    const spHeaderEl = (
+                      <div
+                        data-testid="flight-header-sp"
+                        style={badgeStyle(spHl)}
+                        className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
+                          spHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
+                        }`}
+                      >
+                        <svg
+                          className="w-4 h-4 shrink-0 rotate-45"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                          style={{ color: spHl ? hlTextColor : '#7DD3FC' }}
+                        >
+                          <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
+                        </svg>
+                        <span>{spDisplay}</span>
+                      </div>
+                    );
+
+                    const timeHeaderEl = (
+                      <div
+                        data-testid="flight-header-time"
+                        style={badgeStyle(timeHl)}
+                        className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
+                          timeHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
+                        }`}
+                      >
+                        {!isDashTime && (
+                          <Clock
+                            className="w-4 h-4 shrink-0"
+                            style={{ color: timeHl ? hlTextColor : '#7DD3FC' }}
+                          />
+                        )}
+                        <span>{timeDisplay}</span>
+                      </div>
+                    );
+
                     return (
                       <div
                         key={f.id}
@@ -317,20 +363,18 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             aria-label={`Edytuj lot ${spDisplay}`}
                             className="min-w-0 flex-1 text-left space-y-2.5 focus:outline-none"
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-700/70">
-                              <div className="text-base font-extrabold tracking-tight text-white break-words">
-                                LOT{' '}
-                                <span style={{ color: hlColor && t.sp ? hlTextColor : '#FFFFFF' }}>
-                                  {spDisplay}
-                                </span>
-                              </div>
-                              <div
-                                className="inline-flex items-center gap-1.5 text-sm font-extrabold px-2.5 py-1 rounded-lg bg-[#0B131E] border border-slate-700/90 break-words"
-                                style={{ color: hlColor && t.time ? hlTextColor : '#FFFFFF' }}
-                              >
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                <span>{formatFlightTimeDisplay(f)}</span>
-                              </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 sm:gap-x-3 gap-y-1.5 pb-2 border-b border-slate-700/70">
+                              {swapHeaderOrder ? (
+                                <>
+                                  {timeHeaderEl}
+                                  {spHeaderEl}
+                                </>
+                              ) : (
+                                <>
+                                  {spHeaderEl}
+                                  {timeHeaderEl}
+                                </>
+                              )}
                             </div>
 
                             {/* TRASA — wyłącznie trasa przelotu / lotniska */}

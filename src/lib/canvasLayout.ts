@@ -51,6 +51,8 @@ export interface CardHeaderMetrics {
   timeStr: string;
   timeLines: string[];
   isDash: boolean;
+  planeSize: number;
+  planeGap: number;
   clockR: number;
   clockGap: number;
   spPadX: number;
@@ -448,9 +450,9 @@ export function wrapStyledRouteText(
 }
 
 /**
- * Computes non-overlapping metrics for a card header (LOT <SP> / Z <reserve> + Clock <Time>).
- * Dynamically balances left/right font sizing and cleanly stacks onto 2 lines for extreme combinations
- * (e.g., 3 primary + 2 reserve aircraft AND a long return date/time) so text NEVER collides.
+ * Computes non-overlapping metrics for a card header (Airplane <SP> + Clock <Time>).
+ * Keeps SP and time in identical font, size, and bold weight, shrinking them together when needed,
+ * and cleanly stacks onto 2 lines for extreme combinations so text NEVER collides.
  */
 export function computeCardHeaderMetrics(
   measurer: TextMeasurer,
@@ -467,60 +469,54 @@ export function computeCardHeaderMetrics(
   const timeStr = formatFlightTimeDisplay(flight);
   const isDash = timeStr === '--:--';
 
-  const baseSpFont = Math.max(13, Math.round(43 * scale));
-  const baseTimeFont = Math.max(12, Math.round(39 * scale));
-  const minSingleSpFont = Math.max(11, Math.round(28 * scale));
-  const minSingleTimeFont = Math.max(11, Math.round(25 * scale));
-  const spPadX = hasSpHl ? Math.max(4, Math.round(10 * scale)) : 0;
-  const timePadX = hasTimeHl ? Math.max(5, Math.round(13 * scale)) : 0;
+  const baseHeaderFont = Math.max(13, Math.round(42 * scale));
+  const minSingleFont = Math.max(11, Math.round(32 * scale));
+  const spPadX = hasSpHl ? Math.max(5, Math.round(12 * scale)) : 0;
+  const timePadX = hasTimeHl ? Math.max(5, Math.round(12 * scale)) : 0;
   const minCenterGap = Math.max(14, Math.round(26 * scale));
 
-  const measureSpWidth = (fontSize: number): number => {
+  const measureSpMetrics = (fontSize: number) => {
+    const planeSize = Math.max(10, Math.round(fontSize * 0.84));
+    const planeGap = Math.max(4, Math.round(fontSize * 0.25));
     measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
-    return measurer.measureText('LOT ' + spFullText).width + (hasSpHl ? spPadX * 2 : 0);
+    const textW = measurer.measureText(spFullText).width;
+    const rawW = planeSize + planeGap + textW;
+    return { planeSize, planeGap, totalW: rawW + (hasSpHl ? spPadX * 2 : 0) };
   };
 
   const measureTimeMetrics = (fontSize: number) => {
-    const timeWeight = hasTimeHl ? '800' : '700';
-    const clockR = Math.max(5, Math.round(fontSize * 0.41));
-    const clockGap = Math.max(4, Math.round(fontSize * 0.28));
-    measurer.font = `${timeWeight} ${fontSize}px ${CANVAS_FONT_STACK}`;
+    const clockR = Math.max(5, Math.round(fontSize * 0.39));
+    const clockGap = Math.max(4, Math.round(fontSize * 0.25));
+    measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
     const textW = measurer.measureText(timeStr).width;
     const rawW = isDash ? textW : clockR * 2 + clockGap + textW;
     return { clockR, clockGap, totalW: rawW + (hasTimeHl ? timePadX * 2 : 0) };
   };
 
-  let spFontSize = baseSpFont;
-  let timeFontSize = baseTimeFont;
-  let spW = measureSpWidth(spFontSize);
-  let timeM = measureTimeMetrics(timeFontSize);
+  let headerFontSize = baseHeaderFont;
+  let spM = measureSpMetrics(headerFontSize);
+  let timeM = measureTimeMetrics(headerFontSize);
 
-  // Shrink intelligently while trying to keep header on a single clean row
-  while (spW + minCenterGap + timeM.totalW > innerW) {
-    const canShrinkSp = spFontSize > minSingleSpFont;
-    const canShrinkTime = timeFontSize > minSingleTimeFont;
-    if (!canShrinkSp && !canShrinkTime) break;
-
-    if (canShrinkSp && (!canShrinkTime || spW >= timeM.totalW)) {
-      spFontSize -= 1;
-      spW = measureSpWidth(spFontSize);
-    } else if (canShrinkTime) {
-      timeFontSize -= 1;
-      timeM = measureTimeMetrics(timeFontSize);
-    }
+  // Shrink SP and Time together so both always share the exact same font size and bold weight
+  while (spM.totalW + minCenterGap + timeM.totalW > innerW && headerFontSize > minSingleFont) {
+    headerFontSize -= 1;
+    spM = measureSpMetrics(headerFontSize);
+    timeM = measureTimeMetrics(headerFontSize);
   }
 
-  if (spW + minCenterGap + timeM.totalW <= innerW) {
-    const singleH = Math.max(Math.round(52 * scale), Math.round(Math.max(spFontSize, timeFontSize) * 1.28));
+  if (spM.totalW + minCenterGap + timeM.totalW <= innerW) {
+    const singleH = Math.max(Math.round(52 * scale), Math.round(headerFontSize * 1.28));
     return {
       stacked: false,
-      spFontSize,
-      timeFontSize,
+      spFontSize: headerFontSize,
+      timeFontSize: headerFontSize,
       spFullText,
       spLines: [spFullText],
       timeStr,
       timeLines: [timeStr],
       isDash,
+      planeSize: spM.planeSize,
+      planeGap: spM.planeGap,
       clockR: timeM.clockR,
       clockGap: timeM.clockGap,
       spPadX,
@@ -533,46 +529,50 @@ export function computeCardHeaderMetrics(
   }
 
   // Promote to a clean 2-line stacked header when combined content is too wide for 1 row
-  let stackSpFont = Math.max(12, Math.round(37 * scale));
-  const minStackSpFont = Math.max(11, Math.round(24 * scale));
-  while (measureSpWidth(stackSpFont) > innerW && stackSpFont > minStackSpFont) {
-    stackSpFont -= 1;
+  let stackFont = Math.max(12, Math.round(36 * scale));
+  const minStackFont = Math.max(11, Math.round(23 * scale));
+  let stackSpM = measureSpMetrics(stackFont);
+  let stackTimeM = measureTimeMetrics(stackFont);
+  while (
+    (stackSpM.totalW > innerW || stackTimeM.totalW > innerW) &&
+    stackFont > minStackFont
+  ) {
+    stackFont -= 1;
+    stackSpM = measureSpMetrics(stackFont);
+    stackTimeM = measureTimeMetrics(stackFont);
   }
-  measurer.font = `800 ${stackSpFont}px ${CANVAS_FONT_STACK}`;
-  const lotPrefixW = measurer.measureText('LOT ').width;
-  const availSpLineW = Math.max(80, innerW - lotPrefixW - (hasSpHl ? spPadX * 2 : 0));
+
+  measurer.font = `800 ${stackFont}px ${CANVAS_FONT_STACK}`;
+  const availSpLineW = Math.max(
+    80,
+    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpHl ? spPadX * 2 : 0)
+  );
   const spLines = wrapCanvasText(measurer, spFullText, availSpLineW, '---');
 
-  let stackTimeFont = Math.max(11, Math.round(33 * scale));
-  const minStackTimeFont = Math.max(10, Math.round(22 * scale));
-  let stackTimeM = measureTimeMetrics(stackTimeFont);
-  while (stackTimeM.totalW > innerW && stackTimeFont > minStackTimeFont) {
-    stackTimeFont -= 1;
-    stackTimeM = measureTimeMetrics(stackTimeFont);
-  }
-  const timeWeight = hasTimeHl ? '800' : '700';
-  measurer.font = `${timeWeight} ${stackTimeFont}px ${CANVAS_FONT_STACK}`;
   const availTimeLineW = Math.max(
     80,
-    innerW - (isDash ? 0 : stackTimeM.clockR * 2 + stackTimeM.clockGap) - (hasTimeHl ? timePadX * 2 : 0)
+    innerW -
+      (isDash ? 0 : stackTimeM.clockR * 2 + stackTimeM.clockGap) -
+      (hasTimeHl ? timePadX * 2 : 0)
   );
   const timeLines = wrapCanvasText(measurer, timeStr, availTimeLineW, '--:--');
 
-  const spSingleLineH = Math.max(16, Math.round(stackSpFont * 1.24));
-  const timeSingleLineH = Math.max(15, Math.round(stackTimeFont * 1.24));
-  const line1H = spLines.length * spSingleLineH;
-  const line2H = timeLines.length * timeSingleLineH;
+  const singleLineH = Math.max(16, Math.round(stackFont * 1.24));
+  const line1H = spLines.length * singleLineH;
+  const line2H = timeLines.length * singleLineH;
   const stackGap = Math.max(4, Math.round(10 * scale));
 
   return {
     stacked: true,
-    spFontSize: stackSpFont,
-    timeFontSize: stackTimeFont,
+    spFontSize: stackFont,
+    timeFontSize: stackFont,
     spFullText,
     spLines,
     timeStr,
     timeLines,
     isDash,
+    planeSize: stackSpM.planeSize,
+    planeGap: stackSpM.planeGap,
     clockR: stackTimeM.clockR,
     clockGap: stackTimeM.clockGap,
     spPadX,

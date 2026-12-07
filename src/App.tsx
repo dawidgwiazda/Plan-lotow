@@ -839,7 +839,7 @@ export default function App() {
       return canvasRef.current;
     }
     const canvas = canvasRef.current ?? document.createElement('canvas');
-    renderScheduleCanvas(canvas, previewState);
+    renderScheduleCanvas(canvas, previewState, { swapHeaderOrder: settings.swapHeaderOrder });
     return canvas;
   };
 
@@ -1154,6 +1154,7 @@ export default function App() {
           <FlightsTab
             days={state.days}
             statuses={state.statuses}
+            swapHeaderOrder={settings.swapHeaderOrder}
             onAddNextDay={handleAddNextDay}
             onOpenFlightModal={(dayId, flightId = null) =>
               setFlightModalCtx({ dayId: dayId || state.days[0].id, flightId: flightId ?? null })
@@ -1175,6 +1176,7 @@ export default function App() {
         {activeTab === 'preview' && (
           <PreviewTab
             state={previewState}
+            swapHeaderOrder={settings.swapHeaderOrder}
             canvasRef={canvasRef}
             onDownloadPng={handleDownloadPng}
             onOpenShareModal={() => setShareModalOpen(true)}
@@ -1288,7 +1290,7 @@ export default function App() {
           pendingDeleteFlight ? (
             <>
               Czy na pewno chcesz trwale usunąć lot{' '}
-              <span className="text-white font-bold">LOT {pendingDeleteFlight.spLabel}</span>
+              <span className="text-white font-bold">{pendingDeleteFlight.spLabel}</span>
               {pendingDeleteFlight.routeSummary ? ` (${pendingDeleteFlight.routeSummary})` : ''} z
               harmonogramu? Tej operacji nie można cofnąć.
             </>

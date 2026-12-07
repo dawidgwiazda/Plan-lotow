@@ -30,8 +30,23 @@ test('tokenizeRouteText prefers longest multi-word match over shorter substrings
 test('tokenizeRouteText enforces Unicode word boundaries and prevents false positives inside Polish words', () => {
   const segs = tokenizeRouteText('Kraków – Koszalin – Frankfurt – Warszawa – Łask – Kos');
   const highlighted = segs.filter((s) => s.isCountry).map((s) => s.text);
-  // Koszalin (Kos), Frankfurt (FR), Warszawa, Łask (AS) must NOT match; standalone Kos MUST match
+  // Koszalin (Kos), Frankfurt (FR), Warszawa, Łask must NOT match; standalone Kos MUST match
   assert.deepEqual(highlighted, ['Kos']);
+});
+
+test('tokenizeRouteText does NOT highlight AS (Akcja Serce) as a country, while keeping Arabia Saudyjska and KSA', () => {
+  const segsAs = tokenizeRouteText('AS – Kraków – Gdańsk – AS');
+  assert.deepEqual(
+    segsAs.filter((s) => s.isCountry),
+    []
+  );
+  assert.equal(ROUTE_COUNTRY_KEYWORDS.includes('AS'), false);
+
+  const segsKsa = tokenizeRouteText('Kraków – Rijad (Arabia Saudyjska) – KSA');
+  assert.deepEqual(
+    segsKsa.filter((s) => s.isCountry).map((s) => s.text),
+    ['Arabia Saudyjska', 'KSA']
+  );
 });
 
 test('every keyword in ROUTE_COUNTRY_KEYWORDS matches cleanly on its own and inside parentheses', () => {

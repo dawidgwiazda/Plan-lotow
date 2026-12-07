@@ -62,10 +62,13 @@ test('wrapCanvasText preserves explicit newlines and wraps long unbroken strings
   }
 });
 
-test('computeCardHeaderMetrics keeps normal flights on 1 row and stacks extreme 3+2 SP + long time cleanly', () => {
+test('computeCardHeaderMetrics keeps normal flights on 1 row with equal SP/time font sizes and stacks extreme 3+2 SP + long time cleanly', () => {
   const m = createMockMeasurer();
   const normal = computeCardHeaderMetrics(m, makeFlight(), 900, 1.0);
   assert.equal(normal.stacked, false);
+  assert.equal(normal.spFontSize, normal.timeFontSize, 'SP and time must share identical font size');
+  assert.ok(normal.planeSize > 0 && normal.planeGap > 0);
+  assert.equal(normal.spFullText.startsWith('LOT'), false);
 
   const extremeFlight = makeFlight({
     sp: '016, 018, 027',
@@ -78,6 +81,7 @@ test('computeCardHeaderMetrics keeps normal flights on 1 row and stacks extreme 
 
   const extreme = computeCardHeaderMetrics(m, extremeFlight, 900, 1.0);
   assert.equal(extreme.stacked, true, 'Extreme 3+2 SP with long multi-day times must promote to stacked 2-line header');
+  assert.equal(extreme.spFontSize, extreme.timeFontSize, 'Stacked SP and time must also share identical font size');
   assert.ok(extreme.headerHeight > normal.headerHeight);
   assert.ok(extreme.spLines.length >= 1);
   assert.ok(extreme.timeLines.length >= 1);
