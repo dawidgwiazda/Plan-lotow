@@ -6,6 +6,7 @@ import {
   CANVAS_EMPTY_STATE_HEIGHT,
   CANVAS_HEIGHT,
   computeAutoFitLayout,
+  computeCanvasHeaderLayout,
   computeCardHeaderMetrics,
   computeFittedCanvasHeight,
   computeLayout,
@@ -264,6 +265,22 @@ test('wrapStyledRouteText keeps parentheses attached and preserves multi-word co
     const joined = line.map((s) => s.text).join('');
     assert.equal(joined.endsWith('('), false, `Orphaned "(" on line: ${joined}`);
   }
+});
+
+test('computeCanvasHeaderLayout renders single-day and multi-day date headers in large bold typography', () => {
+  const m = createMockMeasurer();
+  const single = computeCanvasHeaderLayout(m, 'PONIEDZIAŁEK, 7 GRUDNIA 2026 / TYDZIEŃ 50', CANVAS_CONTENT_W);
+  assert.deepEqual(single.lines, ['PONIEDZIAŁEK, 7 GRUDNIA 2026 /', 'TYDZIEŃ 50']);
+  assert.ok(single.fontSize >= 40 && single.fontSize <= 56, `Expected large headline font, got ${single.fontSize}`);
+  assert.ok(single.availableH > 1500);
+
+  const multi = computeCanvasHeaderLayout(
+    m,
+    'SOBOTA – NIEDZIELA, 12–13 GRUDNIA 2026 / TYDZIEŃ 50',
+    CANVAS_CONTENT_W
+  );
+  assert.ok(multi.lines.length <= 2, 'Multi-day date header should fit within 2 clean lines');
+  assert.ok(multi.fontSize >= 28);
 });
 
 

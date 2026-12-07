@@ -1,6 +1,4 @@
 import {
-  CANVAS_AVAILABLE_H,
-  CANVAS_CONTENT_TOP_Y,
   CANVAS_CONTENT_W,
   CANVAS_EMPTY_STATE_HEIGHT,
   CANVAS_FONT_STACK,
@@ -8,6 +6,7 @@ import {
   CANVAS_MARGIN_X,
   CANVAS_WIDTH,
   computeAutoFitLayout,
+  computeCanvasHeaderLayout,
   computeFittedCanvasHeight,
   measureStyledRouteLine,
   type CardLayoutBlock,
@@ -110,23 +109,26 @@ export function renderScheduleCanvas(
   const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
   const isEmpty = totalFlights === 0 && !hasVisibleStatuses;
 
+  const headerDateText = computeScheduleSubtitle(appState.days);
+  const headerLayout = computeCanvasHeaderLayout(measureCtx, headerDateText, contentW);
+
   let scale = 1.0;
   let layoutBlocks: ReturnType<typeof computeAutoFitLayout>['layout']['blocks'] = [];
   let totalHeight = 0;
-  let targetHeight = CANVAS_EMPTY_STATE_HEIGHT;
+  let targetHeight = computeFittedCanvasHeight(0, 1.0, headerLayout.contentTopY);
 
   if (!isEmpty) {
     const fitted = computeAutoFitLayout(
       measureCtx,
       appState,
       contentW,
-      CANVAS_AVAILABLE_H,
+      headerLayout.availableH,
       showDayDividers
     );
     scale = fitted.scale;
     layoutBlocks = fitted.layout.blocks;
     totalHeight = fitted.layout.totalHeight;
-    targetHeight = computeFittedCanvasHeight(totalHeight, scale);
+    targetHeight = computeFittedCanvasHeight(totalHeight, scale, headerLayout.contentTopY);
   }
 
   // Resize canvas height tightly to content BEFORE painting (setting height clears the buffer)
@@ -140,30 +142,30 @@ export function renderScheduleCanvas(
   ctx.drawImage(getCachedBackgroundCanvas(W, targetHeight), 0, 0);
   ctx.textAlign = 'left';
 
-  // Top Header
-  drawAirplaneVector(ctx, marginX, headerY + 4, 62, '#38BDF8');
+  // Top Header — Date directly in place of the removed "HARMONOGRAM LOTÓW" headline
+  const iconTopY = headerY + Math.max(0, Math.round((headerLayout.lineHeight - 62) * 0.4));
+  drawAirplaneVector(ctx, marginX, iconTopY, 62, '#38BDF8');
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `800 56px ${CANVAS_FONT_STACK}`;
+  ctx.font = `800 ${headerLayout.fontSize}px ${CANVAS_FONT_STACK}`;
   ctx.textBaseline = 'top';
-  ctx.fillText('HARMONOGRAM LOTÓW', marginX + 82, headerY + 3, contentW - 148);
+  headerLayout.lines.forEach((line, idx) => {
+    const maxLineW = idx === 0 ? contentW - 148 : contentW - 82;
+    ctx.fillText(line, marginX + 82, headerY + idx * headerLayout.lineHeight + 2, maxLineW);
+  });
 
-  drawInfoCircleVector(ctx, W - marginX - 28, headerY + 34, 25, '#64748B', 3);
-
-  const subtitleText = computeScheduleSubtitle(appState.days);
-  const maxSubtitleW = contentW - 4;
-  let subtitleFontSize = 28;
-  ctx.font = `600 ${subtitleFontSize}px ${CANVAS_FONT_STACK}`;
-  while (ctx.measureText(subtitleText).width > maxSubtitleW && subtitleFontSize > 18) {
-    subtitleFontSize -= 1;
-    ctx.font = `600 ${subtitleFontSize}px ${CANVAS_FONT_STACK}`;
-  }
-  ctx.fillStyle = '#CBD5E1';
-  ctx.fillText(subtitleText, marginX + 2, headerY + 84, maxSubtitleW);
+  drawInfoCircleVector(
+    ctx,
+    W - marginX - 28,
+    iconTopY + 31,
+    25,
+    '#64748B',
+    3
+  );
 
   if (isEmpty) {
     ctx.save();
-    roundRectPath(ctx, marginX, CANVAS_CONTENT_TOP_Y + 40, contentW, 240, 26);
+    roundRectPath(ctx, marginX, headerLayout.contentTopY + 40, contentW, 240, 26);
     ctx.fillStyle = 'rgba(21, 34, 51, 0.72)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
@@ -173,15 +175,15 @@ export function renderScheduleCanvas(
     ctx.font = `700 34px ${CANVAS_FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Brak dodanych lotów', W / 2, CANVAS_CONTENT_TOP_Y + 135);
+    ctx.fillText('Brak dodanych lotów', W / 2, headerLayout.contentTopY + 135);
     ctx.fillStyle = '#94A3B8';
     ctx.font = `500 26px ${CANVAS_FONT_STACK}`;
-    ctx.fillText('Dodaj loty w zakładce „Loty” lub wczytaj plan z pliku', W / 2, CANVAS_CONTENT_TOP_Y + 188);
+    ctx.fillText('Dodaj loty w zakładce „Loty” lub wczytaj plan z pliku', W / 2, headerLayout.contentTopY + 188);
     ctx.restore();
     return { scalePercent: 100, totalHeight: 0, width: W, height: targetHeight };
   }
 
-  let cursorY = CANVAS_CONTENT_TOP_Y;
+  let cursorY = headerLayout.contentTopY;
 
   for (const block of layoutBlocks) {
     if (block.type === 'dayHeader') {

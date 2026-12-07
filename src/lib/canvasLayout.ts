@@ -28,6 +28,14 @@ export interface TextMeasurer {
   measureText(text: string): { width: number };
 }
 
+export interface CanvasHeaderLayout {
+  lines: string[];
+  fontSize: number;
+  lineHeight: number;
+  contentTopY: number;
+  availableH: number;
+}
+
 export interface CardHeaderMetrics {
   stacked: boolean;
   spFontSize: number;
@@ -170,6 +178,94 @@ export function wrapCanvasText(
   }
 
   return lines.length > 0 ? lines : [emptyFallback];
+}
+
+/**
+ * Computes bold headline metrics for the top date header (replaces the old static
+ * "HARMONOGRAM LOTÓW" title). Uses large bold typography (~46–56px) and splits
+ * cleanly at " / " onto 2 lines when a single line would shrink too much.
+ */
+export function computeCanvasHeaderLayout(
+  measurer: TextMeasurer,
+  rawTitle: string,
+  contentW: number = CANVAS_CONTENT_W
+): CanvasHeaderLayout {
+  const title = String(rawTitle ?? '').trim() || 'HARMONOGRAM';
+  const leftOffset = 82;
+  const rightReserve = 66;
+  const line1MaxW = Math.max(240, contentW - leftOffset - rightReserve);
+  const line2MaxW = Math.max(240, contentW - leftOffset);
+
+  const measureBold = (text: string, px: number): number => {
+    measurer.font = `800 ${px}px ${CANVAS_FONT_STACK}`;
+    return measurer.measureText(text).width;
+  };
+
+  // 1. Prefer a single bold line if it fits at >= 46px
+  for (let px = 56; px >= 46; px -= 1) {
+    if (measureBold(title, px) <= line1MaxW) {
+      const lineHeight = Math.round(px * 1.22);
+      const contentTopY = CANVAS_HEADER_Y + Math.max(76, lineHeight) + 28;
+      return {
+        lines: [title],
+        fontSize: px,
+        lineHeight,
+        contentTopY,
+        availableH: CANVAS_HEIGHT - contentTopY - CANVAS_BOTTOM_MARGIN,
+      };
+    }
+  }
+
+  // 2. If formatted with " / " (e.g. "PONIEDZIAŁEK, 7 GRUDNIA 2026 / TYDZIEŃ 50"),
+  // keep the date on line 1 with the slash and week on line 2 at maximum bold legibility
+  const slashIdx = title.indexOf(' / ');
+  if (slashIdx !== -1) {
+    const part1 = `${title.slice(0, slashIdx).trim()} /`;
+    const part2 = title.slice(slashIdx + 3).trim();
+    for (let px = 56; px >= 36; px -= 1) {
+      if (measureBold(part1, px) <= line1MaxW && measureBold(part2, px) <= line2MaxW) {
+        const lineHeight = Math.round(px * 1.22);
+        const contentTopY = CANVAS_HEADER_Y + lineHeight * 2 + 30;
+        return {
+          lines: [part1, part2],
+          fontSize: px,
+          lineHeight,
+          contentTopY,
+          availableH: CANVAS_HEIGHT - contentTopY - CANVAS_BOTTOM_MARGIN,
+        };
+      }
+    }
+  }
+
+  // 3. Fallback for ultra-long multi-day ranges: natural 2-line wrap at maximum fitting bold size
+  for (let px = 48; px >= 22; px -= 1) {
+    measurer.font = `800 ${px}px ${CANVAS_FONT_STACK}`;
+    const wrapped = wrapCanvasText(measurer, title, line1MaxW, title);
+    if (wrapped.length <= 2) {
+      const lineHeight = Math.round(px * 1.22);
+      const contentTopY = CANVAS_HEADER_Y + Math.max(76, lineHeight * wrapped.length) + 30;
+      return {
+        lines: wrapped,
+        fontSize: px,
+        lineHeight,
+        contentTopY,
+        availableH: CANVAS_HEIGHT - contentTopY - CANVAS_BOTTOM_MARGIN,
+      };
+    }
+  }
+
+  const fallbackPx = 22;
+  measurer.font = `800 ${fallbackPx}px ${CANVAS_FONT_STACK}`;
+  const wrapped = wrapCanvasText(measurer, title, line1MaxW, title);
+  const lineHeight = Math.round(fallbackPx * 1.22);
+  const contentTopY = CANVAS_HEADER_Y + lineHeight * wrapped.length + 30;
+  return {
+    lines: wrapped,
+    fontSize: fallbackPx,
+    lineHeight,
+    contentTopY,
+    availableH: CANVAS_HEIGHT - contentTopY - CANVAS_BOTTOM_MARGIN,
+  };
 }
 
 function mergeStyledSegments(segments: RouteTextSegment[]): RouteTextSegment[] {
@@ -724,16 +820,20 @@ export function computeAutoFitLayout(
  * never export empty dark background below the last card/status, while heavy plans
  * remain capped at CANVAS_HEIGHT (1920 px).
  */
-export function computeFittedCanvasHeight(contentHeight: number, scale = 1.0): number {
+export function computeFittedCanvasHeight(
+  contentHeight: number,
+  scale = 1.0,
+  contentTopY: number = CANVAS_CONTENT_TOP_Y
+): number {
   if (!Number.isFinite(contentHeight) || contentHeight <= 0) {
-    return CANVAS_EMPTY_STATE_HEIGHT;
+    return contentTopY + 40 + 240 + CANVAS_CROPPED_BOTTOM_PAD;
   }
   const bottomPad =
     scale >= 0.99
       ? CANVAS_CROPPED_BOTTOM_PAD
       : Math.max(CANVAS_BOTTOM_MARGIN, Math.round(CANVAS_CROPPED_BOTTOM_PAD * scale));
-  const raw = Math.ceil(CANVAS_CONTENT_TOP_Y + contentHeight + bottomPad);
-  const clamped = Math.min(CANVAS_HEIGHT, Math.max(CANVAS_CONTENT_TOP_Y + 120, raw));
+  const raw = Math.ceil(contentTopY + contentHeight + bottomPad);
+  const clamped = Math.min(CANVAS_HEIGHT, Math.max(contentTopY + 120, raw));
   // Keep even pixel height for clean messenger compression
   return clamped % 2 === 0 ? clamped : Math.min(CANVAS_HEIGHT, clamped + 1);
 }
