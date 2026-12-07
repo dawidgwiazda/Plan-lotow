@@ -1,6 +1,6 @@
 {
   "name": "Harmonogram Lotów — Generator 9:16",
-  "description": "Offline-first PWA do układania harmonogramów lotów, archiwum kalendarza, generowania czytelnych grafik 9:16 (1080×1920 PNG) na Signal/WhatsApp oraz skanera OCR notatek.",
+  "description": "Offline-first PWA do układania harmonogramów lotów, archiwum kalendarza oraz generowania czytelnych grafik 9:16 (1080×1920 PNG) na Signal/WhatsApp.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -163,7 +163,7 @@ export function deleteStatusFromDate(
 }
 
 /**
- * Sets an explicit snapshot for `date` (used when importing a plan file or replacing via OCR)
+ * Sets an explicit snapshot for `date` (used when importing a plan file)
  * without retroactively altering earlier dates or overwriting distinct future snapshots.
  */
 export function setStatusesSnapshotAtDate(

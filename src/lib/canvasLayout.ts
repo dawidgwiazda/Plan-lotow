@@ -4,7 +4,7 @@ import {
   type MaintenanceRowItem,
 } from './maintenance';
 import {
-  formatDayHeaderCanvas,
+  formatDayHeaderFull,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
   formatFlightTaskOnly,
@@ -626,14 +626,19 @@ export function computeLayout(
   const maxTextW = Math.max(140, contentW - textStartX - padX);
   const totalDays = appState.days.length;
 
+  let renderedDayHeaders = 0;
   appState.days.forEach((day, dIdx) => {
+    const fCount = day.flights.length;
+    if (totalDays > 1 && fCount === 0) return;
+
     const dayAccent = getAutoDayColor(dIdx, totalDays);
 
     if (showDayDividers) {
-      const topGap = dIdx === 0 ? 0 : dayGapTop;
+      const topGap = renderedDayHeaders === 0 ? 0 : dayGapTop;
+      renderedDayHeaders += 1;
       blocks.push({
         type: 'dayHeader',
-        label: formatDayHeaderCanvas(day.date),
+        label: formatDayHeaderFull(day.date),
         color: dayAccent,
         fontSize: Math.max(13, Math.round(30 * scale)),
         topGap,
@@ -643,7 +648,6 @@ export function computeLayout(
       totalHeight += topGap + dayHeaderH + dayGapBottom;
     }
 
-    const fCount = day.flights.length;
     day.flights.forEach((f, fIdx) => {
       const header = computeCardHeaderMetrics(measurer, f, innerW, scale);
 

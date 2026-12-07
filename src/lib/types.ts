@@ -1,4 +1,4 @@
-export type TabId = 'calendar' | 'flights' | 'preview' | 'ocr';
+export type TabId = 'calendar' | 'flights' | 'preview' | 'settings';
 
 export type HighlightColor = '' | '#F59E0B' | '#EF4444';
 
@@ -53,9 +53,16 @@ export type ArchiveMap = Record<string, ArchiveEntry>;
 
 export type StatusHistoryMap = Record<string, string[]>;
 
+export interface AppSettings {
+  showC295: boolean;
+  showM28: boolean;
+  showMaintenance: boolean;
+}
+
 export const STORAGE_KEY = 'harmonogram_lotow_prod_v1';
 export const ARCHIVE_STORAGE_KEY = 'harmonogram_lotow_archive_prod_v1';
 export const STATUS_HISTORY_STORAGE_KEY = 'harmonogram_lotow_statuses_prod_v1';
+export const SETTINGS_STORAGE_KEY = 'harmonogram_lotow_settings_prod_v1';
 
 export const BASE_ACCENT_COLOR = '#38BDF8';
 export const DAY_ACCENT_PALETTE = ['#38BDF8', '#34D399', '#A78BFA', '#F472B6'] as const;
@@ -79,7 +86,7 @@ export const HIGHLIGHT_TARGETS: ReadonlyArray<{ key: HighlightTargetKey; label: 
 export const AIRCRAFT_LIST = [
   '011', '012', '013', '014', '015', '016', '017', '018',
   '020', '021', '022', '023', '024', '025', '026', '027',
-  '0218', '0219', '0220', '0221', '0222', '0223', '0224',
+  '0218', '0219', '0220', '0221', '0222', '0223', '0224', '0225',
 ] as const;
 
 export const PL_DAYS = [

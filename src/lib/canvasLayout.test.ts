@@ -389,3 +389,23 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
     ]);
   }
 });
+
+test('computeLayout omits dangling dayHeader blocks on multi-day views when a day has 0 visible flights', () => {
+  const m = createMockMeasurer();
+  const multiDayFiltered: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      { id: 'd1', date: '2026-12-07', flights: [] },
+      { id: 'd2', date: '2026-12-08', flights: [makeFlight({ id: 'fl_1', sp: '012' })] },
+    ],
+    statuses: [],
+  };
+
+  const layout = computeLayout(m, multiDayFiltered, CANVAS_CONTENT_W, true, 1.0, 1.0);
+  const headers = layout.blocks.filter((b) => b.type === 'dayHeader');
+  assert.equal(headers.length, 1, 'Empty first day must not render an orphaned day header');
+  if (headers[0].type === 'dayHeader') {
+    assert.equal(headers[0].topGap, 0, 'First rendered day header must have topGap=0');
+    assert.ok(headers[0].label.includes('8 GRUDNIA 2026'));
+  }
+});

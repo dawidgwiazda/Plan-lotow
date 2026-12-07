@@ -34,6 +34,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
   }, [state, canvasRef]);
 
   const isMultiDay = state.days.length > 1;
+  const visibleFlightCount = state.days.reduce((sum, d) => sum + d.flights.length, 0);
 
   return (
     <section aria-label="Podgląd grafiki PNG" className="space-y-3">
@@ -94,6 +95,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
           data-scale={scalePercent}
           data-width={canvasDims.width}
           data-height={canvasDims.height}
+          data-visible-flights={visibleFlightCount}
           className="w-full h-auto block"
         />
       </div>

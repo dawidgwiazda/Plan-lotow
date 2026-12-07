@@ -19,7 +19,6 @@ Aplikacja działa w 100% w przeglądarce bez dodatkowych wtyczek i zachowuje si�
 - **Android (Chrome)**: Otwórz link i kliknij przycisk **Zainstaluj** w górnym pasku aplikacji (lub menu `⋮` → **Zainstaluj aplikację** / **Dodaj do ekranu głównego**).
 - **iPhone / iPad (Safari)**: Otwórz link w Safari, stuknij ikonę **Udostępnij** na dole ekranu i wybierz **Do ekranu początkowego**.
 
-## Funkcje offline vs. Skaner OCR
+## Praca w 100% offline
 
-- **100% offline na GitHub Pages**: Kalendarz i archiwum (`localStorage`), edytor lotów (Trasa / Załoga / Info / Statusy SP), generator grafik 9:16 PNG, udostępnianie oraz import/eksport planów `.txt` działają całkowicie lokalnie bez internetu i bez serwera.
-- **Skaner OCR**: Rozpoznawanie zdjęć notatek wymaga serwera Node.js (`/api/ocr` + `GEMINI_API_KEY`). Na statycznym hostingu GitHub Pages aplikacja poinformuje o tym czytelnym komunikatem, a wszystkie pozostałe funkcje działają bez ograniczeń.
+Kalendarz i archiwum (`localStorage`), edytor lotów (Trasa / Załoga / Info / Obsługi / Statusy SP), zakładka Ustawienia (filtry podglądu C295 / M28), generator grafik 9:16 PNG, udostępnianie oraz import/eksport planów `.txt` działają całkowicie lokalnie bez internetu i bez serwera.

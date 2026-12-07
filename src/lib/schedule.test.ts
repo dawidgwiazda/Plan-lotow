@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  build17DayCalendarTable,
   cleanBackupSp,
   computeScheduleSubtitle,
   createUniqueId,
@@ -13,18 +12,14 @@ import {
   formatFlightTaskOnly,
   formatFlightTimeDisplay,
   formatSpDisplay,
-  getIsoWeekNumber,
   isValidIsoDate,
   mergeDaysByDate,
-  mergeOcrAppendWithArchive,
   moveFlightBetweenDays,
-  normalizeOcrPayload,
   pluralizeDays,
   pluralizeFlights,
   sanitizeArchiveMap,
   sanitizeHighlightColor,
   shiftIsoDate,
-  stripJsonMarkdownFences,
 } from './schedule';
 
 test('Polish pluralization handles 0, 1, 2-4, 5-21, 22-24 accurately', () => {
@@ -46,8 +41,7 @@ test('ISO date validation rejects invalid calendar dates like Feb 30', () => {
   assert.equal(isValidIsoDate('invalid'), false);
 });
 
-test('ISO week number and subtitles compute correctly for single and multi-day ranges', () => {
-  assert.equal(getIsoWeekNumber(new Date(2026, 0, 1)), 1);
+test('Schedule subtitles compute correctly for single and multi-day ranges', () => {
   const single = computeScheduleSubtitle([{ id: 'd1', date: '2026-04-11', flights: [] }]);
   assert.equal(single, 'SOBOTA, 11 KWIETNIA 2026');
 
@@ -87,67 +81,6 @@ test('formatFlightTimeDisplay supports single arrival arrows and custom text', (
     formatFlightTimeDisplay({ startTime: '08:20', endTime: 'Niedziela 16:40 ↓' }),
     '08:20 – Niedziela 16:40 ↓'
   );
-});
-
-test('17-day calendar reference table spans -4 to +12 days with exact labels', () => {
-  const table = build17DayCalendarTable(new Date(2026, 3, 10));
-  const lines = table.split('\n');
-  assert.equal(lines.length, 17);
-  assert.ok(lines[0].startsWith('2026-04-06 | PONIEDZIAŁEK'));
-  assert.ok(lines[4].includes('2026-04-10') && lines[4].includes('(DZIŚ)'));
-  assert.ok(lines[5].includes('2026-04-11') && lines[5].includes('(JUTRO)'));
-  assert.ok(lines[16].startsWith('2026-04-22'));
-});
-
-test('normalizeOcrPayload separates route/task, handles arrival-only, and merges duplicate dates', () => {
-  const normalized = normalizeOcrPayload(
-    {
-      days: [
-        {
-          date: '2026-04-11',
-          flights: [
-            {
-              sp: '016, 018, 027',
-              reserveSp: 'Z 015, 026',
-              startTime: '08:00',
-              endTime: '14:30',
-              route: 'Kraków – Ramstein – Kraków',
-              task: 'Szyk 3 SP, ładunek priorytetowy',
-              crew: 'Kowalski, Nowak',
-            },
-          ],
-        },
-        {
-          date: '2026-04-11',
-          flights: [
-            {
-              sp: '020',
-              startTime: '16:40',
-              isArrivalOnly: true,
-              route: 'Warszawa – Kraków',
-              task: 'Powrót z przebazowania',
-              crew: 'Zieliński',
-            },
-          ],
-        },
-      ],
-      statuses: ['SP 021 — Sprawny', 'SP 021 — Sprawny'],
-    },
-    '2026-04-11',
-    'test'
-  );
-
-  assert.equal(normalized.days.length, 1);
-  assert.equal(normalized.days[0].flights.length, 2);
-  assert.equal(normalized.days[0].flights[0].reserveSp, '015, 026');
-  assert.equal(normalized.days[0].flights[1].startTime, '');
-  assert.equal(normalized.days[0].flights[1].endTime, '16:40 ↓');
-  assert.equal(normalized.statuses.length, 1);
-});
-
-test('stripJsonMarkdownFences cleans accidental markdown code blocks', () => {
-  assert.equal(stripJsonMarkdownFences('```json\n{"days":[]}\n```'), '{"days":[]}');
-  assert.equal(stripJsonMarkdownFences('{"days":[]}'), '{"days":[]}');
 });
 
 test('mergeDaysByDate deduplicates days and preserves flight order', () => {
@@ -340,37 +273,6 @@ test('findNextEmptyArchiveDate skips occupied dates to prevent overwriting archi
 
   assert.equal(findNextEmptyArchiveDate('2026-12-07', archive), '2026-12-09');
   assert.equal(findNextEmptyArchiveDate('2026-12-09', archive), '2026-12-09');
-});
-
-test('mergeOcrAppendWithArchive preserves archived flights on unopened target dates', () => {
-  const makeF = (id: string, sp: string) => ({
-    id,
-    sp,
-    reserveSp: '',
-    startTime: '08:00',
-    endTime: '10:00',
-    route: 'EPKK – EPWA',
-    task: '',
-    crew: 'Kowalski',
-    highlightColor: '' as const,
-    highlightTargets: emptyHighlightTargets(),
-  });
-
-  const openDays = [{ id: 'd_mon', date: '2026-12-07', flights: [makeF('fl_mon', '011')] }];
-  const archive = {
-    '2026-12-07': { date: '2026-12-07', flights: [makeF('fl_mon', '011')], updatedAt: 1 },
-    '2026-12-08': { date: '2026-12-08', flights: [makeF('fl_tue_old', '020')], updatedAt: 1 },
-  };
-  const ocrDays = [{ id: 'd_ocr', date: '2026-12-08', flights: [makeF('fl_tue_new', '027')] }];
-
-  const merged = mergeOcrAppendWithArchive(openDays, archive, ocrDays);
-  assert.equal(merged.length, 2);
-  assert.equal(merged[0].date, '2026-12-07');
-  assert.equal(merged[1].date, '2026-12-08');
-  assert.deepEqual(
-    merged[1].flights.map((f) => f.id),
-    ['fl_tue_old', 'fl_tue_new']
-  );
 });
 
 test('moveFlightBetweenDays categorically clears flight maintenance and never transfers day maintenanceNotes', () => {

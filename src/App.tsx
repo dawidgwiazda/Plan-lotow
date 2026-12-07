@@ -1,16 +1,21 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Calendar, Camera, Image as ImageIcon, List } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, Image as ImageIcon, List, Settings } from 'lucide-react';
 import { CalendarTab } from './components/CalendarTab';
 import { ConfirmModal } from './components/ConfirmModal';
 import { FlightModal } from './components/FlightModal';
 import { FlightsTab } from './components/FlightsTab';
 import { ImportPlanModal } from './components/ImportPlanModal';
 import { MoveFlightModal } from './components/MoveFlightModal';
-import { OcrTab } from './components/OcrTab';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PreviewTab } from './components/PreviewTab';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SettingsTab } from './components/SettingsTab';
 import { ShareModal } from './components/ShareModal';
+import {
+  DEFAULT_APP_SETTINGS,
+  filterScheduleState,
+  sanitizeAppSettings,
+} from './lib/aircraftFilter';
 import { renderScheduleCanvas } from './lib/canvasRenderer';
 import { sanitizeMaintenanceNotes, stripFlightService } from './lib/maintenance';
 import { buildSharePlanText, getPlanFilename, getPngFilename } from './lib/planCodec';
@@ -24,7 +29,6 @@ import {
   getInitialEmptyState,
   isValidIsoDate,
   mergeDaysByDate,
-  mergeOcrAppendWithArchive,
   moveFlightBetweenDays,
   parseIsoDate,
   pluralizeDays,
@@ -43,8 +47,10 @@ import {
 } from './lib/statusTimeline';
 import {
   ARCHIVE_STORAGE_KEY,
+  SETTINGS_STORAGE_KEY,
   STATUS_HISTORY_STORAGE_KEY,
   STORAGE_KEY,
+  type AppSettings,
   type ArchiveMap,
   type Flight,
   type ScheduleDay,
@@ -142,6 +148,18 @@ function loadInitialStatusHistory(initialState: ScheduleState): {
   return { history: seeded, fromStorage: false };
 }
 
+function loadInitialSettings(): AppSettings {
+  try {
+    const raw = safeGetStorage(SETTINGS_STORAGE_KEY);
+    if (raw) {
+      return sanitizeAppSettings(JSON.parse(raw));
+    }
+  } catch {
+    // Fallback to defaults
+  }
+  return { ...DEFAULT_APP_SETTINGS };
+}
+
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -161,7 +179,8 @@ export default function App() {
     const reconciledState: ScheduleState = fromStorage
       ? { ...baseState, statuses: resolveStatusesForDays(initialStatusHistory, baseState.days) }
       : baseState;
-    return { reconciledState, initialArchive, initialStatusHistory };
+    const initialSettings = loadInitialSettings();
+    return { reconciledState, initialArchive, initialStatusHistory, initialSettings };
   });
 
   const [state, setState] = useState<ScheduleState>(initialBoot.reconciledState);
@@ -169,7 +188,18 @@ export default function App() {
   const [statusHistory, setStatusHistory] = useState<StatusHistoryMap>(
     initialBoot.initialStatusHistory
   );
+  const [settings, setSettings] = useState<AppSettings>(initialBoot.initialSettings);
   const [activeTab, setActiveTab] = useState<TabId>('calendar');
+
+  const previewState = useMemo(() => filterScheduleState(state, settings), [state, settings]);
+
+  const handleToggleSetting = useCallback((key: keyof AppSettings) => {
+    setSettings((prev) => {
+      const next: AppSettings = { ...prev, [key]: !prev[key] };
+      safeSetStorage(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
 
   const initDate = parseIsoDate(state.days[0]?.date);
   const [calViewYear, setCalViewYear] = useState(initDate.getFullYear());
@@ -525,12 +555,10 @@ export default function App() {
     const nextDays = state.days
       .map((d) => {
         if (d.id !== dayId) return d;
-        if (
-          d.flights.length === 0 &&
-          currentNotes.length === 0 &&
-          (targetArchiveFlights.length > 0 || targetArchiveNotes.length > 0)
-        ) {
-          loadedFromArchive = true;
+        if (d.flights.length === 0) {
+          if (targetArchiveFlights.length > 0 || targetArchiveNotes.length > 0) {
+            loadedFromArchive = true;
+          }
           return {
             ...d,
             date: newIso,
@@ -545,7 +573,7 @@ export default function App() {
           if (hadService) clearedAnyMaintenance = true;
           return cleaned;
         });
-        if (strippedFlights.length > 0) movedFlightsToNewDate = true;
+        movedFlightsToNewDate = true;
         return {
           ...d,
           date: newIso,
@@ -559,7 +587,7 @@ export default function App() {
       { ...state, days: nextDays, statuses: resolveStatusesForDays(statusHistory, nextDays) },
       false
     );
-    if (movedFlightsToNewDate || currentNotes.length > 0) {
+    if (movedFlightsToNewDate) {
       setArchive((prev) => {
         const next = { ...prev };
         if (oldIso && oldIso !== newIso) delete next[oldIso];
@@ -811,7 +839,7 @@ export default function App() {
       return canvasRef.current;
     }
     const canvas = canvasRef.current ?? document.createElement('canvas');
-    renderScheduleCanvas(canvas, state);
+    renderScheduleCanvas(canvas, previewState);
     return canvas;
   };
 
@@ -1029,52 +1057,6 @@ export default function App() {
     );
   };
 
-  // OCR result handler
-  const handleApplyOcrResult = (
-    newDays: ScheduleDay[],
-    newStatuses: string[],
-    mode: 'replace' | 'append'
-  ) => {
-    const nextDays =
-      mode === 'replace'
-        ? mergeDaysByDate(newDays)
-        : mergeOcrAppendWithArchive(state.days, archive, newDays);
-
-    if (nextDays.length === 0) return;
-
-    const anchorDate = getStatusAnchorDate(nextDays);
-    let nextHistory = statusHistory;
-    if (anchorDate) {
-      if (mode === 'replace') {
-        nextHistory = setStatusesSnapshotAtDate(statusHistory, anchorDate, newStatuses);
-      } else {
-        for (const st of newStatuses) {
-          nextHistory = addStatusFromDate(nextHistory, anchorDate, st);
-        }
-      }
-      persistStatusHistory(nextHistory);
-    }
-    const nextStatuses = resolveStatusesForDays(nextHistory, nextDays);
-
-    const firstDate = parseIsoDate(nextDays[0].date);
-    setCalViewYear(firstDate.getFullYear());
-    setCalViewMonth(firstDate.getMonth());
-    setCalSelectedDate(nextDays[0].date);
-    setCalMultiMode(nextDays.length > 1);
-    setCalMultiDates(nextDays.length > 1 ? nextDays.map((d) => d.date) : []);
-    setCalSelectionPending(false);
-
-    persistState({ ...state, days: nextDays, statuses: nextStatuses }, true);
-    setActiveTab('flights');
-    window.scrollTo({ top: 0, behavior: 'instant' });
-
-    const totalImported = newDays.reduce((sum, d) => sum + d.flights.length, 0);
-    showToast(
-      `Odczytano ${pluralizeFlights(totalImported)} (${pluralizeDays(newDays.length)})! Sprawdź dane i zapisz PNG.`,
-      'success'
-    );
-  };
-
   // Resolve flight being edited
   const activeEditingDay = flightModalCtx
     ? state.days.find((d) => d.id === flightModalCtx.dayId) ?? state.days[0]
@@ -1088,7 +1070,7 @@ export default function App() {
     { id: 'calendar', label: 'Kalendarz', icon: <Calendar className="w-6 h-6" /> },
     { id: 'flights', label: 'Loty', icon: <List className="w-6 h-6" /> },
     { id: 'preview', label: 'Podgląd', icon: <ImageIcon className="w-6 h-6" /> },
-    { id: 'ocr', label: 'Skaner', icon: <Camera className="w-6 h-6" /> },
+    { id: 'settings', label: 'Ustawienia', icon: <Settings className="w-6 h-6" /> },
   ];
 
   return (
@@ -1192,7 +1174,7 @@ export default function App() {
 
         {activeTab === 'preview' && (
           <PreviewTab
-            state={state}
+            state={previewState}
             canvasRef={canvasRef}
             onDownloadPng={handleDownloadPng}
             onOpenShareModal={() => setShareModalOpen(true)}
@@ -1202,8 +1184,8 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'ocr' && (
-          <OcrTab onApplyOcrResult={handleApplyOcrResult} onShowToast={showToast} />
+        {activeTab === 'settings' && (
+          <SettingsTab settings={settings} onToggleSetting={handleToggleSetting} />
         )}
       </main>
 

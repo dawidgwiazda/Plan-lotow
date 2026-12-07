@@ -87,25 +87,12 @@ export function toIsoDate(dateObj: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getIsoWeekNumber(dateObj: Date): number {
-  const d = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
-  const dayNum = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-}
-
 export function formatDayHeaderLabel(isoStr: string): string {
   const d = parseIsoDate(isoStr);
   return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]}`;
 }
 
 export function formatDayHeaderFull(isoStr: string): string {
-  const d = parseIsoDate(isoStr);
-  return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-export function formatDayHeaderCanvas(isoStr: string): string {
   const d = parseIsoDate(isoStr);
   return `${PL_DAYS[d.getDay()]}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}`;
 }
@@ -240,38 +227,6 @@ export function findNextEmptyArchiveDate(startIso: string, archive: ArchiveMap, 
   return baseIso;
 }
 
-export function mergeOcrAppendWithArchive(
-  existingOpenDays: ScheduleDay[],
-  archive: ArchiveMap,
-  newDays: ScheduleDay[]
-): ScheduleDay[] {
-  const nonEmptyExisting = existingOpenDays.filter(
-    (d) => d.flights.length > 0 || sanitizeMaintenanceNotes(d.maintenanceNotes).length > 0
-  );
-  const openDates = new Set(nonEmptyExisting.map((d) => d.date));
-
-  const archivedBaseDays: ScheduleDay[] = [];
-  const seenArchivedDates = new Set<string>();
-  for (const incoming of newDays) {
-    if (!isValidIsoDate(incoming.date)) continue;
-    if (openDates.has(incoming.date) || seenArchivedDates.has(incoming.date)) continue;
-    const archivedEntry = archive[incoming.date];
-    const archivedFlights = archivedEntry?.flights;
-    const archivedNotes = sanitizeMaintenanceNotes(archivedEntry?.maintenanceNotes);
-    if ((archivedFlights && archivedFlights.length > 0) || archivedNotes.length > 0) {
-      seenArchivedDates.add(incoming.date);
-      archivedBaseDays.push({
-        id: createUniqueId('day'),
-        date: incoming.date,
-        flights: cloneFlights(archivedFlights),
-        maintenanceNotes: archivedNotes,
-      });
-    }
-  }
-
-  return mergeDaysByDate([...nonEmptyExisting, ...archivedBaseDays, ...newDays]);
-}
-
 export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
   const byDate = new Map<string, ScheduleDay>();
   for (const day of days) {
@@ -303,99 +258,6 @@ export function getInitialEmptyState(referenceDate: Date = new Date()): Schedule
     showSingleDayHeader: false,
     days: [{ id: createUniqueId('day'), date: toIsoDate(referenceDate), flights: [], maintenanceNotes: [] }],
     statuses: [],
-  };
-}
-
-/**
- * Builds a 17-day reference calendar table (-4 days to +12 days around referenceDate)
- * so Gemini Vision OCR maps weekday headers like "Sobota" / "Niedziela" to exact YYYY-MM-DD dates.
- */
-export function build17DayCalendarTable(referenceDate: Date = new Date()): string {
-  const base = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
-  const rows: string[] = [];
-  for (let offset = -4; offset <= 12; offset++) {
-    const d = new Date(base);
-    d.setDate(base.getDate() + offset);
-    const iso = toIsoDate(d);
-    const weekday = PL_DAYS[d.getDay()];
-    const week = getIsoWeekNumber(d);
-    const tag = offset === 0 ? ' (DZIŚ)' : offset === 1 ? ' (JUTRO)' : '';
-    rows.push(`${iso} | ${weekday}, ${d.getDate()} ${PL_MONTHS_GEN[d.getMonth()]} ${d.getFullYear()} | TYDZIEŃ ${week}${tag}`);
-  }
-  return rows.join('\n');
-}
-
-export function stripJsonMarkdownFences(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? fenced[1].trim() : trimmed;
-}
-
-export interface RawOcrFlight {
-  sp?: unknown;
-  reserveSp?: unknown;
-  startTime?: unknown;
-  endTime?: unknown;
-  isArrivalOnly?: unknown;
-  route?: unknown;
-  task?: unknown;
-  crew?: unknown;
-}
-
-export interface RawOcrPayload {
-  days?: Array<{
-    date?: unknown;
-    flights?: RawOcrFlight[];
-  }>;
-  statuses?: unknown[];
-}
-
-export function normalizeOcrPayload(
-  raw: RawOcrPayload,
-  fallbackIsoDate: string,
-  idPrefix = `ocr_${Date.now()}`
-): { days: ScheduleDay[]; statuses: string[] } {
-  const rawDays = Array.isArray(raw.days) ? raw.days : [];
-  const mappedDays: ScheduleDay[] = rawDays
-    .map((d, dIdx) => ({
-      id: `day_${idPrefix}_${dIdx}`,
-      date: isValidIsoDate(d?.date) ? d.date : fallbackIsoDate,
-      flights: Array.isArray(d?.flights)
-        ? d.flights.map((f, fIdx) => {
-            const rawStart = String(f?.startTime ?? '').trim();
-            const rawEnd = String(f?.endTime ?? '').trim();
-            const isArr = Boolean(f?.isArrivalOnly);
-            const arrValue = rawEnd || rawStart;
-            return {
-              id: `fl_${idPrefix}_${dIdx}_${fIdx}`,
-              sp: String(f?.sp ?? '---').trim() || '---',
-              reserveSp: cleanBackupSp(f?.reserveSp),
-              startTime: isArr ? '' : rawStart,
-              endTime: isArr
-                ? arrValue
-                  ? arrValue.includes('↓')
-                    ? arrValue
-                    : `${arrValue} ↓`
-                  : ''
-                : rawEnd,
-              route: String(f?.route ?? '').trim(),
-              task: String(f?.task ?? '').trim(),
-              crew: String(f?.crew ?? '').trim(),
-              highlightColor: '' as HighlightColor,
-              highlightTargets: emptyHighlightTargets(),
-            };
-          })
-        : [],
-    }))
-    .filter((d) => d.flights.length > 0);
-
-  const statuses = Array.isArray(raw.statuses)
-    ? [...new Set(raw.statuses.map((s) => String(s ?? '').trim()).filter(Boolean))]
-    : [];
-
-  return {
-    days: mergeDaysByDate(mappedDays),
-    statuses,
   };
 }
 
