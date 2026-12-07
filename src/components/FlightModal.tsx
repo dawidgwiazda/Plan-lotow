@@ -469,8 +469,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                   type="text"
                   value={preFlightService}
                   onChange={(e) => setPreFlightService(e.target.value)}
-                  placeholder="np. Grabarczyk"
-                  className="w-full min-h-[50px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-semibold placeholder-slate-400 focus:outline-none focus:border-teal-400"
+                  className="w-full min-h-[50px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-semibold focus:outline-none focus:border-teal-400"
                 />
               </div>
 
@@ -486,16 +485,10 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                   type="text"
                   value={postFlightService}
                   onChange={(e) => setPostFlightService(e.target.value)}
-                  placeholder="np. Krygier"
-                  className="w-full min-h-[50px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-semibold placeholder-slate-400 focus:outline-none focus:border-teal-400"
+                  className="w-full min-h-[50px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-semibold focus:outline-none focus:border-teal-400"
                 />
               </div>
             </div>
-
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Trafia zbiorczo do komórki <strong className="text-teal-200">OBSŁUGI</strong> na dole
-              grafiki PNG. Nie przenosi się na kolejne dni.
-            </p>
           </div>
 
           {/* 5. Oznaczenie zmian kolorem */}

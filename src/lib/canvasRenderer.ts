@@ -942,8 +942,8 @@ function drawMaintenanceCard(
           }
         }
 
-        // Note row with label prefix like "2 zmiana: Perełka, Łach"
-        if (row.kind === 'note' && lIdx === 0) {
+        // Note row with label prefix like "2 zmiana:" on any line of a multi-line note
+        if (row.kind === 'note') {
           const colonIdx = line.indexOf(':');
           if (colonIdx > 0 && colonIdx <= 24) {
             const labelPart = line.slice(0, colonIdx + 1);

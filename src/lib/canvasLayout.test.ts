@@ -310,7 +310,7 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
             postFlightService: 'Gwiazda',
           }),
         ],
-        maintenanceNotes: ['2 zmiana: Perełka, Łach'],
+        maintenanceNotes: ['2 zmiana:\nPerełka, Łach\nDyżur hangar'],
       },
     ],
     statuses: ['015 Niemcy do piątku'],
@@ -336,6 +336,10 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
     assert.equal(maintBlock.sections.length, 1);
     assert.equal(maintBlock.sections[0].rows.length, 3);
     assert.equal(maintBlock.sections[0].rows[0].lines[0], '012 – Grabarczyk / Krygier');
-    assert.equal(maintBlock.sections[0].rows[2].lines[0], '2 zmiana: Perełka, Łach');
+    assert.deepEqual(maintBlock.sections[0].rows[2].lines, [
+      '2 zmiana:',
+      'Perełka, Łach',
+      'Dyżur hangar',
+    ]);
   }
 });
