@@ -122,6 +122,7 @@ export function parseAndValidateImportedPlan(
       parsed.days.map((d, dIdx) => ({
         id: `day_${idPrefix}_${dIdx}`,
         date: isValidIsoDate(d.date) ? d.date : toIsoDate(new Date()),
+        aircraftMaintenance: {},
         maintenanceNotes: [],
         flights: Array.isArray(d.flights)
           ? d.flights.map((f, fIdx) => {

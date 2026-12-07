@@ -287,11 +287,19 @@ test('computeCanvasHeaderLayout renders single-day and multi-day date headers in
   assert.ok(multi.fontSize >= 32);
 });
 
-test('computeLayout builds unified OBSŁUGI block only when maintenance exists and crops tightly', () => {
+test('computeLayout builds unified OBSŁUGI block only when day-level maintenance exists and never adds per-flight service rows', () => {
   const m = createMockMeasurer();
   const withoutMaint: ScheduleState = {
     showSingleDayHeader: false,
-    days: [{ id: 'd1', date: '2026-12-07', flights: [makeFlight({ sp: '012' })], maintenanceNotes: [] }],
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-07',
+        flights: [makeFlight({ sp: '012', preFlightService: 'LegacyIgnored' })],
+        aircraftMaintenance: {},
+        maintenanceNotes: [],
+      },
+    ],
     statuses: [],
   };
   const withMaint: ScheduleState = {
@@ -301,19 +309,13 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
         id: 'd1',
         date: '2026-12-07',
         flights: [
-          makeFlight({
-            id: 'f1',
-            sp: '012',
-            preFlightService: 'Grabarczyk',
-            postFlightService: 'Krygier',
-          }),
-          makeFlight({
-            id: 'f2',
-            sp: '015',
-            preFlightService: 'Krygier',
-            postFlightService: 'Gwiazda',
-          }),
+          makeFlight({ id: 'f1', sp: '0218', reserveSp: 'Z 012' }),
+          makeFlight({ id: 'f2', sp: '015', reserveSp: '' }),
         ],
+        aircraftMaintenance: {
+          '0218': { pre: 'Krygier', post: 'Gwiazda' },
+          '012': { pre: 'Grabarczyk', post: 'Krygier' },
+        },
         maintenanceNotes: ['2 zmiana:\nPerełka, Łach\nDyżur hangar'],
       },
     ],
@@ -324,60 +326,14 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
   assert.equal(
     emptyLayout.blocks.some((b) => b.type === 'maintenance'),
     false,
-    'Empty maintenance must not render an OBSŁUGI block'
+    'Empty bottom maintenance must not render an OBSŁUGI block'
   );
-  const emptyCard = emptyLayout.blocks.find((b): b is CardLayoutBlock => b.type === 'card')!;
-  assert.equal(emptyCard.hasService, false);
-  assert.equal(emptyCard.serviceBlockH, 0);
-  assert.deepEqual(emptyCard.wrappedServiceLines, []);
-
-  // Also test mixed day: one flight with service, one flight without service
-  const mixedState: ScheduleState = {
-    showSingleDayHeader: false,
-    days: [
-      {
-        id: 'd1',
-        date: '2026-12-07',
-        flights: [
-          makeFlight({
-            id: 'f1',
-            sp: '012',
-            preFlightService: 'Grabarczyk',
-            postFlightService: 'Krygier',
-          }),
-          makeFlight({
-            id: 'f2',
-            sp: '015',
-            preFlightService: '   ',
-            postFlightService: '',
-          }),
-        ],
-        maintenanceNotes: [],
-      },
-    ],
-    statuses: [],
-  };
-  const mixedLayout = computeLayout(m, mixedState, CANVAS_CONTENT_W, false, 1.0, 1.0);
-  const mixedCards = mixedLayout.blocks.filter((b): b is CardLayoutBlock => b.type === 'card');
-  assert.equal(mixedCards[0].hasService, true);
-  assert.deepEqual(mixedCards[0].wrappedServiceLines, ['PRE: Grabarczyk / POST: Krygier']);
-  assert.ok(mixedCards[0].serviceBlockH > 0);
-  assert.equal(mixedCards[1].hasService, false);
-  assert.equal(mixedCards[1].serviceBlockH, 0);
-  assert.deepEqual(mixedCards[1].wrappedServiceLines, []);
-  assert.ok(mixedCards[0].height > mixedCards[1].height);
 
   const maintFit = computeAutoFitLayout(m, withMaint, CANVAS_CONTENT_W, CANVAS_AVAILABLE_H, false);
   const maintIdx = maintFit.layout.blocks.findIndex((b) => b.type === 'maintenance');
   const statusIdx = maintFit.layout.blocks.findIndex((b) => b.type === 'statuses');
   assert.ok(maintIdx >= 0, 'OBSŁUGI block should be generated');
   assert.ok(statusIdx > maintIdx, 'OBSŁUGI block should appear before STATUSY SP / INFORMACJE');
-
-  const maintCards = maintFit.layout.blocks.filter((b): b is CardLayoutBlock => b.type === 'card');
-  assert.equal(maintCards[0].hasService, true);
-  assert.deepEqual(maintCards[0].wrappedServiceLines, ['PRE: Grabarczyk / POST: Krygier']);
-  assert.equal(maintCards[1].hasService, true);
-  assert.deepEqual(maintCards[1].wrappedServiceLines, ['PRE: Krygier / POST: Gwiazda']);
 
   const maintBlock = maintFit.layout.blocks[maintIdx];
   assert.equal(maintBlock.type, 'maintenance');
@@ -386,6 +342,7 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
     assert.equal(maintBlock.sections.length, 1);
     assert.equal(maintBlock.sections[0].rows.length, 3);
     assert.equal(maintBlock.sections[0].rows[0].lines[0], '012 – PRE: Grabarczyk / POST: Krygier');
+    assert.equal(maintBlock.sections[0].rows[1].lines[0], '0218 – PRE: Krygier / POST: Gwiazda');
     assert.deepEqual(maintBlock.sections[0].rows[2].lines, [
       '2 zmiana:',
       'Perełka, Łach',

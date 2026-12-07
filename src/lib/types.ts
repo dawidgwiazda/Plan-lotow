@@ -29,10 +29,18 @@ export interface Flight {
   highlightTargets: HighlightTargets;
 }
 
+export interface AircraftMaintenanceEntry {
+  pre: string;
+  post: string;
+}
+
+export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
+
 export interface ScheduleDay {
   id: string;
   date: string; // YYYY-MM-DD
   flights: Flight[];
+  aircraftMaintenance?: AircraftMaintenanceMap;
   maintenanceNotes?: string[];
 }
 
@@ -45,6 +53,7 @@ export interface ScheduleState {
 export interface ArchiveEntry {
   date: string;
   flights: Flight[];
+  aircraftMaintenance?: AircraftMaintenanceMap;
   maintenanceNotes?: string[];
   updatedAt: number;
 }
@@ -81,7 +90,6 @@ export const HIGHLIGHT_TARGETS: ReadonlyArray<{ key: HighlightTargetKey; label: 
   { key: 'route', label: 'Trasa' },
   { key: 'crew', label: 'Załoga' },
   { key: 'task', label: 'Dodatkowe info' },
-  { key: 'service', label: 'Obsługa' },
 ];
 
 export const AIRCRAFT_LIST = [

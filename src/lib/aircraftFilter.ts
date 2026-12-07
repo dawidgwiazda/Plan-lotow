@@ -122,30 +122,44 @@ export function filterFlights(
 
 export function filterScheduleDays(
   days: ScheduleDay[],
-  settings: Pick<AppSettings, 'showC295' | 'showM28'>
+  settings: Pick<AppSettings, 'showC295' | 'showM28'> & { showMaintenance?: boolean }
 ): ScheduleDay[] {
+  const showMaintenance = settings.showMaintenance !== false;
   if (!settings.showC295 && !settings.showM28) {
-    return days.map((d) => ({ ...d, flights: [], maintenanceNotes: [] }));
+    return days.map((d) => ({
+      ...d,
+      flights: [],
+      aircraftMaintenance: {},
+      maintenanceNotes: [],
+    }));
   }
-  if (settings.showC295 && settings.showM28) return days;
+  if (settings.showC295 && settings.showM28 && showMaintenance) return days;
   return days.map((d) => ({
     ...d,
     flights: filterFlights(d.flights, settings),
+    aircraftMaintenance: showMaintenance ? d.aircraftMaintenance : {},
+    maintenanceNotes: showMaintenance ? d.maintenanceNotes : [],
   }));
 }
 
 export function filterScheduleState(
   state: ScheduleState,
-  settings: Pick<AppSettings, 'showC295' | 'showM28'>
+  settings: Pick<AppSettings, 'showC295' | 'showM28'> & { showMaintenance?: boolean }
 ): ScheduleState {
+  const showMaintenance = settings.showMaintenance !== false;
   if (!settings.showC295 && !settings.showM28) {
     return {
       ...state,
-      days: state.days.map((d) => ({ ...d, flights: [], maintenanceNotes: [] })),
+      days: state.days.map((d) => ({
+        ...d,
+        flights: [],
+        aircraftMaintenance: {},
+        maintenanceNotes: [],
+      })),
       statuses: [],
     };
   }
-  if (settings.showC295 && settings.showM28) return state;
+  if (settings.showC295 && settings.showM28 && showMaintenance) return state;
   return {
     ...state,
     days: filterScheduleDays(state.days, settings),

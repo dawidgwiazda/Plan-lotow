@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Wrench } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { CompactClockPicker } from './CompactClockPicker';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
@@ -52,8 +52,6 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   const [crew, setCrew] = useState('');
   const [route, setRoute] = useState('');
   const [task, setTask] = useState('');
-  const [preFlightService, setPreFlightService] = useState('');
-  const [postFlightService, setPostFlightService] = useState('');
   const [hlColor, setHlColor] = useState<HighlightColor>('');
   const [hlTargets, setHlTargets] = useState<HighlightTargets>(
     emptyHighlightTargets({ card: true, sp: true })
@@ -96,8 +94,6 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     setCrew(editingFlight?.crew || '');
     setRoute(editingFlight?.route || '');
     setTask(editingFlight?.task || '');
-    setPreFlightService(editingFlight?.preFlightService || '');
-    setPostFlightService(editingFlight?.postFlightService || '');
     setHlColor(editingFlight?.highlightColor || '');
     setHlTargets(
       editingFlight?.highlightTargets
@@ -153,8 +149,6 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       route: trimmedRoute,
       task: trimmedTask,
       crew: crew.trim(),
-      preFlightService: preFlightService.trim(),
-      postFlightService: postFlightService.trim(),
       highlightColor: hlColor,
       highlightTargets: hlColor ? emptyHighlightTargets(hlTargets) : emptyHighlightTargets(),
     };
@@ -205,14 +199,6 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                   </option>
                 ))}
               </select>
-              {editingFlight &&
-                targetDayId !== initialDayId &&
-                (preFlightService.trim() || postFlightService.trim()) && (
-                  <p className="text-xs font-semibold text-amber-300 leading-snug pt-0.5">
-                    Zmiana dnia automatycznie wyczyści obsługę przedlotową i polotową (obsługa nie
-                    przechodzi na inny dzień).
-                  </p>
-                )}
             </div>
           )}
 
@@ -446,55 +432,11 @@ export const FlightModal: React.FC<FlightModalProps> = ({
             </div>
           </div>
 
-          {/* 4. Obsługa SP (przedlotowa / polotowa) */}
-          <div className="bg-[#131F30] border border-teal-500/40 rounded-2xl p-4 space-y-3">
-            <div className="border-b border-slate-700/60 pb-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
-                <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>4. Obsługa SP</span>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="fPreFlightService"
-                  className="block text-sm font-bold text-slate-200"
-                >
-                  Przedlotowa
-                </label>
-                <input
-                  id="fPreFlightService"
-                  type="text"
-                  value={preFlightService}
-                  onChange={(e) => setPreFlightService(e.target.value)}
-                  className="w-full min-h-[50px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-semibold focus:outline-none focus:border-teal-400"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="fPostFlightService"
-                  className="block text-sm font-bold text-slate-200"
-                >
-                  Polotowa
-                </label>
-                <input
-                  id="fPostFlightService"
-                  type="text"
-                  value={postFlightService}
-                  onChange={(e) => setPostFlightService(e.target.value)}
-                  className="w-full min-h-[50px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-semibold focus:outline-none focus:border-teal-400"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 5. Oznaczenie zmian kolorem */}
+          {/* 4. Oznaczenie zmian kolorem */}
           <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3.5">
             <div className="border-b border-slate-700/60 pb-2">
               <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
-                5. Oznaczenie zmian kolorem
+                4. Oznaczenie zmian kolorem
               </span>
             </div>
 

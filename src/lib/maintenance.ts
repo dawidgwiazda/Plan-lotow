@@ -1,8 +1,18 @@
-import type { Flight, HighlightColor, ScheduleDay } from './types';
+import {
+  C295_AIRCRAFT_NUMBERS,
+  M28_AIRCRAFT_NUMBERS,
+  extractAircraftNumbers,
+} from './aircraftFilter';
+import type {
+  AircraftMaintenanceEntry,
+  AircraftMaintenanceMap,
+  Flight,
+  HighlightColor,
+  ScheduleDay,
+} from './types';
 
 export interface MaintenanceRowItem {
   kind: 'flight' | 'note';
-  flightId?: string;
   spPrefix?: string;
   text: string;
   highlightColor: HighlightColor;
@@ -24,6 +34,88 @@ export function sanitizeMaintenanceNotes(raw: unknown): string[] {
     .filter((item) => item.length > 0);
 }
 
+export function sanitizeAircraftMaintenance(raw: unknown): AircraftMaintenanceMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: AircraftMaintenanceMap = {};
+  for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanedKey = String(rawKey ?? '')
+      .trim()
+      .replace(/^z\s*/i, '')
+      .trim();
+    if (!cleanedKey || !rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) {
+      continue;
+    }
+    const entry = rawVal as Record<string, unknown>;
+    const pre = normalizeServiceField(entry.pre);
+    const post = normalizeServiceField(entry.post);
+    if (!pre && !post) continue;
+    result[cleanedKey] = { pre, post };
+  }
+  return result;
+}
+
+export function cloneAircraftMaintenance(raw?: AircraftMaintenanceMap): AircraftMaintenanceMap {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: AircraftMaintenanceMap = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!val || typeof val !== 'object') continue;
+    const pre = String(val.pre ?? '');
+    const post = String(val.post ?? '');
+    if (!pre.trim() && !post.trim()) continue;
+    result[key] = { pre, post };
+  }
+  return result;
+}
+
+export function hasAnyDayMaintenanceData(
+  day?: Pick<ScheduleDay, 'aircraftMaintenance' | 'maintenanceNotes'> | null
+): boolean {
+  if (!day) return false;
+  if (sanitizeMaintenanceNotes(day.maintenanceNotes).length > 0) return true;
+  return Object.keys(sanitizeAircraftMaintenance(day.aircraftMaintenance)).length > 0;
+}
+
+/**
+ * Comparator ordering aircraft numbers from lowest to highest:
+ * 1) C295 fleet (011–018, 020–027) ascending
+ * 2) M28 fleet (0218–0225) ascending
+ * 3) Any other custom aircraft numbers ascending
+ */
+export function compareAircraftNumbers(a: string, b: string): number {
+  const rank = (num: string): number => {
+    if (C295_AIRCRAFT_NUMBERS.has(num)) return 0;
+    if (M28_AIRCRAFT_NUMBERS.has(num)) return 1;
+    return 2;
+  };
+  const rA = rank(a);
+  const rB = rank(b);
+  if (rA !== rB) return rA - rB;
+
+  const nA = Number(a);
+  const nB = Number(b);
+  if (Number.isFinite(nA) && Number.isFinite(nB) && nA !== nB) {
+    return nA - nB;
+  }
+  return a.localeCompare(b, 'pl');
+}
+
+/**
+ * Extracts all unique scheduled aircraft numbers (primary + reserve, without any "Z" prefix)
+ * from a day's flights, sorted lowest-to-highest with C295 first and M28 second.
+ */
+export function collectScheduledAircraftForDay(day: Pick<ScheduleDay, 'flights'>): string[] {
+  const unique = new Set<string>();
+  for (const flight of day.flights || []) {
+    for (const num of extractAircraftNumbers(flight.sp)) {
+      unique.add(num);
+    }
+    for (const num of extractAircraftNumbers(flight.reserveSp)) {
+      unique.add(num);
+    }
+  }
+  return Array.from(unique).sort(compareAircraftNumbers);
+}
+
 export function hasFlightService(
   flight: Pick<Flight, 'preFlightService' | 'postFlightService'>
 ): boolean {
@@ -34,7 +126,7 @@ export function hasFlightService(
 }
 
 /**
- * Formats a flight's pre-flight and post-flight technicians cleanly:
+ * Formats an aircraft's pre-flight and post-flight technicians cleanly:
  * - Both filled: "PRE: Grabarczyk / POST: Krygier"
  * - Only pre-flight: "PRE: Grabarczyk"
  * - Only post-flight: "POST: Krygier"
@@ -56,9 +148,7 @@ export function formatFlightServiceValue(pre?: string, post?: string): string {
 }
 
 /**
- * Returns a copy of the flight with all maintenance fields cleared.
- * Used categorically whenever a flight moves to a different calendar day,
- * because daily technicians never carry over automatically across days.
+ * Returns a copy of the flight with legacy per-flight maintenance fields cleared.
  */
 export function stripFlightService(flight: Flight): { flight: Flight; hadService: boolean } {
   const hadService = hasFlightService(flight);
@@ -80,24 +170,26 @@ export function stripFlightService(flight: Flight): { flight: Flight; hadService
 }
 
 /**
- * Collects all maintenance rows for a single day:
- * 1) Automatically derived from flights that have pre-flight and/or post-flight service.
- * 2) Followed by day-scoped manual entries (e.g. "2 zmiana: Perełka, Łach").
+ * Collects all maintenance rows for a single day from the bottom Obsługi panel only
+ * (never pulling legacy per-flight service fields):
+ * 1) Scheduled aircraft (unique, without "Z", sorted C295 asc -> M28 asc) that have PRE and/or POST filled.
+ * 2) Followed by day-scoped extra manual notes (e.g. "Servicing 027", "2 zmiana: Perełka, Łach").
  */
 export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowItem[] {
   const rows: MaintenanceRowItem[] = [];
+  const maintMap: Record<string, AircraftMaintenanceEntry | undefined> =
+    day.aircraftMaintenance || {};
 
-  for (const flight of day.flights) {
-    const value = formatFlightServiceValue(flight.preFlightService, flight.postFlightService);
+  for (const spNum of collectScheduledAircraftForDay(day)) {
+    const entry = maintMap[spNum];
+    if (!entry) continue;
+    const value = formatFlightServiceValue(entry.pre, entry.post);
     if (!value) continue;
-    const spClean = normalizeServiceField(flight.sp) || '---';
-    const isHighlighted = Boolean(flight.highlightColor && flight.highlightTargets?.service);
     rows.push({
       kind: 'flight',
-      flightId: flight.id,
-      spPrefix: spClean,
+      spPrefix: spNum,
       text: value,
-      highlightColor: isHighlighted ? flight.highlightColor : '',
+      highlightColor: '',
     });
   }
 
@@ -114,7 +206,7 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
 
 /**
  * Aggregates maintenance sections across all open days on the schedule.
- * Days with no flight maintenance and no extra maintenance notes are omitted.
+ * Days with no filled aircraft maintenance and no extra maintenance notes are omitted.
  */
 export function collectMaintenanceSections(days: ScheduleDay[]): MaintenanceDaySection[] {
   const sections: MaintenanceDaySection[] = [];

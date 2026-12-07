@@ -1,6 +1,5 @@
 import {
   collectMaintenanceSections,
-  formatFlightServiceValue,
   type MaintenanceRowItem,
 } from './maintenance';
 import {
@@ -97,14 +96,11 @@ export interface CardLayoutBlock {
   routeBlockH: number;
   crewBlockH: number;
   infoBlockH: number;
-  serviceBlockH: number;
   hasInfo: boolean;
-  hasService: boolean;
   wrappedRouteLines: string[];
   wrappedRouteStyledLines: RouteTextSegment[][];
   wrappedCrewLines: string[];
   wrappedInfoLines: string[];
-  wrappedServiceLines: string[];
 }
 
 export interface MaintenanceWrappedRow {
@@ -678,28 +674,11 @@ export function computeLayout(
         wrappedInfoLines = wrapCanvasText(measurer, taskText, maxTextW, '');
       }
 
-      const serviceText = formatFlightServiceValue(f.preFlightService, f.postFlightService);
-      const hasService = serviceText.length > 0;
-      const serviceHl = Boolean(f.highlightColor && f.highlightTargets?.service);
-      let wrappedServiceLines: string[] = [];
-      if (hasService) {
-        measurer.font = `${serviceHl ? '700' : '600'} ${infoFontSize}px ${CANVAS_FONT_STACK}`;
-        wrappedServiceLines = wrapCanvasText(measurer, serviceText, maxTextW, '');
-      }
-
       const routeBlockH = Math.max(badgeH, wrappedRouteLines.length * lineH);
       const crewBlockH = Math.max(badgeH, wrappedCrewLines.length * lineH);
       const infoBlockH = hasInfo ? Math.max(infoBadgeH, wrappedInfoLines.length * infoLineH) : 0;
-      const serviceBlockH = hasService
-        ? Math.max(infoBadgeH, wrappedServiceLines.length * infoLineH)
-        : 0;
 
-      const bodyRowsH =
-        routeBlockH +
-        rowGap +
-        crewBlockH +
-        (hasInfo ? rowGap + infoBlockH : 0) +
-        (hasService ? rowGap + serviceBlockH : 0);
+      const bodyRowsH = routeBlockH + rowGap + crewBlockH + (hasInfo ? rowGap + infoBlockH : 0);
       const cardH = padTop + header.headerHeight + dividerGap * 2 + bodyRowsH + padBottom;
       const gapAfter = fIdx < fCount - 1 ? cardGap : 0;
 
@@ -727,14 +706,11 @@ export function computeLayout(
         routeBlockH,
         crewBlockH,
         infoBlockH,
-        serviceBlockH,
         hasInfo,
-        hasService,
         wrappedRouteLines,
         wrappedRouteStyledLines,
         wrappedCrewLines,
         wrappedInfoLines,
-        wrappedServiceLines,
       });
       totalHeight += cardH + gapAfter;
     });

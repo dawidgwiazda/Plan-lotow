@@ -153,6 +153,26 @@ test('filterScheduleState and filterScheduleDays filter preview non-destructivel
   assert.equal(emptyView.days[0].maintenanceNotes?.length ?? 0, 0);
   assert.equal(emptyView.statuses.length, 0);
 
+  // showMaintenance: false -> hides maintenance while keeping flights
+  const stateWithMaint: ScheduleState = {
+    ...state,
+    days: state.days.map((d, idx) =>
+      idx === 0
+        ? { ...d, aircraftMaintenance: { '012': { pre: 'Grabarczyk', post: 'Krygier' } } }
+        : d
+    ),
+  };
+  const noMaintView = filterScheduleState(stateWithMaint, {
+    showC295: true,
+    showM28: true,
+    showMaintenance: false,
+  });
+  assert.equal(noMaintView.days[0].flights.length, 3);
+  assert.deepEqual(noMaintView.days[0].aircraftMaintenance, {});
+  assert.deepEqual(noMaintView.days[0].maintenanceNotes, []);
+  // Original state keeps its maintenance untouched
+  assert.equal(stateWithMaint.days[0].aircraftMaintenance?.['012']?.pre, 'Grabarczyk');
+
   // Original state is untouched
   assert.equal(state.days[0].flights.length, 3);
   assert.equal(state.days[1].flights.length, 1);

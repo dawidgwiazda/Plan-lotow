@@ -1,5 +1,8 @@
 import {
+  cloneAircraftMaintenance,
+  hasAnyDayMaintenanceData,
   normalizeServiceField,
+  sanitizeAircraftMaintenance,
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './maintenance';
@@ -196,15 +199,24 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
     if (!isValidIsoDate(key) || !entry || typeof entry !== 'object') continue;
     const candidate = entry as {
       flights?: unknown;
+      aircraftMaintenance?: unknown;
       maintenanceNotes?: unknown;
       updatedAt?: unknown;
     };
     const flights = Array.isArray(candidate.flights) ? cloneFlights(candidate.flights as Flight[]) : [];
+    const aircraftMaintenance = sanitizeAircraftMaintenance(candidate.aircraftMaintenance);
     const maintenanceNotes = sanitizeMaintenanceNotes(candidate.maintenanceNotes);
-    if (flights.length === 0 && maintenanceNotes.length === 0) continue;
+    if (
+      flights.length === 0 &&
+      maintenanceNotes.length === 0 &&
+      Object.keys(aircraftMaintenance).length === 0
+    ) {
+      continue;
+    }
     result[key] = {
       date: key,
       flights,
+      aircraftMaintenance,
       maintenanceNotes,
       updatedAt:
         typeof candidate.updatedAt === 'number' && Number.isFinite(candidate.updatedAt)
@@ -220,7 +232,7 @@ export function findNextEmptyArchiveDate(startIso: string, archive: ArchiveMap, 
   for (let offset = 0; offset <= maxDaysAhead; offset++) {
     const candidate = offset === 0 ? baseIso : shiftIsoDate(baseIso, offset);
     const entry = archive[candidate];
-    if ((entry?.flights?.length ?? 0) === 0 && (entry?.maintenanceNotes?.length ?? 0) === 0) {
+    if ((entry?.flights?.length ?? 0) === 0 && !hasAnyDayMaintenanceData(entry)) {
       return candidate;
     }
   }
@@ -232,6 +244,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
   for (const day of days) {
     const iso = isValidIsoDate(day.date) ? day.date : toIsoDate(new Date());
     const notes = sanitizeMaintenanceNotes(day.maintenanceNotes);
+    const aircraftMaint = sanitizeAircraftMaintenance(day.aircraftMaintenance);
     const existing = byDate.get(iso);
     if (existing) {
       existing.flights.push(...cloneFlights(day.flights));
@@ -241,11 +254,16 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         if (!mergedNotes.includes(note)) mergedNotes.push(note);
       }
       existing.maintenanceNotes = mergedNotes;
+      existing.aircraftMaintenance = {
+        ...sanitizeAircraftMaintenance(existing.aircraftMaintenance),
+        ...aircraftMaint,
+      };
     } else {
       byDate.set(iso, {
         id: typeof day.id === 'string' && day.id.trim() ? day.id : createUniqueId('day'),
         date: iso,
         flights: cloneFlights(day.flights),
+        aircraftMaintenance: aircraftMaint,
         maintenanceNotes: notes,
       });
     }
@@ -256,7 +274,15 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
 export function getInitialEmptyState(referenceDate: Date = new Date()): ScheduleState {
   return {
     showSingleDayHeader: false,
-    days: [{ id: createUniqueId('day'), date: toIsoDate(referenceDate), flights: [], maintenanceNotes: [] }],
+    days: [
+      {
+        id: createUniqueId('day'),
+        date: toIsoDate(referenceDate),
+        flights: [],
+        aircraftMaintenance: {},
+        maintenanceNotes: [],
+      },
+    ],
     statuses: [],
   };
 }
@@ -322,10 +348,16 @@ export function moveFlightBetweenDays(
     if (d.id === sourceDayId) {
       const remaining = d.flights.filter((f) => f.id !== flightId);
       const sourceNotes = sanitizeMaintenanceNotes(d.maintenanceNotes);
-      if (remaining.length > 0 || sourceNotes.length > 0) {
+      const sourceAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
+      if (
+        remaining.length > 0 ||
+        sourceNotes.length > 0 ||
+        Object.keys(sourceAircraftMaint).length > 0
+      ) {
         nextArchive[d.date] = {
           date: d.date,
           flights: cloneFlights(remaining),
+          aircraftMaintenance: sourceAircraftMaint,
           maintenanceNotes: sourceNotes,
           updatedAt: now,
         };
@@ -337,9 +369,11 @@ export function moveFlightBetweenDays(
     if (d.date === targetDate) {
       const updatedFlights = [...d.flights.filter((f) => f.id !== flightId), movedFlight];
       const targetNotes = sanitizeMaintenanceNotes(d.maintenanceNotes);
+      const targetAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
       nextArchive[targetDate] = {
         date: targetDate,
         flights: cloneFlights(updatedFlights),
+        aircraftMaintenance: targetAircraftMaint,
         maintenanceNotes: targetNotes,
         updatedAt: now,
       };
@@ -354,9 +388,11 @@ export function moveFlightBetweenDays(
       (f) => f.id !== flightId
     );
     const existingNotes = sanitizeMaintenanceNotes(existingEntry?.maintenanceNotes);
+    const existingAircraftMaint = cloneAircraftMaintenance(existingEntry?.aircraftMaintenance);
     nextArchive[targetDate] = {
       date: targetDate,
       flights: [...existingArchived, movedFlight],
+      aircraftMaintenance: existingAircraftMaint,
       maintenanceNotes: existingNotes,
       updatedAt: now,
     };
