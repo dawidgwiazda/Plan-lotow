@@ -957,7 +957,18 @@ export default function App() {
     statuses: string[],
     showSingleDayHeader?: boolean
   ) => {
-    const anchorDate = getStatusAnchorDate(days);
+    const mergedDaysWithLocalMaintenance: ScheduleDay[] = days.map((importedDay) => {
+      const activeMatch = state.days.find((d) => d.date === importedDay.date);
+      const localNotes = sanitizeMaintenanceNotes(
+        activeMatch ? activeMatch.maintenanceNotes : archive[importedDay.date]?.maintenanceNotes
+      );
+      return {
+        ...importedDay,
+        maintenanceNotes: localNotes,
+      };
+    });
+
+    const anchorDate = getStatusAnchorDate(mergedDaysWithLocalMaintenance);
     const nextHistory = anchorDate
       ? setStatusesSnapshotAtDate(statusHistory, anchorDate, statuses)
       : statusHistory;
@@ -966,24 +977,31 @@ export default function App() {
     const nextState: ScheduleState = {
       showSingleDayHeader:
         typeof showSingleDayHeader === 'boolean' ? showSingleDayHeader : state.showSingleDayHeader,
-      days,
-      statuses: resolveStatusesForDays(nextHistory, days),
+      days: mergedDaysWithLocalMaintenance,
+      statuses: resolveStatusesForDays(nextHistory, mergedDaysWithLocalMaintenance),
     };
-    const first = parseIsoDate(days[0].date);
+    const first = parseIsoDate(mergedDaysWithLocalMaintenance[0].date);
     setCalViewYear(first.getFullYear());
     setCalViewMonth(first.getMonth());
-    setCalSelectedDate(days[0].date);
-    setCalMultiMode(days.length > 1);
-    setCalMultiDates(days.length > 1 ? days.map((d) => d.date) : []);
+    setCalSelectedDate(mergedDaysWithLocalMaintenance[0].date);
+    setCalMultiMode(mergedDaysWithLocalMaintenance.length > 1);
+    setCalMultiDates(
+      mergedDaysWithLocalMaintenance.length > 1
+        ? mergedDaysWithLocalMaintenance.map((d) => d.date)
+        : []
+    );
     setCalSelectionPending(false);
     setImportModalOpen(false);
     persistState(nextState, true);
     setActiveTab('flights');
     window.scrollTo({ top: 0, behavior: 'instant' });
 
-    const totalFlights = days.reduce((sum, d) => sum + d.flights.length, 0);
+    const totalFlights = mergedDaysWithLocalMaintenance.reduce(
+      (sum, d) => sum + d.flights.length,
+      0
+    );
     showToast(
-      `Wczytano plan (${pluralizeDays(days.length)}, ${pluralizeFlights(totalFlights)}) i zapisano w Kalendarzu.`,
+      `Wczytano plan (${pluralizeDays(mergedDaysWithLocalMaintenance.length)}, ${pluralizeFlights(totalFlights)}) i zapisano w Kalendarzu.`,
       'success'
     );
   };

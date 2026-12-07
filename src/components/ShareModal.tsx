@@ -91,8 +91,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   Wygeneruj plik z planem do wysłania
                 </div>
                 <div className="text-xs text-slate-200 mt-0.5 leading-snug">
-                  Tworzy edytowalny plik <span className="font-bold text-white">.txt</span> ze
-                  wszystkimi lotami, datami i kolorami zmian. Odbiorca wgra go u siebie przyciskiem{' '}
+                  Tworzy edytowalny plik <span className="font-bold text-white">.txt</span> z
+                  lotami, datami i kolorami zmian (bez obsług SP). Odbiorca wgra go u siebie
+                  przyciskiem{' '}
                   <span className="font-bold text-emerald-300">„Wczytaj plan z pliku”</span>.
                 </div>
               </div>

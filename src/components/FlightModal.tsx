@@ -448,12 +448,11 @@ export const FlightModal: React.FC<FlightModalProps> = ({
 
           {/* 4. Obsługa SP (przedlotowa / polotowa) */}
           <div className="bg-[#131F30] border border-teal-500/40 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-2">
+            <div className="border-b border-slate-700/60 pb-2">
               <span className="text-xs font-extrabold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
                 <span>4. Obsługa SP</span>
               </span>
-              <span className="text-[11px] font-semibold text-slate-400">Tylko na ten dzień</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

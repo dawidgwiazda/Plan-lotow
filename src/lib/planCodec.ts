@@ -1,4 +1,4 @@
-import { normalizeServiceField, sanitizeMaintenanceNotes } from './maintenance';
+import { stripFlightService } from './maintenance';
 import {
   cleanBackupSp,
   computeScheduleSubtitle,
@@ -8,18 +8,32 @@ import {
   sanitizeHighlightColor,
   toIsoDate,
 } from './schedule';
-import type { ScheduleDay, ScheduleState } from './types';
+import type { Flight, ScheduleDay, ScheduleState } from './types';
 
 export const PLAN_START_MARKER = '---DANE-START---';
 export const PLAN_END_MARKER = '---DANE-KONIEC---';
 
 export function buildSharePlanText(state: ScheduleState): string {
+  const shareableDays = state.days.map((day) => ({
+    id: day.id,
+    date: day.date,
+    flights: day.flights.map((flight) => {
+      const { flight: cleaned } = stripFlightService(flight);
+      const {
+        preFlightService: _pre,
+        postFlightService: _post,
+        ...flightWithoutService
+      } = cleaned;
+      return flightWithoutService;
+    }),
+  }));
+
   const payload = {
     format: 'HARMONOGRAM_LOTOW_PLAN',
     version: 3,
     exportedAt: new Date().toISOString(),
     showSingleDayHeader: Boolean(state.showSingleDayHeader),
-    days: state.days,
+    days: shareableDays,
     statuses: state.statuses || [],
   };
   return [
@@ -108,26 +122,29 @@ export function parseAndValidateImportedPlan(
       parsed.days.map((d, dIdx) => ({
         id: `day_${idPrefix}_${dIdx}`,
         date: isValidIsoDate(d.date) ? d.date : toIsoDate(new Date()),
-        maintenanceNotes: sanitizeMaintenanceNotes(d.maintenanceNotes),
+        maintenanceNotes: [],
         flights: Array.isArray(d.flights)
-          ? d.flights.map((f, fIdx) => ({
-              id: `fl_${idPrefix}_${dIdx}_${fIdx}`,
-              sp: String(f.sp ?? '---').trim() || '---',
-              reserveSp: cleanBackupSp(f.reserveSp),
-              startTime: String(f.startTime ?? '').trim(),
-              endTime: String(f.endTime ?? '').trim(),
-              route: String(f.route ?? '').trim(),
-              task: String(f.task ?? '').trim(),
-              crew: String(f.crew ?? '').trim(),
-              preFlightService: normalizeServiceField(f.preFlightService),
-              postFlightService: normalizeServiceField(f.postFlightService),
-              highlightColor: sanitizeHighlightColor(f.highlightColor),
-              highlightTargets: emptyHighlightTargets(
-                typeof f.highlightTargets === 'object' && f.highlightTargets !== null
-                  ? (f.highlightTargets as Record<string, boolean>)
-                  : {}
-              ),
-            }))
+          ? d.flights.map((f, fIdx) => {
+              const rawFlight: Flight = {
+                id: `fl_${idPrefix}_${dIdx}_${fIdx}`,
+                sp: String(f.sp ?? '---').trim() || '---',
+                reserveSp: cleanBackupSp(f.reserveSp),
+                startTime: String(f.startTime ?? '').trim(),
+                endTime: String(f.endTime ?? '').trim(),
+                route: String(f.route ?? '').trim(),
+                task: String(f.task ?? '').trim(),
+                crew: String(f.crew ?? '').trim(),
+                preFlightService: '',
+                postFlightService: '',
+                highlightColor: sanitizeHighlightColor(f.highlightColor),
+                highlightTargets: emptyHighlightTargets(
+                  typeof f.highlightTargets === 'object' && f.highlightTargets !== null
+                    ? (f.highlightTargets as Record<string, boolean>)
+                    : {}
+                ),
+              };
+              return stripFlightService(rawFlight).flight;
+            })
           : [],
       }))
     );

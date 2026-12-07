@@ -37,10 +37,24 @@ const sampleState: ScheduleState = {
   statuses: ['SP 020 — Gotowy do lotu'],
 };
 
-test('buildSharePlanText round-trips cleanly with exact matching target date', () => {
+test('buildSharePlanText strips all aircraft maintenance without mutating sender state', () => {
   const txt = buildSharePlanText(sampleState);
   assert.ok(txt.includes('---DANE-START---'));
   assert.ok(txt.includes('---DANE-KONIEC---'));
+
+  // Exported text must NEVER leak flight technicians or day maintenance notes
+  assert.equal(txt.includes('Grabarczyk'), false);
+  assert.equal(txt.includes('Krygier'), false);
+  assert.equal(txt.includes('Perełka'), false);
+  assert.equal(txt.includes('maintenanceNotes'), false);
+  assert.equal(txt.includes('preFlightService'), false);
+  assert.equal(txt.includes('postFlightService'), false);
+
+  // Sender's local state must remain completely untouched
+  assert.equal(sampleState.days[0].flights[0].preFlightService, 'Grabarczyk');
+  assert.equal(sampleState.days[0].flights[0].postFlightService, 'Krygier');
+  assert.equal(sampleState.days[0].flights[0].highlightTargets.service, true);
+  assert.deepEqual(sampleState.days[0].maintenanceNotes, ['2 zmiana: Perełka, Łach']);
 
   const result = parseAndValidateImportedPlan(txt, ['2026-04-11'], 'rt');
   assert.equal(result.ok, true);
@@ -49,12 +63,95 @@ test('buildSharePlanText round-trips cleanly with exact matching target date', (
     assert.equal(result.days[0].flights[0].sp, '016, 018, 027');
     assert.equal(result.days[0].flights[0].reserveSp, '015, 026');
     assert.equal(result.days[0].flights[0].task, 'Szyk 3 SP\nUwaga na pogodę');
-    assert.equal(result.days[0].flights[0].preFlightService, 'Grabarczyk');
-    assert.equal(result.days[0].flights[0].postFlightService, 'Krygier');
+    assert.equal(result.days[0].flights[0].preFlightService, '');
+    assert.equal(result.days[0].flights[0].postFlightService, '');
+    assert.equal(result.days[0].flights[0].highlightColor, '#EF4444');
     assert.equal(result.days[0].flights[0].highlightTargets.task, true);
-    assert.equal(result.days[0].flights[0].highlightTargets.service, true);
-    assert.deepEqual(result.days[0].maintenanceNotes, ['2 zmiana: Perełka, Łach']);
+    assert.equal(result.days[0].flights[0].highlightTargets.service, false);
+    assert.deepEqual(result.days[0].maintenanceNotes, []);
     assert.equal(result.statuses[0], 'SP 020 — Gotowy do lotu');
+  }
+});
+
+test('parseAndValidateImportedPlan strips maintenance even from legacy files that include it', () => {
+  const legacyPayload = {
+    format: 'HARMONOGRAM_LOTOW_PLAN',
+    version: 3,
+    showSingleDayHeader: true,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-04-11',
+        maintenanceNotes: ['2 zmiana: Perełka, Łach'],
+        flights: [
+          {
+            id: 'f1',
+            sp: '012',
+            reserveSp: '',
+            startTime: '08:00',
+            endTime: '12:00',
+            route: 'Kraków – Warszawa',
+            task: 'Lot dyspozycyjny',
+            crew: 'Nowak',
+            preFlightService: 'Grabarczyk',
+            postFlightService: 'Krygier',
+            highlightColor: '#F59E0B',
+            highlightTargets: {
+              card: false,
+              sp: false,
+              time: false,
+              route: false,
+              task: false,
+              crew: false,
+              service: true,
+            },
+          },
+          {
+            id: 'f2',
+            sp: '015',
+            reserveSp: '',
+            startTime: '13:00',
+            endTime: '15:00',
+            route: 'Kraków – Gdańsk',
+            task: '',
+            crew: 'Kowalski',
+            preFlightService: 'Krygier',
+            postFlightService: 'Gwiazda',
+            highlightColor: '#EF4444',
+            highlightTargets: {
+              card: false,
+              sp: false,
+              time: false,
+              route: true,
+              task: false,
+              crew: false,
+              service: true,
+            },
+          },
+        ],
+      },
+    ],
+    statuses: ['015 gotowy'],
+  };
+
+  const legacyText = `---DANE-START---\n${JSON.stringify(legacyPayload)}\n---DANE-KONIEC---`;
+  const result = parseAndValidateImportedPlan(legacyText, ['2026-04-11'], 'leg');
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.days[0].maintenanceNotes, []);
+
+    // Flight 1 had ONLY service highlighted -> service cleared & orphan highlightColor cleared
+    assert.equal(result.days[0].flights[0].preFlightService, '');
+    assert.equal(result.days[0].flights[0].postFlightService, '');
+    assert.equal(result.days[0].flights[0].highlightTargets.service, false);
+    assert.equal(result.days[0].flights[0].highlightColor, '');
+
+    // Flight 2 had route + service highlighted -> service cleared, route highlight preserved
+    assert.equal(result.days[0].flights[1].preFlightService, '');
+    assert.equal(result.days[0].flights[1].postFlightService, '');
+    assert.equal(result.days[0].flights[1].highlightTargets.service, false);
+    assert.equal(result.days[0].flights[1].highlightTargets.route, true);
+    assert.equal(result.days[0].flights[1].highlightColor, '#EF4444');
   }
 });
 

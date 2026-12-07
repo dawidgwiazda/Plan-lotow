@@ -581,14 +581,15 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           <span className="w-8 h-8 rounded-xl bg-teal-500/20 border border-teal-400/45 flex items-center justify-center text-teal-300 shrink-0">
                             <Wrench className="w-4 h-4" />
                           </span>
-                          <div className="min-w-0">
-                            <div className="text-sm font-extrabold tracking-wide text-teal-100 truncate">
+                          <div className="min-w-0 flex items-center gap-1.5">
+                            <span className="text-sm font-extrabold tracking-wide text-teal-100 truncate">
                               Obsługi
-                            </div>
-                            <div className="text-xs text-teal-200/75">
-                              Tylko na ten dzień (
-                              <span className="font-bold text-teal-300">{dayMaintRows.length}</span>)
-                            </div>
+                            </span>
+                            {dayMaintRows.length > 0 && (
+                              <span className="text-xs font-bold text-teal-300 shrink-0">
+                                ({dayMaintRows.length})
+                              </span>
+                            )}
                           </div>
                         </div>
                         <ChevronDown
