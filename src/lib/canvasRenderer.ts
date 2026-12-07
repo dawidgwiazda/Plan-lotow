@@ -10,7 +10,9 @@ import {
   computeFittedCanvasHeight,
   measureStyledRouteLine,
   type CardLayoutBlock,
+  type MaintenanceLayoutBlock,
 } from './canvasLayout';
+import { hasAnyVisibleMaintenance } from './maintenance';
 import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
 import { computeScheduleSubtitle } from './schedule';
 import type { HighlightColor, ScheduleState } from './types';
@@ -106,8 +108,9 @@ export function renderScheduleCanvas(
 
   const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
   const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
+  const hasVisibleMaintenance = hasAnyVisibleMaintenance(appState.days);
   const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
-  const isEmpty = totalFlights === 0 && !hasVisibleStatuses;
+  const isEmpty = totalFlights === 0 && !hasVisibleMaintenance && !hasVisibleStatuses;
 
   const headerDateText = computeScheduleSubtitle(appState.days);
   const headerLayout = computeCanvasHeaderLayout(measureCtx, headerDateText, contentW);
@@ -143,16 +146,25 @@ export function renderScheduleCanvas(
   ctx.textAlign = 'left';
 
   // Top Header — Date directly in place of the removed "HARMONOGRAM LOTÓW" headline
-  const iconTopY = headerY + Math.max(0, Math.round((headerLayout.lineHeight - 62) * 0.4));
+  const isSingleLineHeader = headerLayout.lines.length === 1;
+  const iconTopY = isSingleLineHeader
+    ? headerY + 4
+    : headerY + Math.max(0, Math.round((headerLayout.lineHeight - 62) * 0.4));
   drawAirplaneVector(ctx, marginX, iconTopY, 62, '#38BDF8');
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `800 ${headerLayout.fontSize}px ${CANVAS_FONT_STACK}`;
-  ctx.textBaseline = 'top';
-  headerLayout.lines.forEach((line, idx) => {
-    const maxLineW = idx === 0 ? contentW - 148 : contentW - 82;
-    ctx.fillText(line, marginX + 82, headerY + idx * headerLayout.lineHeight + 2, maxLineW);
-  });
+  if (isSingleLineHeader) {
+    ctx.textBaseline = 'middle';
+    ctx.fillText(headerLayout.lines[0], marginX + 82, iconTopY + 32, contentW - 148);
+    ctx.textBaseline = 'top';
+  } else {
+    ctx.textBaseline = 'top';
+    headerLayout.lines.forEach((line, idx) => {
+      const maxLineW = idx === 0 ? contentW - 148 : contentW - 82;
+      ctx.fillText(line, marginX + 82, headerY + idx * headerLayout.lineHeight + 2, maxLineW);
+    });
+  }
 
   drawInfoCircleVector(
     ctx,
@@ -213,6 +225,13 @@ export function renderScheduleCanvas(
     if (block.type === 'card') {
       drawFlightCard(ctx, block, marginX, cursorY, contentW, scale);
       cursorY += block.height + block.gapAfter;
+      continue;
+    }
+
+    if (block.type === 'maintenance') {
+      cursorY += block.topGap;
+      drawMaintenanceCard(ctx, block, marginX, cursorY, contentW, scale);
+      cursorY += block.height;
       continue;
     }
 
@@ -803,5 +822,191 @@ function drawNoteVector(
   ctx.moveTo(9, 18.5);
   ctx.lineTo(13.5, 18.5);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawMaintenanceCard(
+  ctx: CanvasRenderingContext2D,
+  b: MaintenanceLayoutBlock,
+  x: number,
+  y: number,
+  w: number,
+  scale: number
+): void {
+  const accentColor = '#2DD4BF';
+  const radius = Math.max(10, Math.round(22 * scale));
+
+  // Card background & teal engineering accent stripe
+  ctx.save();
+  roundRectPath(ctx, x, y, w, b.height, radius);
+  ctx.fillStyle = 'rgba(18, 32, 49, 0.96)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.42)';
+  ctx.lineWidth = Math.max(1.5, 2 * scale);
+  ctx.stroke();
+  ctx.clip();
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(x, y, b.stripeW, b.height);
+  ctx.restore();
+
+  const leftX = x + b.stripeW + b.padX;
+  const rightEdgeX = x + w - b.padX;
+  const headerTopY = y + b.padTop;
+  const headerMidY = headerTopY + b.headerHeight * 0.5;
+
+  // Gear/wrench icon + bold "OBSŁUGI" title
+  const iconSize = Math.max(16, Math.round(34 * scale));
+  drawMaintenanceGearVector(ctx, leftX, headerMidY - iconSize * 0.5, iconSize, '#5EEAD4');
+
+  const titleX = leftX + iconSize + Math.max(8, Math.round(14 * scale));
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 ${b.headerFontSize}px ${CANVAS_FONT_STACK}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('OBSŁUGI', titleX, headerMidY + 1);
+
+  if (b.hasFlightRows) {
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = `700 ${b.hintFontSize}px ${CANVAS_FONT_STACK}`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PRZEDLOTOWA / POLOTOWA', rightEdgeX, headerMidY + 1);
+    ctx.textAlign = 'left';
+  }
+
+  // Header divider
+  const dividerY = headerTopY + b.headerHeight + b.dividerGap;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+  ctx.lineWidth = Math.max(1, 1.5 * scale);
+  ctx.beginPath();
+  ctx.moveTo(leftX, dividerY);
+  ctx.lineTo(rightEdgeX, dividerY);
+  ctx.stroke();
+
+  let rowY = dividerY + b.dividerGap;
+  const hlPadX = Math.max(5, Math.round(10 * scale));
+  const hlPadY = Math.max(2, Math.round(4 * scale));
+  const hlRadius = Math.max(4, Math.round(8 * scale));
+
+  b.sections.forEach((sec, sIdx) => {
+    if (sIdx > 0) {
+      rowY += b.sectionGap;
+    }
+
+    if (sec.dayLabel) {
+      ctx.fillStyle = sec.dayColor;
+      ctx.font = `800 ${b.dayLabelFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText(sec.dayLabel, leftX, rowY);
+      rowY += b.dayLabelHeight + Math.max(3, Math.round(6 * scale));
+    }
+
+    sec.rows.forEach((row, rIdx) => {
+      const palette = getHighlightPalette(row.highlightColor);
+      ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+
+      row.lines.forEach((line, lIdx) => {
+        const ly = rowY + lIdx * b.rowLineH;
+
+        if (palette) {
+          const lineW = ctx.measureText(line).width;
+          roundRectPath(
+            ctx,
+            leftX - hlPadX,
+            ly - hlPadY,
+            lineW + hlPadX * 2,
+            b.rowFontSize + hlPadY * 2 + 2,
+            hlRadius
+          );
+          ctx.fillStyle = palette.pillBg;
+          ctx.fill();
+          ctx.fillStyle = palette.text;
+          ctx.fillText(line, leftX, ly);
+          return;
+        }
+
+        // First line of a flight row: accent the SP prefix ("012 – ") for fast scannability
+        if (row.kind === 'flight' && lIdx === 0 && row.spPrefix) {
+          const prefixToken = `${row.spPrefix} – `;
+          if (line.startsWith(prefixToken)) {
+            const rest = line.slice(prefixToken.length);
+            ctx.fillStyle = '#5EEAD4';
+            ctx.fillText(prefixToken, leftX, ly);
+            const prefixW = ctx.measureText(prefixToken).width;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(rest, leftX + prefixW, ly);
+            return;
+          }
+        }
+
+        // Note row with label prefix like "2 zmiana: Perełka, Łach"
+        if (row.kind === 'note' && lIdx === 0) {
+          const colonIdx = line.indexOf(':');
+          if (colonIdx > 0 && colonIdx <= 24) {
+            const labelPart = line.slice(0, colonIdx + 1);
+            const restPart = line.slice(colonIdx + 1);
+            ctx.fillStyle = '#7DD3FC';
+            ctx.fillText(labelPart, leftX, ly);
+            if (restPart) {
+              const labelW = ctx.measureText(labelPart).width;
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillText(restPart, leftX + labelW, ly);
+            }
+            return;
+          }
+        }
+
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(line, leftX, ly);
+      });
+
+      rowY += row.lines.length * b.rowLineH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
+    });
+  });
+}
+
+function drawMaintenanceGearVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  const cx = x + size * 0.5;
+  const cy = y + size * 0.5;
+  const teeth = 8;
+  const outerR = size * 0.48;
+  const innerR = size * 0.34;
+  const holeR = size * 0.16;
+
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < teeth; i++) {
+    const baseAngle = (i / teeth) * Math.PI * 2;
+    const step = (Math.PI * 2) / teeth;
+    const a1 = baseAngle - step * 0.24;
+    const a2 = baseAngle + step * 0.24;
+    const a3 = baseAngle + step * 0.36;
+    const a4 = baseAngle + step * 0.64;
+
+    if (i === 0) {
+      ctx.moveTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+    } else {
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+    }
+    ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+    ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+  }
+  ctx.closePath();
+  // Cut out center ring using even-odd fill rule
+  ctx.moveTo(holeR, 0);
+  ctx.arc(0, 0, holeR, 0, Math.PI * 2, true);
+  ctx.fill('evenodd');
   ctx.restore();
 }

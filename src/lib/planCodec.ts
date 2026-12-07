@@ -1,3 +1,4 @@
+import { normalizeServiceField, sanitizeMaintenanceNotes } from './maintenance';
 import {
   cleanBackupSp,
   computeScheduleSubtitle,
@@ -15,7 +16,7 @@ export const PLAN_END_MARKER = '---DANE-KONIEC---';
 export function buildSharePlanText(state: ScheduleState): string {
   const payload = {
     format: 'HARMONOGRAM_LOTOW_PLAN',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     showSingleDayHeader: Boolean(state.showSingleDayHeader),
     days: state.days,
@@ -86,7 +87,11 @@ export function parseAndValidateImportedPlan(
     }
 
     const parsed = JSON.parse(jsonStr) as {
-      days?: Array<{ date?: unknown; flights?: Array<Record<string, unknown>> }>;
+      days?: Array<{
+        date?: unknown;
+        flights?: Array<Record<string, unknown>>;
+        maintenanceNotes?: unknown;
+      }>;
       statuses?: unknown[];
       showSingleDayHeader?: unknown;
     };
@@ -103,6 +108,7 @@ export function parseAndValidateImportedPlan(
       parsed.days.map((d, dIdx) => ({
         id: `day_${idPrefix}_${dIdx}`,
         date: isValidIsoDate(d.date) ? d.date : toIsoDate(new Date()),
+        maintenanceNotes: sanitizeMaintenanceNotes(d.maintenanceNotes),
         flights: Array.isArray(d.flights)
           ? d.flights.map((f, fIdx) => ({
               id: `fl_${idPrefix}_${dIdx}_${fIdx}`,
@@ -113,6 +119,8 @@ export function parseAndValidateImportedPlan(
               route: String(f.route ?? '').trim(),
               task: String(f.task ?? '').trim(),
               crew: String(f.crew ?? '').trim(),
+              preFlightService: normalizeServiceField(f.preFlightService),
+              postFlightService: normalizeServiceField(f.postFlightService),
               highlightColor: sanitizeHighlightColor(f.highlightColor),
               highlightTargets: emptyHighlightTargets(
                 typeof f.highlightTargets === 'object' && f.highlightTargets !== null

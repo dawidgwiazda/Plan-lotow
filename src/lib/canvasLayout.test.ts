@@ -269,19 +269,73 @@ test('wrapStyledRouteText keeps parentheses attached and preserves multi-word co
 
 test('computeCanvasHeaderLayout renders single-day and multi-day date headers in large bold typography', () => {
   const m = createMockMeasurer();
-  const single = computeCanvasHeaderLayout(m, 'PONIEDZIAŁEK, 7 GRUDNIA 2026 / TYDZIEŃ 50', CANVAS_CONTENT_W);
-  assert.deepEqual(single.lines, ['PONIEDZIAŁEK, 7 GRUDNIA 2026 /', 'TYDZIEŃ 50']);
-  assert.ok(single.fontSize >= 40 && single.fontSize <= 56, `Expected large headline font, got ${single.fontSize}`);
+  const single = computeCanvasHeaderLayout(m, 'PONIEDZIAŁEK, 7 GRUDNIA 2026', CANVAS_CONTENT_W);
+  assert.deepEqual(single.lines, ['PONIEDZIAŁEK, 7 GRUDNIA 2026']);
+  assert.ok(single.fontSize >= 44 && single.fontSize <= 56, `Expected large single-line headline font, got ${single.fontSize}`);
   assert.ok(single.availableH > 1500);
 
   const multi = computeCanvasHeaderLayout(
     m,
-    'SOBOTA – NIEDZIELA, 12–13 GRUDNIA 2026 / TYDZIEŃ 50',
+    'SOBOTA – NIEDZIELA, 12–13 GRUDNIA 2026',
     CANVAS_CONTENT_W
   );
   assert.ok(multi.lines.length <= 2, 'Multi-day date header should fit within 2 clean lines');
-  assert.ok(multi.fontSize >= 28);
+  assert.ok(multi.fontSize >= 32);
 });
 
+test('computeLayout builds unified OBSŁUGI block only when maintenance exists and crops tightly', () => {
+  const m = createMockMeasurer();
+  const withoutMaint: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [{ id: 'd1', date: '2026-12-07', flights: [makeFlight({ sp: '012' })], maintenanceNotes: [] }],
+    statuses: [],
+  };
+  const withMaint: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-07',
+        flights: [
+          makeFlight({
+            id: 'f1',
+            sp: '012',
+            preFlightService: 'Grabarczyk',
+            postFlightService: 'Krygier',
+          }),
+          makeFlight({
+            id: 'f2',
+            sp: '015',
+            preFlightService: 'Krygier',
+            postFlightService: 'Gwiazda',
+          }),
+        ],
+        maintenanceNotes: ['2 zmiana: Perełka, Łach'],
+      },
+    ],
+    statuses: ['015 Niemcy do piątku'],
+  };
 
+  const emptyLayout = computeLayout(m, withoutMaint, CANVAS_CONTENT_W, false, 1.0, 1.0);
+  assert.equal(
+    emptyLayout.blocks.some((b) => b.type === 'maintenance'),
+    false,
+    'Empty maintenance must not render an OBSŁUGI block'
+  );
 
+  const maintFit = computeAutoFitLayout(m, withMaint, CANVAS_CONTENT_W, CANVAS_AVAILABLE_H, false);
+  const maintIdx = maintFit.layout.blocks.findIndex((b) => b.type === 'maintenance');
+  const statusIdx = maintFit.layout.blocks.findIndex((b) => b.type === 'statuses');
+  assert.ok(maintIdx >= 0, 'OBSŁUGI block should be generated');
+  assert.ok(statusIdx > maintIdx, 'OBSŁUGI block should appear before STATUSY SP / INFORMACJE');
+
+  const maintBlock = maintFit.layout.blocks[maintIdx];
+  assert.equal(maintBlock.type, 'maintenance');
+  if (maintBlock.type === 'maintenance') {
+    assert.equal(maintBlock.hasFlightRows, true);
+    assert.equal(maintBlock.sections.length, 1);
+    assert.equal(maintBlock.sections[0].rows.length, 3);
+    assert.equal(maintBlock.sections[0].rows[0].lines[0], '012 – Grabarczyk / Krygier');
+    assert.equal(maintBlock.sections[0].rows[2].lines[0], '2 zmiana: Perełka, Łach');
+  }
+});

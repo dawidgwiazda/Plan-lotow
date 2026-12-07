@@ -1,5 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronDown, Clock, FileText, Pencil, Plus, Upload } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Clock,
+  FileText,
+  Pencil,
+  Plus,
+  Upload,
+  Wrench,
+} from 'lucide-react';
+import {
+  collectMaintenanceRowsForDay,
+  formatFlightServiceValue,
+  sanitizeMaintenanceNotes,
+} from '../lib/maintenance';
 import {
   formatDayHeaderLabel,
   formatFlightRouteOnly,
@@ -7,7 +22,6 @@ import {
   formatFlightTimeDisplay,
   formatSpDisplay,
   getAutoDayColor,
-  getIsoWeekNumber,
   hasActiveHighlights,
   parseIsoDate,
   pluralizeFlights,
@@ -24,6 +38,9 @@ interface FlightsTabProps {
   onDeleteDay: (dayId: string) => void;
   onMoveFlight: (dayId: string, index: number, delta: number) => void;
   onOpenMoveFlightModal: (dayId: string, flightId: string) => void;
+  onAddMaintenanceNote: (dayId: string, text: string) => void;
+  onUpdateMaintenanceNote: (dayId: string, index: number, text: string) => void;
+  onDeleteMaintenanceNote: (dayId: string, index: number) => void;
   onAddStatus: (text: string) => void;
   onUpdateStatus: (index: number, text: string) => void;
   onDeleteStatus: (index: number) => void;
@@ -39,6 +56,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onDeleteDay,
   onMoveFlight,
   onOpenMoveFlightModal,
+  onAddMaintenanceNote,
+  onUpdateMaintenanceNote,
+  onDeleteMaintenanceNote,
   onAddStatus,
   onUpdateStatus,
   onDeleteStatus,
@@ -47,6 +67,13 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   const [newStatus, setNewStatus] = useState('');
   const [editingStatusIdx, setEditingStatusIdx] = useState<number | null>(null);
   const [editingStatusText, setEditingStatusText] = useState('');
+  const [openMaintenanceByDay, setOpenMaintenanceByDay] = useState<Record<string, boolean>>({});
+  const [newMaintenanceByDay, setNewMaintenanceByDay] = useState<Record<string, string>>({});
+  const [editingMaintenance, setEditingMaintenance] = useState<{
+    dayId: string;
+    idx: number;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (editingStatusIdx !== null && editingStatusIdx >= statuses.length) {
@@ -54,6 +81,41 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
       setEditingStatusText('');
     }
   }, [statuses.length, editingStatusIdx]);
+
+  useEffect(() => {
+    if (!editingMaintenance) return;
+    const targetDay = days.find((d) => d.id === editingMaintenance.dayId);
+    const notesLen = sanitizeMaintenanceNotes(targetDay?.maintenanceNotes).length;
+    if (!targetDay || editingMaintenance.idx >= notesLen) {
+      setEditingMaintenance(null);
+    }
+  }, [days, editingMaintenance]);
+
+  const handleAddDayMaintenance = (dayId: string) => {
+    const trimmed = (newMaintenanceByDay[dayId] || '').trim();
+    if (!trimmed) return;
+    onAddMaintenanceNote(dayId, trimmed);
+    setNewMaintenanceByDay((prev) => ({ ...prev, [dayId]: '' }));
+  };
+
+  const handleSaveEditMaintenance = () => {
+    if (!editingMaintenance) return;
+    const trimmed = editingMaintenance.text.trim();
+    if (!trimmed) return;
+    onUpdateMaintenanceNote(editingMaintenance.dayId, editingMaintenance.idx, trimmed);
+    setEditingMaintenance(null);
+  };
+
+  const handleRemoveDayMaintenance = (dayId: string, idx: number) => {
+    if (editingMaintenance && editingMaintenance.dayId === dayId) {
+      if (editingMaintenance.idx === idx) {
+        setEditingMaintenance(null);
+      } else if (idx < editingMaintenance.idx) {
+        setEditingMaintenance({ ...editingMaintenance, idx: editingMaintenance.idx - 1 });
+      }
+    }
+    onDeleteMaintenanceNote(dayId, idx);
+  };
 
   const totalDays = days.length;
   const hasAnyFlights = days.some((d) => d.flights.length > 0);
@@ -132,7 +194,6 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           const dayTitleShort = formatDayHeaderLabel(day.date);
           const parsedDayDate = parseIsoDate(day.date);
           const dayYear = parsedDayDate.getFullYear();
-          const dayWeek = getIsoWeekNumber(parsedDayDate);
           const flightCount = day.flights.length;
 
           return (
@@ -148,9 +209,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="w-3 h-3 rounded-full shrink-0 mt-1"
+                      className="w-3 h-3 rounded-full shrink-0"
                       style={{ backgroundColor: dayAccent }}
                     />
                     <div className="min-w-0">
@@ -159,9 +220,6 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                         style={{ color: dayAccent }}
                       >
                         {dayTitleShort} {dayYear}
-                      </div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300 mt-0.5">
-                        TYDZIEŃ {dayWeek}
                       </div>
                     </div>
                   </div>
@@ -218,7 +276,12 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const routeHl = Boolean(hlColor && t.route);
                     const crewHl = Boolean(hlColor && t.crew);
                     const taskHl = Boolean(hlColor && t.task);
+                    const serviceHl = Boolean(hlColor && t.service);
                     const taskText = formatFlightTaskOnly(f);
+                    const serviceText = formatFlightServiceValue(
+                      f.preFlightService,
+                      f.postFlightService
+                    );
 
                     const hlTextColor =
                       hlColor === '#EF4444'
@@ -329,7 +392,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                 >
                                   {(f.crew || '').trim() || '–'}
                                 </span>
-                                {!taskText && (
+                                {!taskText && !serviceText && (
                                   <div className="flex items-center gap-1.5 shrink-0">
                                     {hasChanges && hlColor && (
                                       <span
@@ -371,6 +434,50 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                     style={{ color: taskHl ? hlTextColor : '#CBD5E1' }}
                                   >
                                     {taskText}
+                                  </span>
+                                  {!serviceText && (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {hasChanges && hlColor && (
+                                        <span
+                                          className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+                                          style={{
+                                            backgroundColor: `${hlColor}26`,
+                                            color: hlTextColor,
+                                            border: `1px solid ${hlColor}66`,
+                                          }}
+                                        >
+                                          Zmiana
+                                        </span>
+                                      )}
+                                      <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-sky-300">
+                                        ✎ Edytuj
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* OBSŁUGA SP (przedlotowa / polotowa — trafia zbiorczo na dół PNG) */}
+                            {serviceText && (
+                              <div className="flex items-start gap-2.5 pt-1.5 border-t border-slate-700/50">
+                                <span
+                                  style={badgeStyle(serviceHl)}
+                                  className={`inline-flex items-center justify-center gap-1.5 w-[92px] shrink-0 py-1 px-2 rounded-lg border text-xs font-bold tracking-wide uppercase ${
+                                    serviceHl
+                                      ? ''
+                                      : 'bg-teal-500/10 border-teal-400/35 text-teal-200'
+                                  }`}
+                                >
+                                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Obsługa</span>
+                                </span>
+                                <div className="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                  <span
+                                    className="text-sm font-semibold leading-snug break-words"
+                                    style={{ color: serviceHl ? hlTextColor : '#99F6E4' }}
+                                  >
+                                    {serviceText}
                                   </span>
                                   <div className="flex items-center gap-1.5 shrink-0">
                                     {hasChanges && hlColor && (
@@ -448,6 +555,246 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                   </span>
                   <span>Dodaj lot do: {dayTitleShort}</span>
                 </button>
+
+                {/* Panel dzienny: Obsługi / 2 zmiana (wyłącznie dla tego konkretnego dnia) */}
+                {(() => {
+                  const dayMaintRows = collectMaintenanceRowsForDay(day);
+                  const flightMaintRows = dayMaintRows.filter((r) => r.kind === 'flight');
+                  const dayNotes = sanitizeMaintenanceNotes(day.maintenanceNotes);
+                  const maintOpen = Boolean(openMaintenanceByDay[day.id]);
+                  const draftVal = newMaintenanceByDay[day.id] || '';
+
+                  return (
+                    <div className="rounded-2xl overflow-hidden bg-[#0F1E2A] border border-teal-500/45">
+                      <button
+                        type="button"
+                        aria-expanded={maintOpen}
+                        onClick={() =>
+                          setOpenMaintenanceByDay((prev) => ({
+                            ...prev,
+                            [day.id]: !prev[day.id],
+                          }))
+                        }
+                        className="w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between text-left active:bg-teal-500/10 transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-8 h-8 rounded-xl bg-teal-500/20 border border-teal-400/45 flex items-center justify-center text-teal-300 shrink-0">
+                            <Wrench className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-extrabold tracking-wide text-teal-100 truncate">
+                              Obsługi / 2 zmiana
+                            </div>
+                            <div className="text-xs text-teal-200/75">
+                              Tylko na ten dzień (
+                              <span className="font-bold text-teal-300">{dayMaintRows.length}</span>)
+                            </div>
+                          </div>
+                        </div>
+                        <ChevronDown
+                          className={`w-5 h-5 text-teal-300 transition-transform shrink-0 ${
+                            maintOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {maintOpen && (
+                        <div className="px-3.5 pb-3.5 pt-3 border-t border-teal-500/25 bg-[#0A151E]/90 space-y-3">
+                          {flightMaintRows.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-bold uppercase tracking-wider text-teal-300/80">
+                                Z lotów w tym dniu (automatycznie na PNG):
+                              </div>
+                              <div className="space-y-1.5">
+                                {flightMaintRows.map((row) => (
+                                  <button
+                                    key={`fm-${row.flightId}`}
+                                    type="button"
+                                    onClick={() =>
+                                      row.flightId && onOpenFlightModal(day.id, row.flightId)
+                                    }
+                                    className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-xl bg-[#102230] hover:bg-[#142C3E] border border-teal-500/30 px-3 py-2 text-left transition"
+                                  >
+                                    <span className="text-sm font-semibold text-slate-100 break-words">
+                                      <span className="text-teal-300 font-extrabold">
+                                        {row.spPrefix} –{' '}
+                                      </span>
+                                      {row.text}
+                                    </span>
+                                    <span className="text-[11px] font-bold text-slate-400 shrink-0">
+                                      Edytuj lot
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                                Dodatkowe wpisy (np. 2 zmiana, inne SP):
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setNewMaintenanceByDay((prev) => ({
+                                    ...prev,
+                                    [day.id]: (prev[day.id] || '').trim().startsWith('2 zmiana:')
+                                      ? prev[day.id]
+                                      : '2 zmiana: ',
+                                  }))
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 text-teal-200 text-[11px] font-bold transition shrink-0"
+                              >
+                                + 2 zmiana:
+                              </button>
+                            </div>
+
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                aria-label={`Dodaj wpis obsługi dla ${dayTitleShort}`}
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setNewMaintenanceByDay((prev) => ({
+                                    ...prev,
+                                    [day.id]: e.target.value,
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddDayMaintenance(day.id);
+                                  }
+                                }}
+                                placeholder="np. 2 zmiana: Perełka, Łach"
+                                className="flex-1 min-h-[48px] bg-[#070E18] border border-teal-400/40 rounded-xl px-3 text-sm text-teal-50 placeholder-slate-400 focus:outline-none focus:border-teal-400"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleAddDayMaintenance(day.id)}
+                                className="min-h-[48px] px-4 rounded-xl bg-teal-500 hover:bg-teal-400 active:scale-95 text-slate-950 font-extrabold text-sm transition shrink-0"
+                              >
+                                Dodaj
+                              </button>
+                            </div>
+                          </div>
+
+                          {dayNotes.length > 0 && (
+                            <div className="space-y-2">
+                              {dayNotes.map((note, nIdx) => {
+                                const isEditing =
+                                  editingMaintenance?.dayId === day.id &&
+                                  editingMaintenance.idx === nIdx;
+                                if (isEditing) {
+                                  return (
+                                    <div
+                                      key={`medit-${nIdx}`}
+                                      className="bg-[#102230] border-2 border-teal-400/80 rounded-xl p-2.5 space-y-2"
+                                    >
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        aria-label="Edytuj wpis obsługi"
+                                        value={editingMaintenance.text}
+                                        onChange={(e) =>
+                                          setEditingMaintenance({
+                                            ...editingMaintenance,
+                                            text: e.target.value,
+                                          })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleSaveEditMaintenance();
+                                          } else if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            setEditingMaintenance(null);
+                                          }
+                                        }}
+                                        className="w-full min-h-[46px] bg-[#070E18] border border-teal-400/60 rounded-xl px-3 text-sm text-teal-50 focus:outline-none focus:border-teal-300"
+                                      />
+                                      <div className="flex items-center justify-end gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingMaintenance(null)}
+                                          className="min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold transition"
+                                        >
+                                          Anuluj
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!editingMaintenance.text.trim()}
+                                          onClick={handleSaveEditMaintenance}
+                                          className="min-h-[40px] px-3.5 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-40 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition"
+                                        >
+                                          <Check className="w-4 h-4 stroke-[2.6]" />
+                                          <span>Zapisz</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={`mnote-${nIdx}-${note.slice(0, 12)}`}
+                                    className="flex items-center justify-between gap-2 bg-[#102230] border border-teal-500/35 rounded-xl px-3 py-2"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingMaintenance({
+                                          dayId: day.id,
+                                          idx: nIdx,
+                                          text: note,
+                                        })
+                                      }
+                                      aria-label={`Edytuj wpis obsługi: ${note}`}
+                                      className="flex-1 min-w-0 min-h-[38px] text-left text-sm font-medium text-teal-50 hover:text-teal-200 break-words py-1 transition"
+                                    >
+                                      {note}
+                                    </button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        aria-label={`Edytuj obsługę: ${note}`}
+                                        onClick={() =>
+                                          setEditingMaintenance({
+                                            dayId: day.id,
+                                            idx: nIdx,
+                                            text: note,
+                                          })
+                                        }
+                                        className="min-h-[40px] min-w-[40px] rounded-xl bg-teal-500/15 hover:bg-teal-500/30 border border-teal-400/40 text-teal-200 flex items-center justify-center active:scale-95 transition"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`Usuń wpis obsługi: ${note}`}
+                                        onClick={() => handleRemoveDayMaintenance(day.id, nIdx)}
+                                        className="min-h-[40px] min-w-[40px] rounded-xl bg-rose-950/75 hover:bg-rose-900/80 border border-rose-700/50 text-rose-200 text-sm font-bold flex items-center justify-center active:scale-95 transition"
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          <p className="text-[11px] text-slate-400 leading-snug">
+                            Wpisy obsługi są przypisane wyłącznie do tego dnia i nigdy nie przechodzą
+                            na kolejne dni.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           );

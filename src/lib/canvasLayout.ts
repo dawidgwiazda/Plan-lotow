@@ -1,5 +1,10 @@
 import {
+  collectMaintenanceSections,
+  type MaintenanceRowItem,
+} from './maintenance';
+import {
   formatDayHeaderCanvas,
+  formatDayHeaderLabel,
   formatFlightRouteOnly,
   formatFlightTaskOnly,
   formatFlightTimeDisplay,
@@ -7,7 +12,7 @@ import {
   getAutoDayColor,
 } from './schedule';
 import { tokenizeRouteText, type RouteTextSegment } from './routeCountries';
-import type { Flight, ScheduleState } from './types';
+import type { Flight, HighlightColor, ScheduleState } from './types';
 
 export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1920;
@@ -96,6 +101,41 @@ export interface CardLayoutBlock {
   wrappedInfoLines: string[];
 }
 
+export interface MaintenanceWrappedRow {
+  kind: MaintenanceRowItem['kind'];
+  spPrefix?: string;
+  lines: string[];
+  highlightColor: HighlightColor;
+}
+
+export interface MaintenanceWrappedSection {
+  dayLabel?: string;
+  dayColor: string;
+  rows: MaintenanceWrappedRow[];
+}
+
+export interface MaintenanceLayoutBlock {
+  type: 'maintenance';
+  topGap: number;
+  height: number;
+  padX: number;
+  padTop: number;
+  padBottom: number;
+  stripeW: number;
+  headerHeight: number;
+  headerFontSize: number;
+  hintFontSize: number;
+  hasFlightRows: boolean;
+  dividerGap: number;
+  dayLabelFontSize: number;
+  dayLabelHeight: number;
+  rowFontSize: number;
+  rowLineH: number;
+  rowGap: number;
+  sectionGap: number;
+  sections: MaintenanceWrappedSection[];
+}
+
 export interface StatusWrappedItem {
   lines: string[];
 }
@@ -111,7 +151,11 @@ export interface StatusesLayoutBlock {
   items: StatusWrappedItem[];
 }
 
-export type LayoutBlock = DayHeaderBlock | CardLayoutBlock | StatusesLayoutBlock;
+export type LayoutBlock =
+  | DayHeaderBlock
+  | CardLayoutBlock
+  | MaintenanceLayoutBlock
+  | StatusesLayoutBlock;
 
 export interface ComputedLayout {
   blocks: LayoutBlock[];
@@ -201,8 +245,8 @@ export function computeCanvasHeaderLayout(
     return measurer.measureText(text).width;
   };
 
-  // 1. Prefer a single bold line if it fits at >= 46px
-  for (let px = 56; px >= 46; px -= 1) {
+  // 1. Prefer a single bold line if it fits at >= 40px (fits all single-day Polish dates cleanly)
+  for (let px = 56; px >= 40; px -= 1) {
     if (measureBold(title, px) <= line1MaxW) {
       const lineHeight = Math.round(px * 1.22);
       const contentTopY = CANVAS_HEADER_Y + Math.max(76, lineHeight) + 28;
@@ -671,6 +715,92 @@ export function computeLayout(
       totalHeight += cardH + gapAfter;
     });
   });
+
+  const maintenanceSections = collectMaintenanceSections(appState.days);
+  if (maintenanceSections.length > 0) {
+    const topGap = blocks.length > 0 ? Math.max(10, Math.round(24 * scale * spacingScale)) : 0;
+    const mPadX = Math.max(12, Math.round(26 * scale));
+    const mPadTop = Math.max(8, Math.round(20 * scale * spacingScale));
+    const mPadBottom = Math.max(8, Math.round(22 * scale * spacingScale));
+    const mStripeW = stripeW;
+    const mHeaderFontSize = Math.max(14, Math.round(31 * scale));
+    const mHintFontSize = Math.max(10, Math.round(18 * scale));
+    const mHeaderHeight = Math.max(22, Math.round(44 * scale));
+    const mDividerGap = Math.max(6, Math.round(14 * scale * spacingScale));
+    const mDayLabelFontSize = Math.max(11, Math.round(22 * scale));
+    const mDayLabelHeight = Math.max(16, Math.round(30 * scale));
+    const mRowFontSize = Math.max(13, Math.round(32 * scale));
+    const mRowLineH = Math.max(17, Math.round(42 * scale));
+    const mRowGap = Math.max(4, Math.round(10 * scale * spacingScale));
+    const mSectionGap = Math.max(8, Math.round(16 * scale * spacingScale));
+    const mInnerW = Math.max(160, contentW - mStripeW - mPadX * 2);
+
+    const showDayLabels = totalDays > 1;
+    let hasFlightRows = false;
+    const wrappedSections: MaintenanceWrappedSection[] = [];
+    let bodyH = 0;
+
+    maintenanceSections.forEach((sec, sIdx) => {
+      const dayIdx = appState.days.findIndex((d) => d.date === sec.date);
+      const dayColor = getAutoDayColor(dayIdx >= 0 ? dayIdx : sIdx, totalDays);
+      const wrappedRows: MaintenanceWrappedRow[] = [];
+
+      if (sIdx > 0) {
+        bodyH += mSectionGap;
+      }
+      if (showDayLabels) {
+        bodyH += mDayLabelHeight + Math.max(3, Math.round(6 * scale));
+      }
+
+      sec.rows.forEach((row, rIdx) => {
+        if (row.kind === 'flight') hasFlightRows = true;
+        const fullText =
+          row.kind === 'flight' && row.spPrefix ? `${row.spPrefix} – ${row.text}` : row.text;
+        measurer.font = `700 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+        const lines = wrapCanvasText(measurer, fullText, mInnerW, '');
+        wrappedRows.push({
+          kind: row.kind,
+          spPrefix: row.spPrefix,
+          lines,
+          highlightColor: row.highlightColor,
+        });
+        bodyH += lines.length * mRowLineH;
+        if (rIdx < sec.rows.length - 1) {
+          bodyH += mRowGap;
+        }
+      });
+
+      wrappedSections.push({
+        dayLabel: showDayLabels ? formatDayHeaderLabel(sec.date) : undefined,
+        dayColor,
+        rows: wrappedRows,
+      });
+    });
+
+    const cardH = mPadTop + mHeaderHeight + mDividerGap * 2 + bodyH + mPadBottom;
+    blocks.push({
+      type: 'maintenance',
+      topGap,
+      height: cardH,
+      padX: mPadX,
+      padTop: mPadTop,
+      padBottom: mPadBottom,
+      stripeW: mStripeW,
+      headerHeight: mHeaderHeight,
+      headerFontSize: mHeaderFontSize,
+      hintFontSize: mHintFontSize,
+      hasFlightRows,
+      dividerGap: mDividerGap,
+      dayLabelFontSize: mDayLabelFontSize,
+      dayLabelHeight: mDayLabelHeight,
+      rowFontSize: mRowFontSize,
+      rowLineH: mRowLineH,
+      rowGap: mRowGap,
+      sectionGap: mSectionGap,
+      sections: wrappedSections,
+    });
+    totalHeight += topGap + cardH;
+  }
 
   const cleanStatuses = (appState.statuses || [])
     .map((s) => String(s ?? '').trim())

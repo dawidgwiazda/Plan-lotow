@@ -2,7 +2,7 @@ export type TabId = 'calendar' | 'flights' | 'preview' | 'ocr';
 
 export type HighlightColor = '' | '#F59E0B' | '#EF4444';
 
-export type HighlightTargetKey = 'card' | 'sp' | 'time' | 'route' | 'crew' | 'task';
+export type HighlightTargetKey = 'card' | 'sp' | 'time' | 'route' | 'crew' | 'task' | 'service';
 
 export interface HighlightTargets {
   card: boolean;
@@ -11,6 +11,7 @@ export interface HighlightTargets {
   route: boolean;
   crew: boolean;
   task: boolean;
+  service: boolean;
 }
 
 export interface Flight {
@@ -22,6 +23,8 @@ export interface Flight {
   route: string;
   task: string;
   crew: string;
+  preFlightService?: string;
+  postFlightService?: string;
   highlightColor: HighlightColor;
   highlightTargets: HighlightTargets;
 }
@@ -30,6 +33,7 @@ export interface ScheduleDay {
   id: string;
   date: string; // YYYY-MM-DD
   flights: Flight[];
+  maintenanceNotes?: string[];
 }
 
 export interface ScheduleState {
@@ -41,6 +45,7 @@ export interface ScheduleState {
 export interface ArchiveEntry {
   date: string;
   flights: Flight[];
+  maintenanceNotes?: string[];
   updatedAt: number;
 }
 
@@ -68,6 +73,7 @@ export const HIGHLIGHT_TARGETS: ReadonlyArray<{ key: HighlightTargetKey; label: 
   { key: 'route', label: 'Trasa' },
   { key: 'crew', label: 'Załoga' },
   { key: 'task', label: 'Dodatkowe info' },
+  { key: 'service', label: 'Obsługa' },
 ];
 
 export const AIRCRAFT_LIST = [

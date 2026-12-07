@@ -49,19 +49,19 @@ test('ISO date validation rejects invalid calendar dates like Feb 30', () => {
 test('ISO week number and subtitles compute correctly for single and multi-day ranges', () => {
   assert.equal(getIsoWeekNumber(new Date(2026, 0, 1)), 1);
   const single = computeScheduleSubtitle([{ id: 'd1', date: '2026-04-11', flights: [] }]);
-  assert.match(single, /^SOBOTA, 11 KWIETNIA 2026 \/ TYDZIEŃ \d+$/);
+  assert.equal(single, 'SOBOTA, 11 KWIETNIA 2026');
 
   const weekend = computeScheduleSubtitle([
     { id: 'd1', date: '2026-04-11', flights: [] },
     { id: 'd2', date: '2026-04-12', flights: [] },
   ]);
-  assert.match(weekend, /^SOBOTA – NIEDZIELA, 11–12 KWIETNIA 2026 \/ TYDZIEŃ \d+$/);
+  assert.equal(weekend, 'SOBOTA – NIEDZIELA, 11–12 KWIETNIA 2026');
 
   const crossMonth = computeScheduleSubtitle([
     { id: 'd1', date: '2026-04-30', flights: [] },
     { id: 'd2', date: '2026-05-02', flights: [] },
   ]);
-  assert.match(crossMonth, /30 KWIETNIA – 2 MAJA 2026/);
+  assert.equal(crossMonth, 'CZWARTEK – SOBOTA, 30 KWIETNIA – 2 MAJA 2026');
 });
 
 test('cleanBackupSp and formatSpDisplay never double-prefix Z and handle 3+2 aircraft', () => {
@@ -371,6 +371,51 @@ test('mergeOcrAppendWithArchive preserves archived flights on unopened target da
     merged[1].flights.map((f) => f.id),
     ['fl_tue_old', 'fl_tue_new']
   );
+});
+
+test('moveFlightBetweenDays categorically clears flight maintenance and never transfers day maintenanceNotes', () => {
+  const f1 = {
+    id: 'fl_1',
+    sp: '012',
+    reserveSp: '',
+    startTime: '08:00',
+    endTime: '14:00',
+    route: 'Kraków – Warszawa',
+    task: '',
+    crew: 'Kowalski',
+    preFlightService: 'Grabarczyk',
+    postFlightService: 'Krygier',
+    highlightColor: '#F59E0B' as const,
+    highlightTargets: emptyHighlightTargets({ service: true }),
+  };
+  const days = [
+    {
+      id: 'd_mon',
+      date: '2026-12-07',
+      flights: [f1],
+      maintenanceNotes: ['2 zmiana: Perełka, Łach'],
+    },
+  ];
+  const archive = {
+    '2026-12-07': {
+      date: '2026-12-07',
+      flights: [f1],
+      maintenanceNotes: ['2 zmiana: Perełka, Łach'],
+      updatedAt: 1,
+    },
+  };
+
+  const res = moveFlightBetweenDays(days, archive, 'd_mon', 'fl_1', '2026-12-08', 999);
+  assert.ok(res);
+  assert.equal(res.clearedMaintenance, true);
+  assert.equal(res.movedFlight.preFlightService, '');
+  assert.equal(res.movedFlight.postFlightService, '');
+  assert.equal(res.movedFlight.highlightTargets.service, false);
+  assert.equal(res.movedFlight.highlightColor, '');
+  assert.deepEqual(res.archive['2026-12-07']?.maintenanceNotes, ['2 zmiana: Perełka, Łach']);
+  assert.deepEqual(res.archive['2026-12-08']?.maintenanceNotes, []);
+  assert.equal(res.archive['2026-12-08']?.flights[0].preFlightService, '');
+  assert.equal(res.archive['2026-12-08']?.flights[0].postFlightService, '');
 });
 
 

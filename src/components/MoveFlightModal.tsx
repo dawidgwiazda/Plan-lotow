@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { hasFlightService } from '../lib/maintenance';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   diffIsoDays,
@@ -7,7 +8,6 @@ import {
   formatDayOffsetLabel,
   formatFlightTimeDisplay,
   formatSpDisplay,
-  getIsoWeekNumber,
   isValidIsoDate,
   parseIsoDate,
   pluralizeFlights,
@@ -51,7 +51,6 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
   const isSameDay = targetDate === sourceDate;
   const deltaDays = diffIsoDays(sourceDate, targetDate);
   const parsedTarget = parseIsoDate(targetDate);
-  const targetWeek = getIsoWeekNumber(parsedTarget);
   const spDisplay = formatSpDisplay(flight.sp, flight.reserveSp);
   const timeDisplay = formatFlightTimeDisplay(flight);
 
@@ -135,7 +134,7 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
                 {formatDayHeaderLabel(targetDate)}
               </div>
               <div className="text-[11px] font-semibold text-slate-400 mt-0.5 tabular-nums">
-                {parsedTarget.getFullYear()} · TYDZIEŃ {targetWeek}
+                {parsedTarget.getFullYear()}
               </div>
               <div
                 className={`text-xs font-bold mt-1 ${
@@ -216,6 +215,13 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
                 ? `W wybranym dniu jest już ${pluralizeFlights(existingCount)} — lot zostanie dopisany na końcu.`
                 : 'Wybrany dzień jest pusty — lot zostanie zapisany w archiwum.'}
           </p>
+
+          {!isSameDay && hasFlightService(flight) && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-2 text-xs font-semibold text-amber-200 text-center leading-snug">
+              Obsługa przedlotowa / polotowa nie przechodzi na inny dzień i zostanie automatycznie
+              wyczyszczona.
+            </div>
+          )}
         </div>
 
         {/* Footer actions */}

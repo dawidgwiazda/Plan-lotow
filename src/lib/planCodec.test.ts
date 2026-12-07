@@ -25,10 +25,13 @@ const sampleState: ScheduleState = {
           route: 'Kraków – Ramstein – Kraków',
           task: 'Szyk 3 SP\nUwaga na pogodę',
           crew: 'Kowalski, Nowak, Wiśniewski',
+          preFlightService: 'Grabarczyk',
+          postFlightService: 'Krygier',
           highlightColor: '#EF4444',
-          highlightTargets: emptyHighlightTargets({ card: true, sp: true, task: true }),
+          highlightTargets: emptyHighlightTargets({ card: true, sp: true, task: true, service: true }),
         },
       ],
+      maintenanceNotes: ['2 zmiana: Perełka, Łach'],
     },
   ],
   statuses: ['SP 020 — Gotowy do lotu'],
@@ -46,7 +49,11 @@ test('buildSharePlanText round-trips cleanly with exact matching target date', (
     assert.equal(result.days[0].flights[0].sp, '016, 018, 027');
     assert.equal(result.days[0].flights[0].reserveSp, '015, 026');
     assert.equal(result.days[0].flights[0].task, 'Szyk 3 SP\nUwaga na pogodę');
+    assert.equal(result.days[0].flights[0].preFlightService, 'Grabarczyk');
+    assert.equal(result.days[0].flights[0].postFlightService, 'Krygier');
     assert.equal(result.days[0].flights[0].highlightTargets.task, true);
+    assert.equal(result.days[0].flights[0].highlightTargets.service, true);
+    assert.deepEqual(result.days[0].maintenanceNotes, ['2 zmiana: Perełka, Łach']);
     assert.equal(result.statuses[0], 'SP 020 — Gotowy do lotu');
   }
 });
