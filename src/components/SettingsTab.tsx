@@ -19,6 +19,7 @@ const TOGGLE_ROWS: ToggleRowConfig[] = [
   {
     key: 'showC295',
     label: 'C295',
+    subtitle: '011–018, 020–027',
     icon: <Plane className="w-5 h-5" />,
     accent: 'sky',
   },

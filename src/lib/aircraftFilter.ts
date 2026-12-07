@@ -6,6 +6,25 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showMaintenance: true,
 };
 
+export const C295_AIRCRAFT_NUMBERS: ReadonlySet<string> = new Set([
+  '011',
+  '012',
+  '013',
+  '014',
+  '015',
+  '016',
+  '017',
+  '018',
+  '020',
+  '021',
+  '022',
+  '023',
+  '024',
+  '025',
+  '026',
+  '027',
+]);
+
 export const M28_AIRCRAFT_NUMBERS: ReadonlySet<string> = new Set([
   '0218',
   '0219',
@@ -34,16 +53,16 @@ export function sanitizeAppSettings(raw: unknown): AppSettings {
 
 /**
  * Extracts individual numeric aircraft identifiers from primary or reserve SP strings.
- * Handles reserve "Z" prefixes in any form ("Z 0222", "Z0222", "z.0218", "0221 / Z 0222")
- * and multi-aircraft lists ("016, 018, 027") without substring false positives.
+ * Handles reserve "Z" prefixes in any form ("Z 0222", "Z0222", "z.0218", "0221 / Z 027")
+ * and multi-aircraft lists ("016, 018, 027", "011.012") without substring false positives.
  */
 export function extractAircraftNumbers(raw?: string | null): string[] {
   const str = String(raw ?? '').trim();
   if (!str) return [];
-  const parts = str.split(/[\s,;/|+\-():]+/).filter(Boolean);
+  const parts = str.split(/[\s,.;/|+\-():]+/).filter(Boolean);
   const numbers: string[] = [];
   for (const part of parts) {
-    const cleaned = part.replace(/^z\.?/i, '').trim();
+    const cleaned = part.replace(/^z/i, '').trim();
     if (/^\d+$/.test(cleaned)) {
       numbers.push(cleaned);
     }
@@ -51,23 +70,31 @@ export function extractAircraftNumbers(raw?: string | null): string[] {
   return numbers;
 }
 
+function getFlightAircraftNumbers(flight: Pick<Flight, 'sp' | 'reserveSp'>): string[] {
+  return [...extractAircraftNumbers(flight.sp), ...extractAircraftNumbers(flight.reserveSp)];
+}
+
+/**
+ * Returns true if any aircraft number in the flight's primary or reserve SP
+ * belongs to the C295 fleet (011–018, 020–027).
+ */
+export function isC295Flight(flight: Pick<Flight, 'sp' | 'reserveSp'>): boolean {
+  return getFlightAircraftNumbers(flight).some((num) => C295_AIRCRAFT_NUMBERS.has(num));
+}
+
 /**
  * Returns true if any aircraft number in the flight's primary or reserve SP
  * belongs to the M28 fleet (0218–0225).
  */
 export function isM28Flight(flight: Pick<Flight, 'sp' | 'reserveSp'>): boolean {
-  const nums = [
-    ...extractAircraftNumbers(flight.sp),
-    ...extractAircraftNumbers(flight.reserveSp),
-  ];
-  return nums.some((num) => M28_AIRCRAFT_NUMBERS.has(num));
+  return getFlightAircraftNumbers(flight).some((num) => M28_AIRCRAFT_NUMBERS.has(num));
 }
 
 /**
- * Determines whether a flight should be visible under the active C295 / M28 settings:
+ * Determines whether a flight should be visible in PNG preview under active C295 / M28 settings:
  * - C295 ON  + M28 ON  -> all flights visible
- * - C295 ON  + M28 OFF -> hide any flight containing an M28 number (primary or reserve)
- * - C295 OFF + M28 ON  -> show ONLY flights containing an M28 number (primary, reserve, or both)
+ * - C295 ON  + M28 OFF -> show flights containing any C295 number (011–018, 020–027) as primary or reserve
+ * - C295 OFF + M28 ON  -> show flights containing any M28 number (0218–0225) as primary or reserve
  * - C295 OFF + M28 OFF -> hide all flights
  */
 export function shouldShowFlight(
@@ -76,8 +103,7 @@ export function shouldShowFlight(
 ): boolean {
   if (!settings.showC295 && !settings.showM28) return false;
   if (settings.showC295 && settings.showM28) return true;
-  const m28 = isM28Flight(flight);
-  return settings.showM28 ? m28 : !m28;
+  return (settings.showC295 && isC295Flight(flight)) || (settings.showM28 && isM28Flight(flight));
 }
 
 export function filterFlights(
