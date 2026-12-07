@@ -122,21 +122,18 @@ export interface MaintenanceLayoutBlock {
   type: 'maintenance';
   topGap: number;
   height: number;
-  padX: number;
-  padTop: number;
-  padBottom: number;
-  stripeW: number;
   headerHeight: number;
   headerFontSize: number;
-  hintFontSize: number;
   hasFlightRows: boolean;
-  dividerGap: number;
   dayLabelFontSize: number;
   dayLabelHeight: number;
+  dayLabelGap: number;
   rowFontSize: number;
   rowLineH: number;
   rowGap: number;
   sectionGap: number;
+  iconRadius: number;
+  textOffsetX: number;
   sections: MaintenanceWrappedSection[];
 }
 
@@ -742,21 +739,18 @@ export function computeLayout(
   const maintenanceSections = collectMaintenanceSections(appState.days);
   if (maintenanceSections.length > 0) {
     const topGap = blocks.length > 0 ? Math.max(10, Math.round(24 * scale * spacingScale)) : 0;
-    const mPadX = Math.max(12, Math.round(26 * scale));
-    const mPadTop = Math.max(8, Math.round(20 * scale * spacingScale));
-    const mPadBottom = Math.max(8, Math.round(22 * scale * spacingScale));
-    const mStripeW = stripeW;
-    const mHeaderFontSize = Math.max(14, Math.round(31 * scale));
-    const mHintFontSize = Math.max(10, Math.round(18 * scale));
-    const mHeaderHeight = Math.max(22, Math.round(44 * scale));
-    const mDividerGap = Math.max(6, Math.round(14 * scale * spacingScale));
+    const mHeaderFontSize = Math.max(14, Math.round(27 * scale));
+    const mHeaderHeight = Math.max(20, Math.round(44 * scale));
     const mDayLabelFontSize = Math.max(11, Math.round(22 * scale));
     const mDayLabelHeight = Math.max(16, Math.round(30 * scale));
-    const mRowFontSize = Math.max(13, Math.round(32 * scale));
-    const mRowLineH = Math.max(17, Math.round(42 * scale));
+    const mDayLabelGap = Math.max(3, Math.round(6 * scale));
+    const mRowFontSize = Math.max(15, Math.round(28 * scale));
+    const mRowLineH = Math.max(20, Math.round(38 * scale));
     const mRowGap = Math.max(4, Math.round(10 * scale * spacingScale));
-    const mSectionGap = Math.max(8, Math.round(16 * scale * spacingScale));
-    const mInnerW = Math.max(160, contentW - mStripeW - mPadX * 2);
+    const mSectionGap = Math.max(8, Math.round(14 * scale * spacingScale));
+    const mIconRadius = Math.max(7, Math.round(12 * scale));
+    const mTextOffsetX = mIconRadius * 2 + Math.max(12, Math.round(18 * scale));
+    const mTextMaxW = Math.max(140, contentW - mTextOffsetX);
 
     const showDayLabels = totalDays > 1;
     let hasFlightRows = false;
@@ -772,15 +766,15 @@ export function computeLayout(
         bodyH += mSectionGap;
       }
       if (showDayLabels) {
-        bodyH += mDayLabelHeight + Math.max(3, Math.round(6 * scale));
+        bodyH += mDayLabelHeight + mDayLabelGap;
       }
 
       sec.rows.forEach((row, rIdx) => {
         if (row.kind === 'flight') hasFlightRows = true;
         const fullText =
           row.kind === 'flight' && row.spPrefix ? `${row.spPrefix} – ${row.text}` : row.text;
-        measurer.font = `700 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
-        const lines = wrapCanvasText(measurer, fullText, mInnerW, '');
+        measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+        const lines = wrapCanvasText(measurer, fullText, mTextMaxW, '');
         wrappedRows.push({
           kind: row.kind,
           spPrefix: row.spPrefix,
@@ -800,29 +794,26 @@ export function computeLayout(
       });
     });
 
-    const cardH = mPadTop + mHeaderHeight + mDividerGap * 2 + bodyH + mPadBottom;
+    const sectionTotalH = mHeaderHeight + bodyH;
     blocks.push({
       type: 'maintenance',
       topGap,
-      height: cardH,
-      padX: mPadX,
-      padTop: mPadTop,
-      padBottom: mPadBottom,
-      stripeW: mStripeW,
+      height: sectionTotalH,
       headerHeight: mHeaderHeight,
       headerFontSize: mHeaderFontSize,
-      hintFontSize: mHintFontSize,
       hasFlightRows,
-      dividerGap: mDividerGap,
       dayLabelFontSize: mDayLabelFontSize,
       dayLabelHeight: mDayLabelHeight,
+      dayLabelGap: mDayLabelGap,
       rowFontSize: mRowFontSize,
       rowLineH: mRowLineH,
       rowGap: mRowGap,
       sectionGap: mSectionGap,
+      iconRadius: mIconRadius,
+      textOffsetX: mTextOffsetX,
       sections: wrappedSections,
     });
-    totalHeight += topGap + cardH;
+    totalHeight += topGap + sectionTotalH;
   }
 
   const cleanStatuses = (appState.statuses || [])
