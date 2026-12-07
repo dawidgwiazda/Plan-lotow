@@ -554,8 +554,9 @@ function drawFlightCard(
   });
 
   // ROW 3 (OPTIONAL): INFO (only when task is non-empty, never mixed with route)
+  let prevRowBottomY = crewTopY + b.crewBlockH;
   if (b.hasInfo) {
-    const sep2Y = crewTopY + b.crewBlockH + Math.round(b.rowGap * 0.5);
+    const sep2Y = prevRowBottomY + Math.round(b.rowGap * 0.5);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -563,7 +564,7 @@ function drawFlightCard(
     ctx.lineTo(rightEdgeX, sep2Y);
     ctx.stroke();
 
-    const infoTopY = crewTopY + b.crewBlockH + b.rowGap;
+    const infoTopY = prevRowBottomY + b.rowGap;
     const infoHl = Boolean(palette && t.task);
     const infoFirstBoxH = Math.max(b.infoBadgeH, b.infoLineH);
     const infoBadgeOffset = Math.max(0, Math.round((infoFirstBoxH - b.infoBadgeH) * 0.5));
@@ -600,6 +601,57 @@ function drawFlightCard(
       ctx.fillStyle = infoHl && palette ? palette.text : '#F1F5F9';
       ctx.fillText(line, textX, ly);
     });
+
+    prevRowBottomY = infoTopY + b.infoBlockH;
+  }
+
+  // ROW 4 (OPTIONAL): OBSŁUGA (only when pre-flight or post-flight technicians are assigned)
+  if (b.hasService) {
+    const sepServiceY = prevRowBottomY + Math.round(b.rowGap * 0.5);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(leftX, sepServiceY);
+    ctx.lineTo(rightEdgeX, sepServiceY);
+    ctx.stroke();
+
+    const serviceTopY = prevRowBottomY + b.rowGap;
+    const serviceHl = Boolean(palette && t.service);
+    const serviceFirstBoxH = Math.max(b.infoBadgeH, b.infoLineH);
+    const serviceBadgeOffset = Math.max(0, Math.round((serviceFirstBoxH - b.infoBadgeH) * 0.5));
+    const serviceTextOffset = Math.max(0, Math.round((serviceFirstBoxH - b.infoFontSize) * 0.46));
+
+    drawLabeledBadge(
+      ctx,
+      leftX,
+      serviceTopY + serviceBadgeOffset,
+      b.badgeW,
+      b.infoBadgeH,
+      'OBSŁUGA',
+      'service',
+      serviceHl ? palette : null,
+      scale
+    );
+
+    ctx.textBaseline = 'top';
+    ctx.font = `${serviceHl ? '700' : '600'} ${b.infoFontSize}px ${CANVAS_FONT_STACK}`;
+    b.wrappedServiceLines.forEach((line, lIdx) => {
+      const ly = serviceTopY + serviceTextOffset + lIdx * b.infoLineH;
+      if (serviceHl && palette) {
+        roundRectPath(
+          ctx,
+          textX - hlPadX,
+          ly - hlPadY,
+          ctx.measureText(line).width + hlPadX * 2,
+          b.infoFontSize + hlPadY * 2 + 2,
+          hlRadius
+        );
+        ctx.fillStyle = palette.pillBg;
+        ctx.fill();
+      }
+      ctx.fillStyle = serviceHl && palette ? palette.text : '#CCFBF1';
+      ctx.fillText(line, textX, ly);
+    });
   }
 }
 
@@ -610,7 +662,7 @@ function drawLabeledBadge(
   w: number,
   h: number,
   label: string,
-  iconType: 'route' | 'crew' | 'info',
+  iconType: 'route' | 'crew' | 'info' | 'service',
   palette: ReturnType<typeof getHighlightPalette>,
   scale: number
 ): void {
@@ -618,19 +670,29 @@ function drawLabeledBadge(
   roundRectPath(ctx, x, y, w, h, Math.max(5, Math.round(10 * scale)));
   ctx.fillStyle = palette
     ? palette.pillBg
-    : iconType === 'info'
-      ? 'rgba(56, 189, 248, 0.12)'
-      : 'rgba(148, 163, 184, 0.14)';
+    : iconType === 'service'
+      ? 'rgba(45, 212, 191, 0.14)'
+      : iconType === 'info'
+        ? 'rgba(56, 189, 248, 0.12)'
+        : 'rgba(148, 163, 184, 0.14)';
   ctx.fill();
   ctx.strokeStyle = palette
     ? palette.pillBorder
-    : iconType === 'info'
-      ? 'rgba(56, 189, 248, 0.36)'
-      : 'rgba(148, 163, 184, 0.34)';
+    : iconType === 'service'
+      ? 'rgba(45, 212, 191, 0.42)'
+      : iconType === 'info'
+        ? 'rgba(56, 189, 248, 0.36)'
+        : 'rgba(148, 163, 184, 0.34)';
   ctx.lineWidth = Math.max(1.1, 1.6 * scale);
   ctx.stroke();
 
-  const fgColor = palette ? palette.text : iconType === 'info' ? '#BAE6FD' : '#E2E8F0';
+  const fgColor = palette
+    ? palette.text
+    : iconType === 'service'
+      ? '#5EEAD4'
+      : iconType === 'info'
+        ? '#BAE6FD'
+        : '#E2E8F0';
   const iconSize = Math.max(10, Math.round(21 * scale));
   const padLeft = Math.max(5, Math.round(11 * scale));
   const iconGap = Math.max(4, Math.round(8 * scale));
@@ -640,6 +702,8 @@ function drawLabeledBadge(
     drawRoutePathVector(ctx, x + padLeft, iconY, iconSize, fgColor);
   } else if (iconType === 'crew') {
     drawPilotWingsVector(ctx, x + padLeft, iconY, iconSize, fgColor);
+  } else if (iconType === 'service') {
+    drawMaintenanceGearVector(ctx, x + padLeft, iconY, iconSize, fgColor);
   } else {
     drawNoteVector(ctx, x + padLeft, iconY, iconSize, fgColor);
   }
