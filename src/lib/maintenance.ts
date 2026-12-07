@@ -35,22 +35,22 @@ export function hasFlightService(
 
 /**
  * Formats a flight's pre-flight and post-flight technicians cleanly:
- * - Both filled: "Grabarczyk / Krygier"
- * - Only pre-flight: "Przedlotowa: Grabarczyk"
- * - Only post-flight: "Polotowa: Krygier"
+ * - Both filled: "PRE: Grabarczyk / POST: Krygier"
+ * - Only pre-flight: "PRE: Grabarczyk"
+ * - Only post-flight: "POST: Krygier"
  * - Both empty: ""
  */
 export function formatFlightServiceValue(pre?: string, post?: string): string {
   const preClean = normalizeServiceField(pre);
   const postClean = normalizeServiceField(post);
   if (preClean && postClean) {
-    return `${preClean} / ${postClean}`;
+    return `PRE: ${preClean} / POST: ${postClean}`;
   }
   if (preClean) {
-    return `Przedlotowa: ${preClean}`;
+    return `PRE: ${preClean}`;
   }
   if (postClean) {
-    return `Polotowa: ${postClean}`;
+    return `POST: ${postClean}`;
   }
   return '';
 }

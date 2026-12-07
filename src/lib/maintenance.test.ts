@@ -31,9 +31,9 @@ function makeFlight(overrides: Partial<Flight> = {}): Flight {
 }
 
 test('formatFlightServiceValue formats both, pre-only, post-only, and empty values clearly', () => {
-  assert.equal(formatFlightServiceValue('Grabarczyk', 'Krygier'), 'Grabarczyk / Krygier');
-  assert.equal(formatFlightServiceValue('  Grabarczyk  ', ''), 'Przedlotowa: Grabarczyk');
-  assert.equal(formatFlightServiceValue('', 'Krygier'), 'Polotowa: Krygier');
+  assert.equal(formatFlightServiceValue('Grabarczyk', 'Krygier'), 'PRE: Grabarczyk / POST: Krygier');
+  assert.equal(formatFlightServiceValue('  Grabarczyk  ', ''), 'PRE: Grabarczyk');
+  assert.equal(formatFlightServiceValue('', 'Krygier'), 'POST: Krygier');
   assert.equal(formatFlightServiceValue('   ', undefined), '');
   assert.equal(hasFlightService(makeFlight({ preFlightService: 'Grabarczyk' })), true);
   assert.equal(hasFlightService(makeFlight()), false);
@@ -105,7 +105,7 @@ test('collectMaintenanceRowsForDay and collectMaintenanceSections aggregate flig
     kind: 'flight',
     flightId: 'f1',
     spPrefix: '012',
-    text: 'Grabarczyk / Krygier',
+    text: 'PRE: Grabarczyk / POST: Krygier',
     highlightColor: '',
   });
   assert.equal(rows1[1].highlightColor, '#F59E0B');

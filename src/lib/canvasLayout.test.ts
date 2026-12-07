@@ -356,7 +356,7 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
   const mixedLayout = computeLayout(m, mixedState, CANVAS_CONTENT_W, false, 1.0, 1.0);
   const mixedCards = mixedLayout.blocks.filter((b): b is CardLayoutBlock => b.type === 'card');
   assert.equal(mixedCards[0].hasService, true);
-  assert.deepEqual(mixedCards[0].wrappedServiceLines, ['Grabarczyk / Krygier']);
+  assert.deepEqual(mixedCards[0].wrappedServiceLines, ['PRE: Grabarczyk / POST: Krygier']);
   assert.ok(mixedCards[0].serviceBlockH > 0);
   assert.equal(mixedCards[1].hasService, false);
   assert.equal(mixedCards[1].serviceBlockH, 0);
@@ -371,9 +371,9 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
 
   const maintCards = maintFit.layout.blocks.filter((b): b is CardLayoutBlock => b.type === 'card');
   assert.equal(maintCards[0].hasService, true);
-  assert.deepEqual(maintCards[0].wrappedServiceLines, ['Grabarczyk / Krygier']);
+  assert.deepEqual(maintCards[0].wrappedServiceLines, ['PRE: Grabarczyk / POST: Krygier']);
   assert.equal(maintCards[1].hasService, true);
-  assert.deepEqual(maintCards[1].wrappedServiceLines, ['Krygier / Gwiazda']);
+  assert.deepEqual(maintCards[1].wrappedServiceLines, ['PRE: Krygier / POST: Gwiazda']);
 
   const maintBlock = maintFit.layout.blocks[maintIdx];
   assert.equal(maintBlock.type, 'maintenance');
@@ -381,7 +381,7 @@ test('computeLayout builds unified OBSŁUGI block only when maintenance exists a
     assert.equal(maintBlock.hasFlightRows, true);
     assert.equal(maintBlock.sections.length, 1);
     assert.equal(maintBlock.sections[0].rows.length, 3);
-    assert.equal(maintBlock.sections[0].rows[0].lines[0], '012 – Grabarczyk / Krygier');
+    assert.equal(maintBlock.sections[0].rows[0].lines[0], '012 – PRE: Grabarczyk / POST: Krygier');
     assert.deepEqual(maintBlock.sections[0].rows[2].lines, [
       '2 zmiana:',
       'Perełka, Łach',
