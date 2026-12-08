@@ -11,7 +11,6 @@ import {
   computeFittedCanvasHeight,
   measureStyledRouteLine,
   type CardLayoutBlock,
-  type CardTimeRow,
   type MaintenanceLayoutBlock,
 } from './canvasLayout';
 import {
@@ -325,72 +324,33 @@ function drawFlightCard(
   const spHl = Boolean(palette && t.sp);
   const timeHl = Boolean(palette && t.time);
   const spColor = spHl && palette ? palette.text : '#FFFFFF';
+  const spIconColor = spHl && palette ? palette.text : '#7DD3FC';
   const timeColor = timeHl && palette ? palette.text : '#FFFFFF';
   const timeIconColor = timeHl && palette ? palette.text : '#7DD3FC';
 
   ctx.textAlign = 'left';
 
-  const measureTimeRowW = (row: CardTimeRow): number => {
-    if (row.segments.length === 0) {
-      return ctx.measureText(row.plainText ?? '').width;
-    }
-    let total = 0;
-    row.segments.forEach((seg, idx) => {
-      if (idx > 0) total += h.timePairGap;
-      total += h.timeIconW + h.clockGap + ctx.measureText(seg.text).width;
-    });
-    return total;
-  };
-
-  const drawTimeRow = (
-    row: CardTimeRow,
-    startX: number,
-    midY: number,
-    pillHeightFactor: number,
-    pillRadiusBase: number,
-    pillStrokeW: number
-  ) => {
-    const rowW = measureTimeRowW(row);
-    if (timeHl && palette) {
-      ctx.save();
-      roundRectPath(
-        ctx,
-        startX - h.timePadX,
-        midY - h.timeFontSize * (pillHeightFactor * 0.5),
-        rowW + h.timePadX * 2,
-        h.timeFontSize * pillHeightFactor,
-        Math.max(5, Math.round(pillRadiusBase * scale))
-      );
-      ctx.fillStyle = palette.pillBg;
-      ctx.fill();
-      ctx.strokeStyle = palette.pillBorder;
-      ctx.lineWidth = Math.max(1.2, pillStrokeW * scale);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    if (row.segments.length === 0) {
-      ctx.fillStyle = timeColor;
-      ctx.fillText(row.plainText ?? '', startX, midY);
-      return;
-    }
-
-    let curX = startX;
-    row.segments.forEach((seg, idx) => {
-      if (idx > 0) curX += h.timePairGap;
+  const drawTrailingDirection = (dirX: number, centerY: number) => {
+    if (h.dirIconSize <= 0) return;
+    if (h.timeMode === 'startOnly') {
       drawFlightDirectionVector(
         ctx,
-        curX,
-        midY - h.timeIconW * 0.5,
-        h.timeIconW,
-        seg.direction,
+        dirX,
+        centerY - h.dirIconSize * 0.5,
+        h.dirIconSize,
+        'takeoff',
         timeHl ? timeIconColor : undefined
       );
-      curX += h.timeIconW + h.clockGap;
-      ctx.fillStyle = timeColor;
-      ctx.fillText(seg.text, curX, midY);
-      curX += ctx.measureText(seg.text).width;
-    });
+    } else if (h.timeMode === 'endOnly') {
+      drawFlightDirectionVector(
+        ctx,
+        dirX,
+        centerY - h.dirIconSize * 0.5,
+        h.dirIconSize,
+        'landing',
+        timeHl ? timeIconColor : undefined
+      );
+    }
   };
 
   if (!h.stacked) {
@@ -399,7 +359,8 @@ function drawFlightCard(
 
     const drawSpInline = (anchorX: number, align: 'left' | 'right') => {
       ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
-      const rawSpW = ctx.measureText(h.spFullText).width;
+      const spTextW = ctx.measureText(h.spFullText).width;
+      const rawSpW = h.planeSize + h.planeGap + spTextW;
       const startX =
         align === 'left'
           ? anchorX + (spHl ? h.spPadX : 0)
@@ -423,20 +384,51 @@ function drawFlightCard(
         ctx.restore();
       }
 
+      drawAirplaneVector(ctx, startX, topMidY - h.planeSize * 0.5, h.planeSize, spIconColor);
       ctx.fillStyle = spColor;
-      ctx.fillText(h.spFullText, startX, topMidY);
+      ctx.fillText(h.spFullText, startX + h.planeSize + h.planeGap, topMidY);
     };
 
     const drawTimeInline = (anchorX: number, align: 'left' | 'right') => {
       ctx.font = `800 ${h.timeFontSize}px ${CANVAS_FONT_STACK}`;
-      const row = h.timeRows[0] ?? { segments: [], plainText: h.timeStr };
-      const rawTimeW = measureTimeRowW(row);
+      const timeTextW = ctx.measureText(h.timeStr).width;
+      const trailingW = h.dirIconSize > 0 ? h.dirIconGap + h.dirIconSize : 0;
+      const rawTimeW = h.isDash ? timeTextW : h.clockR * 2 + h.clockGap + timeTextW + trailingW;
       const startX =
         align === 'left'
           ? anchorX + (timeHl ? h.timePadX : 0)
           : anchorX - rawTimeW - (timeHl ? h.timePadX : 0);
 
-      drawTimeRow(row, startX, topMidY, 1.3, 12, 1.6);
+      if (timeHl && palette) {
+        ctx.save();
+        roundRectPath(
+          ctx,
+          startX - h.timePadX,
+          topMidY - h.timeFontSize * 0.65,
+          rawTimeW + h.timePadX * 2,
+          h.timeFontSize * 1.3,
+          Math.max(5, Math.round(12 * scale))
+        );
+        ctx.fillStyle = palette.pillBg;
+        ctx.fill();
+        ctx.strokeStyle = palette.pillBorder;
+        ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!h.isDash) {
+        drawClockVector(ctx, startX + h.clockR, topMidY, h.clockR, timeIconColor);
+        const textXPos = startX + h.clockR * 2 + h.clockGap;
+        ctx.fillStyle = timeColor;
+        ctx.fillText(h.timeStr, textXPos, topMidY);
+        if (h.dirIconSize > 0) {
+          drawTrailingDirection(textXPos + timeTextW + h.dirIconGap, topMidY);
+        }
+      } else {
+        ctx.fillStyle = timeColor;
+        ctx.fillText(h.timeStr, startX, topMidY);
+      }
     };
 
     if (swapHeaderOrder) {
@@ -449,7 +441,7 @@ function drawFlightCard(
   } else {
     // Stacked 2-line header for extreme SP + long time combinations (guaranteed zero overlap)
     const spSingleLineH = h.line1H / Math.max(1, h.spLines.length);
-    const timeSingleLineH = h.line2H / Math.max(1, h.timeRows.length);
+    const timeSingleLineH = h.line2H / Math.max(1, h.timeLines.length);
     const spStartY = swapHeaderOrder ? y + b.padTop + h.line2H + h.stackGap : y + b.padTop;
     const timeStartY = swapHeaderOrder ? y + b.padTop : y + b.padTop + h.line1H + h.stackGap;
 
@@ -461,14 +453,18 @@ function drawFlightCard(
     h.spLines.forEach((line, idx) => {
       const midY = spStartY + idx * spSingleLineH + spSingleLineH * 0.5;
       const lw = ctx.measureText(line).width;
+      const showPlane = idx === 0;
+      const rowW = showPlane ? h.planeSize + h.planeGap + lw : lw;
+      const textDrawX = spBaseX + h.planeSize + h.planeGap;
+      const pillX = showPlane ? spBaseX - h.spPadX : textDrawX - h.spPadX;
 
       if (spHl && palette) {
         ctx.save();
         roundRectPath(
           ctx,
-          spBaseX - h.spPadX,
+          pillX,
           midY - h.spFontSize * 0.6,
-          lw + h.spPadX * 2,
+          rowW + h.spPadX * 2,
           h.spFontSize * 1.2,
           Math.max(5, Math.round(10 * scale))
         );
@@ -479,16 +475,50 @@ function drawFlightCard(
         ctx.stroke();
         ctx.restore();
       }
+      if (showPlane) {
+        drawAirplaneVector(ctx, spBaseX, midY - h.planeSize * 0.5, h.planeSize, spIconColor);
+      }
       ctx.fillStyle = spColor;
-      ctx.fillText(line, spBaseX, midY);
+      ctx.fillText(line, textDrawX, midY);
     });
 
     // Time stacked block
     ctx.font = `800 ${h.timeFontSize}px ${CANVAS_FONT_STACK}`;
     const timeBaseX = leftX + (timeHl ? h.timePadX : 0);
-    h.timeRows.forEach((row, idx) => {
+    h.timeLines.forEach((line, idx) => {
       const midY = timeStartY + idx * timeSingleLineH + timeSingleLineH * 0.5;
-      drawTimeRow(row, timeBaseX, midY, 1.2, 10, 1.5);
+      const lw = ctx.measureText(line).width;
+      const showClock = idx === 0 && !h.isDash;
+      const showTrailingDir = idx === h.timeLines.length - 1 && h.dirIconSize > 0;
+      const trailingW = showTrailingDir ? h.dirIconGap + h.dirIconSize : 0;
+      const rowW = (showClock ? h.clockR * 2 + h.clockGap : 0) + lw + trailingW;
+      const textDrawX = showClock ? timeBaseX + h.clockR * 2 + h.clockGap : timeBaseX;
+
+      if (timeHl && palette) {
+        ctx.save();
+        roundRectPath(
+          ctx,
+          timeBaseX - h.timePadX,
+          midY - h.timeFontSize * 0.6,
+          rowW + h.timePadX * 2,
+          h.timeFontSize * 1.2,
+          Math.max(5, Math.round(10 * scale))
+        );
+        ctx.fillStyle = palette.pillBg;
+        ctx.fill();
+        ctx.strokeStyle = palette.pillBorder;
+        ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (showClock) {
+        drawClockVector(ctx, timeBaseX + h.clockR, midY, h.clockR, timeIconColor);
+      }
+      ctx.fillStyle = timeColor;
+      ctx.fillText(line, textDrawX, midY);
+      if (showTrailingDir) {
+        drawTrailingDirection(textDrawX + lw + h.dirIconGap, midY);
+      }
     });
   }
 
@@ -764,6 +794,28 @@ function drawInfoCircleVector(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('i', cx, cy + 1);
+  ctx.restore();
+}
+
+function drawClockVector(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.6, r * 0.18);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.55);
+  ctx.lineTo(cx, cy);
+  ctx.lineTo(cx + r * 0.45, cy + r * 0.25);
+  ctx.stroke();
   ctx.restore();
 }
 

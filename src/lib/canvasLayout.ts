@@ -10,10 +10,9 @@ import {
   formatFlightTimeDisplay,
   formatSpDisplay,
   getAutoDayColor,
-  getFlightTimeParts,
+  getFlightTimeMode,
   type FlightTimeMode,
 } from './schedule';
-import type { FlightDirection } from './flightDirection';
 import { tokenizeRouteText, type RouteTextSegment } from './routeCountries';
 import type {
   Flight,
@@ -51,16 +50,6 @@ export interface CanvasHeaderLayout {
   availableH: number;
 }
 
-export interface CardTimeSegment {
-  direction: FlightDirection;
-  text: string;
-}
-
-export interface CardTimeRow {
-  segments: CardTimeSegment[];
-  plainText?: string;
-}
-
 export interface CardHeaderMetrics {
   stacked: boolean;
   spFontSize: number;
@@ -69,15 +58,14 @@ export interface CardHeaderMetrics {
   spLines: string[];
   timeStr: string;
   timeLines: string[];
-  timeRows: CardTimeRow[];
   timeMode: FlightTimeMode;
   isDash: boolean;
   planeSize: number;
   planeGap: number;
   clockR: number;
-  timeIconW: number;
   clockGap: number;
-  timePairGap: number;
+  dirIconSize: number;
+  dirIconGap: number;
   spPadX: number;
   timePadX: number;
   headerHeight: number;
@@ -590,7 +578,7 @@ export function wrapStyledRouteText(
 }
 
 /**
- * Computes non-overlapping metrics for a card header (<SP> + Takeoff/Landing <Time>).
+ * Computes non-overlapping metrics for a card header (Airplane <SP> + Clock/Direction <Time>).
  * Keeps SP and time in identical font, size, and bold weight, shrinking them together when needed,
  * and cleanly stacks onto 2 lines for extreme combinations so text NEVER collides.
  */
@@ -607,9 +595,9 @@ export function computeCardHeaderMetrics(
 
   const spFullText = formatSpDisplay(flight.sp, flight.reserveSp);
   const timeStr = formatFlightTimeDisplay(flight);
-  const timeParts = getFlightTimeParts(flight);
-  const timeMode = timeParts.mode;
+  const timeMode = getFlightTimeMode(flight);
   const isDash = timeMode === 'empty';
+  const isDirectionalTime = timeMode === 'startOnly' || timeMode === 'endOnly';
 
   const baseHeaderFont = Math.max(13, Math.round(42 * scale));
   const minSingleFont = Math.max(11, Math.round(32 * scale));
@@ -617,50 +605,30 @@ export function computeCardHeaderMetrics(
   const timePadX = hasTimeHl ? Math.max(5, Math.round(12 * scale)) : 0;
   const minCenterGap = Math.max(14, Math.round(26 * scale));
 
-  const inlineTimeRow: CardTimeRow = isDash
-    ? { segments: [], plainText: '--:--' }
-    : {
-        segments: [
-          ...(timeParts.start ? [{ direction: 'takeoff' as const, text: timeParts.start }] : []),
-          ...(timeParts.end ? [{ direction: 'landing' as const, text: timeParts.end }] : []),
-        ],
-      };
-
   const measureSpMetrics = (fontSize: number) => {
+    const planeSize = Math.max(10, Math.round(fontSize * 0.84));
+    const planeGap = Math.max(4, Math.round(fontSize * 0.25));
     measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
     const textW = measurer.measureText(spFullText).width;
-    return { planeSize: 0, planeGap: 0, totalW: textW + (hasSpHl ? spPadX * 2 : 0) };
-  };
-
-  const measureTimeRowW = (
-    row: CardTimeRow,
-    timeIconW: number,
-    iconGap: number,
-    pairGap: number
-  ): number => {
-    if (row.segments.length === 0) {
-      return measurer.measureText(row.plainText ?? '').width;
-    }
-    let total = 0;
-    row.segments.forEach((seg, idx) => {
-      if (idx > 0) total += pairGap;
-      total += timeIconW + iconGap + measurer.measureText(seg.text).width;
-    });
-    return total;
+    const rawW = planeSize + planeGap + textW;
+    return { planeSize, planeGap, totalW: rawW + (hasSpHl ? spPadX * 2 : 0) };
   };
 
   const measureTimeMetrics = (fontSize: number) => {
     const clockR = Math.max(5, Math.round(fontSize * 0.39));
-    const timeIconW = isDash ? 0 : Math.max(12, Math.round(fontSize * 0.94));
-    const clockGap = Math.max(4, Math.round(fontSize * 0.22));
-    const timePairGap = Math.max(8, Math.round(fontSize * 0.46));
+    const clockGap = Math.max(4, Math.round(fontSize * 0.25));
+    const dirIconSize = isDirectionalTime ? Math.max(12, Math.round(fontSize * 0.94)) : 0;
+    const dirIconGap = isDirectionalTime ? Math.max(5, Math.round(fontSize * 0.26)) : 0;
     measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
-    const rawW = measureTimeRowW(inlineTimeRow, timeIconW, clockGap, timePairGap);
+    const textW = measurer.measureText(timeStr).width;
+    const rawW = isDash
+      ? textW
+      : clockR * 2 + clockGap + textW + (isDirectionalTime ? dirIconGap + dirIconSize : 0);
     return {
       clockR,
-      timeIconW,
       clockGap,
-      timePairGap,
+      dirIconSize,
+      dirIconGap,
       totalW: rawW + (hasTimeHl ? timePadX * 2 : 0),
     };
   };
@@ -686,15 +654,14 @@ export function computeCardHeaderMetrics(
       spLines: [spFullText],
       timeStr,
       timeLines: [timeStr],
-      timeRows: [inlineTimeRow],
       timeMode,
       isDash,
-      planeSize: 0,
-      planeGap: 0,
+      planeSize: spM.planeSize,
+      planeGap: spM.planeGap,
       clockR: timeM.clockR,
-      timeIconW: timeM.timeIconW,
       clockGap: timeM.clockGap,
-      timePairGap: timeM.timePairGap,
+      dirIconSize: timeM.dirIconSize,
+      dirIconGap: timeM.dirIconGap,
       spPadX,
       timePadX,
       headerHeight: singleH,
@@ -719,48 +686,24 @@ export function computeCardHeaderMetrics(
   }
 
   measurer.font = `800 ${stackFont}px ${CANVAS_FONT_STACK}`;
-  const availSpLineW = Math.max(80, innerW - (hasSpHl ? spPadX * 2 : 0));
+  const availSpLineW = Math.max(
+    80,
+    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpHl ? spPadX * 2 : 0)
+  );
   const spLines = wrapCanvasText(measurer, spFullText, availSpLineW, '---');
 
-  const availTimeRowW = Math.max(80, innerW - (hasTimeHl ? timePadX * 2 : 0));
-  const timeRows: CardTimeRow[] = [];
-  if (isDash) {
-    timeRows.push({ segments: [], plainText: '--:--' });
-  } else if (
-    measureTimeRowW(
-      inlineTimeRow,
-      stackTimeM.timeIconW,
-      stackTimeM.clockGap,
-      stackTimeM.timePairGap
-    ) <= availTimeRowW
-  ) {
-    timeRows.push(inlineTimeRow);
-  } else {
-    const availSingleSegTextW = Math.max(
-      80,
-      availTimeRowW - stackTimeM.timeIconW - stackTimeM.clockGap
-    );
-    const pushPartRows = (direction: FlightDirection, text: string) => {
-      const wrapped = wrapCanvasText(measurer, text, availSingleSegTextW, text);
-      wrapped.forEach((line, idx) => {
-        if (idx === 0) {
-          timeRows.push({ segments: [{ direction, text: line }] });
-        } else {
-          timeRows.push({ segments: [], plainText: line });
-        }
-      });
-    };
-    if (timeParts.start) pushPartRows('takeoff', timeParts.start);
-    if (timeParts.end) pushPartRows('landing', timeParts.end);
-  }
-
-  const timeLines = timeRows.map((row) =>
-    row.segments.length > 0 ? row.segments.map((s) => s.text).join(' – ') : (row.plainText ?? '')
+  const availTimeLineW = Math.max(
+    80,
+    innerW -
+      (isDash ? 0 : stackTimeM.clockR * 2 + stackTimeM.clockGap) -
+      (isDirectionalTime ? stackTimeM.dirIconGap + stackTimeM.dirIconSize : 0) -
+      (hasTimeHl ? timePadX * 2 : 0)
   );
+  const timeLines = wrapCanvasText(measurer, timeStr, availTimeLineW, '--:--');
 
   const singleLineH = Math.max(16, Math.round(stackFont * 1.24));
   const line1H = spLines.length * singleLineH;
-  const line2H = timeRows.length * singleLineH;
+  const line2H = timeLines.length * singleLineH;
   const stackGap = Math.max(4, Math.round(10 * scale));
 
   return {
@@ -771,15 +714,14 @@ export function computeCardHeaderMetrics(
     spLines,
     timeStr,
     timeLines,
-    timeRows,
     timeMode,
     isDash,
-    planeSize: 0,
-    planeGap: 0,
+    planeSize: stackSpM.planeSize,
+    planeGap: stackSpM.planeGap,
     clockR: stackTimeM.clockR,
-    timeIconW: stackTimeM.timeIconW,
     clockGap: stackTimeM.clockGap,
-    timePairGap: stackTimeM.timePairGap,
+    dirIconSize: stackTimeM.dirIconSize,
+    dirIconGap: stackTimeM.dirIconGap,
     spPadX,
     timePadX,
     headerHeight: line1H + stackGap + line2H,
