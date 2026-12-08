@@ -381,13 +381,15 @@ export const FlightModal: React.FC<FlightModalProps> = ({
             </div>
           </div>
 
-          {/* 3. Trasa, załoga i dodatkowe info */}
+          {/* 3. Obsługa wielu linii */}
           <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
-                3. Trasa, załoga i dodatkowe info
+            <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300 shrink-0">
+                3.
               </span>
-              <span className="text-[11px] text-slate-400">Obsługa wielu linii (Enter)</span>
+              <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                Obsługa wielu linii (Enter)
+              </span>
             </div>
 
             <div className="space-y-1.5">
