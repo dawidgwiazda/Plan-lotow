@@ -5,6 +5,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showM28: true,
   showMaintenance: true,
   swapHeaderOrder: false,
+  pngFormatMode: 'fit9x16',
 };
 
 export const C295_AIRCRAFT_NUMBERS: ReadonlySet<string> = new Set([
@@ -53,6 +54,10 @@ export function sanitizeAppSettings(raw: unknown): AppSettings {
       typeof obj.swapHeaderOrder === 'boolean'
         ? obj.swapHeaderOrder
         : DEFAULT_APP_SETTINGS.swapHeaderOrder,
+    pngFormatMode:
+      obj.pngFormatMode === 'longScroll' || obj.pngFormatMode === 'fit9x16'
+        ? obj.pngFormatMode
+        : DEFAULT_APP_SETTINGS.pngFormatMode,
   };
 }
 

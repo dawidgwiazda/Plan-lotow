@@ -215,6 +215,7 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
     showM28: true,
     showMaintenance: true,
     swapHeaderOrder: false,
+    pngFormatMode: 'fit9x16',
   });
   assert.deepEqual(
     sanitizeAppSettings({
@@ -222,12 +223,15 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showM28: false,
       showMaintenance: false,
       swapHeaderOrder: true,
+      pngFormatMode: 'longScroll',
     }),
     {
       showC295: false,
       showM28: false,
       showMaintenance: false,
       swapHeaderOrder: true,
+      pngFormatMode: 'longScroll',
     }
   );
+  assert.equal(sanitizeAppSettings({ pngFormatMode: 'invalid-mode' }).pngFormatMode, 'fit9x16');
 });

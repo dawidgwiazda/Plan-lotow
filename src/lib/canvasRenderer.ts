@@ -3,12 +3,15 @@ import {
   CANVAS_EMPTY_STATE_HEIGHT,
   CANVAS_FONT_STACK,
   CANVAS_HEADER_Y,
+  CANVAS_HEIGHT,
   CANVAS_MARGIN_X,
+  CANVAS_MAX_LONG_HEIGHT,
   CANVAS_ROMAN_FONT_STACK,
   CANVAS_WIDTH,
   computeAutoFitLayout,
   computeCanvasHeaderLayout,
   computeFittedCanvasHeight,
+  computeLongScrollLayout,
   measureStyledRouteLine,
   type CardLayoutBlock,
   type MaintenanceLayoutBlock,
@@ -23,9 +26,9 @@ import { hasAnyVisibleMaintenance } from './maintenance';
 import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
 import { computeScheduleSubtitle } from './schedule';
 import { CRESCENT_MOON_PATH } from '../components/CrescentMoonIcon';
-import type { HighlightColor, ScheduleState } from './types';
+import type { HighlightColor, PngFormatMode, ScheduleState } from './types';
 
-let bgCacheCanvas: HTMLCanvasElement | null = null;
+let dotTileCanvas: HTMLCanvasElement | null = null;
 let cachedAirplanePath: Path2D | null = null;
 let cachedPilotWingsPath: Path2D | null = null;
 let cachedCrescentMoonPath: Path2D | null = null;
@@ -61,16 +64,23 @@ function getHighlightPalette(hlColor: HighlightColor) {
   return null;
 }
 
-function getCachedBackgroundCanvas(W: number, H: number): HTMLCanvasElement {
-  if (bgCacheCanvas && bgCacheCanvas.width === W && bgCacheCanvas.height === H) {
-    return bgCacheCanvas;
+function getDotGridTileCanvas(): HTMLCanvasElement {
+  if (dotTileCanvas) return dotTileCanvas;
+  const tile = document.createElement('canvas');
+  tile.width = 24;
+  tile.height = 24;
+  const tctx = tile.getContext('2d');
+  if (tctx) {
+    tctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
+    tctx.beginPath();
+    tctx.arc(12, 12, 1.15, 0, Math.PI * 2);
+    tctx.fill();
   }
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
+  dotTileCanvas = tile;
+  return tile;
+}
 
+function drawCanvasBackground(ctx: CanvasRenderingContext2D, W: number, H: number): void {
   const grad = ctx.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, '#09111C');
   grad.addColorStop(0.5, '#111C2D');
@@ -82,25 +92,22 @@ function getCachedBackgroundCanvas(W: number, H: number): HTMLCanvasElement {
   glow.addColorStop(0, 'rgba(56, 189, 248, 0.085)');
   glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, W, Math.min(H, 900));
 
-  // Subtle low-contrast dot grid batched into a single path for fast mobile startup
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
-  ctx.beginPath();
-  for (let x = 24; x < W; x += 24) {
-    for (let y = 24; y < H; y += 24) {
-      ctx.moveTo(x + 1.15, y);
-      ctx.arc(x, y, 1.15, 0, Math.PI * 2);
-    }
+  // Lightweight 24x24 repeating dot pattern — zero extra memory even on 10,000px+ long-scroll PNGs
+  const pattern = ctx.createPattern(getDotGridTileCanvas(), 'repeat');
+  if (pattern) {
+    ctx.save();
+    ctx.translate(12, 12);
+    ctx.fillStyle = pattern;
+    ctx.fillRect(-12, -12, W + 12, H + 12);
+    ctx.restore();
   }
-  ctx.fill();
-
-  bgCacheCanvas = c;
-  return c;
 }
 
 export interface RenderCanvasOptions {
   swapHeaderOrder?: boolean;
+  pngFormatMode?: PngFormatMode;
 }
 
 export function renderScheduleCanvas(
@@ -109,6 +116,8 @@ export function renderScheduleCanvas(
   options: RenderCanvasOptions = {}
 ): { scalePercent: number; totalHeight: number; width: number; height: number } {
   const swapHeaderOrder = Boolean(options.swapHeaderOrder);
+  const pngFormatMode: PngFormatMode = options.pngFormatMode === 'longScroll' ? 'longScroll' : 'fit9x16';
+  const maxCanvasHeight = pngFormatMode === 'longScroll' ? CANVAS_MAX_LONG_HEIGHT : CANVAS_HEIGHT;
   const W = CANVAS_WIDTH;
   if (canvas.width !== W) canvas.width = W;
   // Ensure non-zero height before measuring text
@@ -133,20 +142,34 @@ export function renderScheduleCanvas(
   let scale = 1.0;
   let layoutBlocks: ReturnType<typeof computeAutoFitLayout>['layout']['blocks'] = [];
   let totalHeight = 0;
-  let targetHeight = computeFittedCanvasHeight(0, 1.0, headerLayout.contentTopY);
+  let targetHeight = computeFittedCanvasHeight(0, 1.0, headerLayout.contentTopY, maxCanvasHeight);
 
   if (!isEmpty) {
-    const fitted = computeAutoFitLayout(
-      measureCtx,
-      appState,
-      contentW,
-      headerLayout.availableH,
-      showDayDividers
-    );
+    const fitted =
+      pngFormatMode === 'longScroll'
+        ? computeLongScrollLayout(
+            measureCtx,
+            appState,
+            contentW,
+            headerLayout.contentTopY,
+            showDayDividers
+          )
+        : computeAutoFitLayout(
+            measureCtx,
+            appState,
+            contentW,
+            headerLayout.availableH,
+            showDayDividers
+          );
     scale = fitted.scale;
     layoutBlocks = fitted.layout.blocks;
     totalHeight = fitted.layout.totalHeight;
-    targetHeight = computeFittedCanvasHeight(totalHeight, scale, headerLayout.contentTopY);
+    targetHeight = computeFittedCanvasHeight(
+      totalHeight,
+      scale,
+      headerLayout.contentTopY,
+      maxCanvasHeight
+    );
   }
 
   // Resize canvas height tightly to content BEFORE painting (setting height clears the buffer)
@@ -157,7 +180,7 @@ export function renderScheduleCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return { scalePercent: 100, totalHeight, width: W, height: targetHeight };
 
-  ctx.drawImage(getCachedBackgroundCanvas(W, targetHeight), 0, 0);
+  drawCanvasBackground(ctx, W, targetHeight);
   ctx.textAlign = 'left';
 
   // Top Header — Date directly in place of the removed "HARMONOGRAM LOTÓW" headline

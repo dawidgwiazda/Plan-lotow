@@ -24,6 +24,12 @@ import type {
 
 export const CANVAS_WIDTH = 1080;
 export const CANVAS_HEIGHT = 1920;
+/**
+ * Upper pixel ceiling for long-scroll PNG exports (1080 × 15000 = 16.2M px),
+ * kept safely under iOS Safari's 16.77M px canvas buffer limit so 30–45+ flights
+ * render at 100% scale without ever failing canvas.toBlob().
+ */
+export const CANVAS_MAX_LONG_HEIGHT = 15000;
 export const CANVAS_MARGIN_X = 48;
 export const CANVAS_CONTENT_W = CANVAS_WIDTH - CANVAS_MARGIN_X * 2;
 export const CANVAS_HEADER_Y = 66;
@@ -1138,14 +1144,40 @@ export function computeAutoFitLayout(
 }
 
 /**
+ * Computes a full-legibility scrollable PNG layout (100% scale, zero font compression)
+ * where canvas height grows naturally with the number of flights, maintenance rows, and statuses.
+ * Only if an extraordinarily huge schedule exceeds CANVAS_MAX_LONG_HEIGHT does it gracefully
+ * auto-fit inside the safe mobile canvas buffer ceiling.
+ */
+export function computeLongScrollLayout(
+  measurer: TextMeasurer,
+  appState: ScheduleState,
+  contentW: number,
+  contentTopY: number,
+  showDayDividers: boolean
+): AutoFitResult {
+  const maxContentH = Math.max(
+    CANVAS_AVAILABLE_H,
+    CANVAS_MAX_LONG_HEIGHT - contentTopY - CANVAS_CROPPED_BOTTOM_PAD
+  );
+  const full = computeLayout(measurer, appState, contentW, showDayDividers, 1.0, 1.0);
+  if (full.totalHeight <= maxContentH) {
+    return { scale: 1.0, spacingScale: 1.0, layout: full };
+  }
+  return computeAutoFitLayout(measurer, appState, contentW, maxContentH, showDayDividers);
+}
+
+/**
  * Computes the exact tightly-cropped PNG height so short schedules (1–5 flights)
  * never export empty dark background below the last card/status, while heavy plans
- * remain capped at CANVAS_HEIGHT (1920 px).
+ * remain capped at maxHeight (CANVAS_HEIGHT = 1920 px for 9:16 mode, or
+ * CANVAS_MAX_LONG_HEIGHT = 15000 px for long-scroll mode).
  */
 export function computeFittedCanvasHeight(
   contentHeight: number,
   scale = 1.0,
-  contentTopY: number = CANVAS_CONTENT_TOP_Y
+  contentTopY: number = CANVAS_CONTENT_TOP_Y,
+  maxHeight: number = CANVAS_HEIGHT
 ): number {
   if (!Number.isFinite(contentHeight) || contentHeight <= 0) {
     return contentTopY + 40 + 240 + CANVAS_CROPPED_BOTTOM_PAD;
@@ -1155,8 +1187,9 @@ export function computeFittedCanvasHeight(
       ? CANVAS_CROPPED_BOTTOM_PAD
       : Math.max(CANVAS_BOTTOM_MARGIN, Math.round(CANVAS_CROPPED_BOTTOM_PAD * scale));
   const raw = Math.ceil(contentTopY + contentHeight + bottomPad);
-  const clamped = Math.min(CANVAS_HEIGHT, Math.max(contentTopY + 120, raw));
+  const clamped = Math.min(maxHeight, Math.max(contentTopY + 120, raw));
   // Keep even pixel height for clean messenger compression
-  return clamped % 2 === 0 ? clamped : Math.min(CANVAS_HEIGHT, clamped + 1);
+  return clamped % 2 === 0 ? clamped : Math.min(maxHeight, clamped + 1);
 }
+
 

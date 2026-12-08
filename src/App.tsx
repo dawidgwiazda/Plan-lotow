@@ -65,8 +65,10 @@ import {
   type AircraftMaintenanceField,
   type AppSettings,
   type ArchiveMap,
+  type BooleanSettingKey,
   type DayMaintenanceShiftField,
   type Flight,
+  type PngFormatMode,
   type ScheduleDay,
   type ScheduleState,
   type StatusHistoryMap,
@@ -203,9 +205,18 @@ export default function App() {
 
   const previewState = useMemo(() => filterScheduleState(state, settings), [state, settings]);
 
-  const handleToggleSetting = useCallback((key: keyof AppSettings) => {
+  const handleToggleSetting = useCallback((key: BooleanSettingKey) => {
     setSettings((prev) => {
       const next: AppSettings = { ...prev, [key]: !prev[key] };
+      safeSetStorage(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const handleChangePngFormatMode = useCallback((mode: PngFormatMode) => {
+    setSettings((prev) => {
+      if (prev.pngFormatMode === mode) return prev;
+      const next: AppSettings = { ...prev, pngFormatMode: mode };
       safeSetStorage(SETTINGS_STORAGE_KEY, JSON.stringify(next));
       return next;
     });
@@ -919,7 +930,10 @@ export default function App() {
   // Preview & Share handlers
   const ensureRenderedCanvas = (): HTMLCanvasElement => {
     const canvas = canvasRef.current ?? document.createElement('canvas');
-    renderScheduleCanvas(canvas, previewState, { swapHeaderOrder: settings.swapHeaderOrder });
+    renderScheduleCanvas(canvas, previewState, {
+      swapHeaderOrder: settings.swapHeaderOrder,
+      pngFormatMode: settings.pngFormatMode,
+    });
     return canvas;
   };
 
@@ -1277,6 +1291,7 @@ export default function App() {
           <PreviewTab
             state={previewState}
             swapHeaderOrder={settings.swapHeaderOrder}
+            pngFormatMode={settings.pngFormatMode}
             canvasRef={canvasRef}
             onDownloadPng={handleDownloadPng}
             onOpenShareModal={() => setShareModalOpen(true)}
@@ -1287,7 +1302,11 @@ export default function App() {
         )}
 
         {activeTab === 'settings' && (
-          <SettingsTab settings={settings} onToggleSetting={handleToggleSetting} />
+          <SettingsTab
+            settings={settings}
+            onToggleSetting={handleToggleSetting}
+            onChangePngFormatMode={handleChangePngFormatMode}
+          />
         )}
       </main>
 

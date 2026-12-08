@@ -83,11 +83,20 @@ export type ArchiveMap = Record<string, ArchiveEntry>;
 
 export type StatusHistoryMap = Record<string, string[]>;
 
+export type PngFormatMode = 'fit9x16' | 'longScroll';
+
+export type BooleanSettingKey =
+  | 'showC295'
+  | 'showM28'
+  | 'showMaintenance'
+  | 'swapHeaderOrder';
+
 export interface AppSettings {
   showC295: boolean;
   showM28: boolean;
   showMaintenance: boolean;
   swapHeaderOrder: boolean;
+  pngFormatMode: PngFormatMode;
 }
 
 export const STORAGE_KEY = 'harmonogram_lotow_prod_v1';

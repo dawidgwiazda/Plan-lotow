@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
 import { CANVAS_EMPTY_STATE_HEIGHT, CANVAS_WIDTH } from '../lib/canvasLayout';
 import { renderScheduleCanvas } from '../lib/canvasRenderer';
-import type { ScheduleState } from '../lib/types';
+import type { PngFormatMode, ScheduleState } from '../lib/types';
 
 interface PreviewTabProps {
   state: ScheduleState;
   swapHeaderOrder: boolean;
+  pngFormatMode: PngFormatMode;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   onDownloadPng: () => void;
   onOpenShareModal: () => void;
@@ -16,6 +17,7 @@ interface PreviewTabProps {
 export const PreviewTab: React.FC<PreviewTabProps> = ({
   state,
   swapHeaderOrder,
+  pngFormatMode,
   canvasRef,
   onDownloadPng,
   onOpenShareModal,
@@ -32,10 +34,11 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
     if (!canvas) return;
     const { scalePercent: pct, width, height } = renderScheduleCanvas(canvas, state, {
       swapHeaderOrder,
+      pngFormatMode,
     });
     setScalePercent(pct);
     setCanvasDims({ width, height });
-  }, [state, swapHeaderOrder, canvasRef]);
+  }, [state, swapHeaderOrder, pngFormatMode, canvasRef]);
 
   const isMultiDay = state.days.length > 1;
   const visibleFlightCount = state.days.reduce((sum, d) => sum + d.flights.length, 0);
@@ -68,7 +71,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
             data-testid="canvas-scale-badge"
             className="text-xs font-bold text-slate-300 px-2 py-1 rounded-lg bg-[#0B131E] border border-slate-700/80"
           >
-            {scalePercent}%
+            {scalePercent}%{pngFormatMode === 'longScroll' ? ' • Przewijany' : ''}
           </span>
 
           <button
@@ -101,6 +104,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
           data-height={canvasDims.height}
           data-visible-flights={visibleFlightCount}
           data-swap-header={swapHeaderOrder ? 'true' : 'false'}
+          data-format-mode={pngFormatMode}
           className="w-full h-auto block"
         />
       </div>

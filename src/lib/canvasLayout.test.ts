@@ -5,11 +5,13 @@ import {
   CANVAS_CONTENT_W,
   CANVAS_EMPTY_STATE_HEIGHT,
   CANVAS_HEIGHT,
+  CANVAS_MAX_LONG_HEIGHT,
   computeAutoFitLayout,
   computeCanvasHeaderLayout,
   computeCardHeaderMetrics,
   computeFittedCanvasHeight,
   computeLayout,
+  computeLongScrollLayout,
   wrapCanvasText,
   wrapStyledRouteText,
   type CardLayoutBlock,
@@ -493,5 +495,114 @@ test('computeCardHeaderMetrics keeps clock always for non-empty times and reserv
   assert.equal(denseStart.timeMode, 'startOnly');
   assert.ok(denseStart.dirIconSize >= 12, `Expected >= 12px icon at 0.45 scale, got ${denseStart.dirIconSize}`);
 });
+
+test('computeLongScrollLayout keeps 30 flights + Obsługi + Statusy at 100% scale with tall scrollable height', () => {
+  const m = createMockMeasurer();
+  const thirtyFlights = Array.from({ length: 30 }, (_, idx) =>
+    makeFlight({
+      id: `fl30_${idx}`,
+      sp: String(11 + (idx % 16)).padStart(3, '0'),
+      reserveSp: idx % 3 === 0 ? '020' : '',
+      startTime: '08:00',
+      endTime: '14:30',
+      route: 'Kraków – Warszawa – Gdańsk – Kraków',
+      task: idx % 4 === 0 ? 'Lot szkolny z załadunkiem' : '',
+      crew: 'Kowalski, Nowak, Wiśniewski',
+    })
+  );
+
+  const bigState: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-08',
+        flights: thirtyFlights,
+        aircraftMaintenance: {
+          '012': { pre: 'Grabarczyk', post: 'Krygier' },
+          '015': { pre: 'Nowak', post: 'Gwiazda' },
+        },
+        maintenanceShifts: {
+          shift2: 'Perełka, Łach',
+          shift2Time: '14:00',
+          shift3: 'Kowalski, Mazur',
+          shift3Time: '20:00',
+        },
+        maintenanceNotes: ['Dyżur techniczny na płycie'],
+      },
+    ],
+    statuses: ['015 Niemcy do piątku', '020 Obsługa okresowa'],
+  };
+
+  const header = computeCanvasHeaderLayout(m, 'WTOREK, 8 GRUDNIA 2026', CANVAS_CONTENT_W);
+
+  // Compare 9:16 fit mode vs longScroll mode on the exact same 30-flight schedule
+  const fit9x16 = computeAutoFitLayout(m, bigState, CANVAS_CONTENT_W, header.availableH, false);
+  const fit9x16H = computeFittedCanvasHeight(
+    fit9x16.layout.totalHeight,
+    fit9x16.scale,
+    header.contentTopY,
+    CANVAS_HEIGHT
+  );
+  assert.ok(fit9x16.scale < 0.4, `30 flights in 9:16 mode must shrink below 0.4, got ${fit9x16.scale}`);
+  assert.ok(fit9x16H <= CANVAS_HEIGHT);
+
+  const longScroll = computeLongScrollLayout(
+    m,
+    bigState,
+    CANVAS_CONTENT_W,
+    header.contentTopY,
+    false
+  );
+  const longScrollH = computeFittedCanvasHeight(
+    longScroll.layout.totalHeight,
+    longScroll.scale,
+    header.contentTopY,
+    CANVAS_MAX_LONG_HEIGHT
+  );
+
+  assert.equal(longScroll.scale, 1.0, '30 flights in longScroll mode must stay at 100% scale');
+  assert.equal(longScroll.spacingScale, 1.0);
+  assert.ok(
+    longScrollH > 6000 && longScrollH <= CANVAS_MAX_LONG_HEIGHT,
+    `Expected tall scrollable PNG height in (6000, ${CANVAS_MAX_LONG_HEIGHT}], got ${longScrollH}`
+  );
+  assert.equal(longScrollH % 2, 0, 'Height must be even for clean messenger encoding');
+  assert.equal(
+    longScroll.layout.blocks.filter((b) => b.type === 'card').length,
+    30,
+    'All 30 flight cards must be rendered'
+  );
+  assert.ok(longScroll.layout.blocks.some((b) => b.type === 'maintenance'));
+  assert.ok(longScroll.layout.blocks.some((b) => b.type === 'statuses'));
+
+  // Extreme stress (80 flights) must still remain safely clamped <= CANVAS_MAX_LONG_HEIGHT
+  const eightyState: ScheduleState = {
+    ...bigState,
+    days: [
+      {
+        ...bigState.days[0],
+        flights: Array.from({ length: 80 }, (_, idx) =>
+          makeFlight({ id: `fl80_${idx}`, task: 'Dodatkowe info' })
+        ),
+      },
+    ],
+  };
+  const eightyRes = computeLongScrollLayout(
+    m,
+    eightyState,
+    CANVAS_CONTENT_W,
+    header.contentTopY,
+    false
+  );
+  const eightyH = computeFittedCanvasHeight(
+    eightyRes.layout.totalHeight,
+    eightyRes.scale,
+    header.contentTopY,
+    CANVAS_MAX_LONG_HEIGHT
+  );
+  assert.ok(eightyH <= CANVAS_MAX_LONG_HEIGHT);
+});
+
 
 
