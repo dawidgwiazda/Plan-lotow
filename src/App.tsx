@@ -116,8 +116,8 @@ function loadInitialState(): ScheduleState {
 }
 
 function loadInitialArchive(initialState: ScheduleState): ArchiveMap {
+  const raw = safeGetStorage(ARCHIVE_STORAGE_KEY);
   try {
-    const raw = safeGetStorage(ARCHIVE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -125,14 +125,16 @@ function loadInitialArchive(initialState: ScheduleState): ArchiveMap {
       }
     }
   } catch {
-    // Seed from active state if any
+    // Fallback in memory without overwriting existing raw storage
   }
   const seeded: ArchiveMap = {};
   initialState.days.forEach((d) => {
     const entry = buildArchiveEntryFromDay(d);
     if (entry) seeded[d.date] = entry;
   });
-  safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(seeded));
+  if (raw === null) {
+    safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(seeded));
+  }
   return seeded;
 }
 
@@ -140,8 +142,8 @@ function loadInitialStatusHistory(initialState: ScheduleState): {
   history: StatusHistoryMap;
   fromStorage: boolean;
 } {
+  const raw = safeGetStorage(STATUS_HISTORY_STORAGE_KEY);
   try {
-    const raw = safeGetStorage(STATUS_HISTORY_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -149,13 +151,15 @@ function loadInitialStatusHistory(initialState: ScheduleState): {
       }
     }
   } catch {
-    // Seed from legacy global statuses below
+    // Fallback in memory without overwriting existing raw storage
   }
   const seeded: StatusHistoryMap = {};
   const anchor = getStatusAnchorDate(initialState.days);
   if (anchor && initialState.statuses.length > 0) {
     seeded[anchor] = [...initialState.statuses];
-    safeSetStorage(STATUS_HISTORY_STORAGE_KEY, JSON.stringify(seeded));
+    if (raw === null) {
+      safeSetStorage(STATUS_HISTORY_STORAGE_KEY, JSON.stringify(seeded));
+    }
   }
   return { history: seeded, fromStorage: false };
 }

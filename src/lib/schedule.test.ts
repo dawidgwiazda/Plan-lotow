@@ -412,5 +412,47 @@ test('mergeDaysByDate safely ignores null and malformed day entries from corrupt
   assert.deepEqual(merged[0].hiddenMaintenanceAircraft, ['020']);
 });
 
+test('sanitizeArchiveMap and mergeDaysByDate seamlessly migrate legacy pre-update storage payloads', () => {
+  const legacyArchive = sanitizeArchiveMap({
+    '2026-12-01': {
+      date: '2026-12-01',
+      flights: [
+        {
+          id: 'fl_legacy',
+          sp: '027',
+          startTime: '08:00',
+          endTime: '14:00',
+          route: 'Kraków – Warszawa',
+          crew: 'Kowalski',
+        },
+      ],
+      aircraftMaintenance: {
+        '027': {
+          pre: 'Grabarczyk',
+          post: 'Krygier',
+          shift2: 'Perełka',
+          shift2Time: '14:00',
+          shift3: 'Łach',
+          shift3Time: '22:00',
+        },
+      },
+      updatedAt: 1700000000000,
+    },
+  });
+
+  const dayEntry = legacyArchive['2026-12-01'];
+  assert.ok(dayEntry);
+  assert.equal(dayEntry.flights.length, 1);
+  assert.deepEqual(dayEntry.aircraftMaintenance, {
+    '027': { pre: 'Grabarczyk', post: 'Krygier' },
+  });
+  assert.deepEqual(dayEntry.maintenanceShifts, {
+    shift2: 'Perełka',
+    shift2Time: '14:00',
+    shift3: 'Łach',
+    shift3Time: '22:00',
+  });
+});
+
 
 
