@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock } from 'lucide-react';
+import { ChevronDown, Clock } from 'lucide-react';
 import { CompactClockPicker } from './CompactClockPicker';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
@@ -58,6 +58,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   );
   const [clockField, setClockField] = useState<'start' | 'end' | null>(null);
   const [manualField, setManualField] = useState<'start' | 'end' | null>(null);
+  const [highlightOpen, setHighlightOpen] = useState(false);
   const startInputRef = useRef<HTMLInputElement | null>(null);
   const endInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -102,6 +103,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     );
     setClockField(null);
     setManualField(null);
+    setHighlightOpen(false);
     // Intentionally exclude `days` so external re-renders never wipe unsaved modal edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialDayId, editingFlight]);
@@ -432,94 +434,117 @@ export const FlightModal: React.FC<FlightModalProps> = ({
             </div>
           </div>
 
-          {/* 4. Oznaczenie zmian kolorem */}
-          <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3.5">
-            <div className="border-b border-slate-700/60 pb-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
-                4. Oznaczenie zmian kolorem
-              </span>
-            </div>
+          {/* 4. Oznaczenie zmian kolorem (rozwijana lista — domyślnie zwinięta) */}
+          <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={highlightOpen}
+              onClick={() => setHighlightOpen((v) => !v)}
+              className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-2 text-left active:bg-slate-800/40 transition"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
+                  4. Oznaczenie zmian kolorem
+                </span>
+                {hlColor && (
+                  <span
+                    aria-hidden="true"
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: hlColor }}
+                  />
+                )}
+              </div>
+              <ChevronDown
+                className={`w-5 h-5 text-sky-300 transition-transform shrink-0 ${
+                  highlightOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
 
-            <div className="grid grid-cols-3 gap-2">
-              {HIGHLIGHT_COLORS.map((c) => {
-                const isSelected = hlColor === c.hex;
-                if (!c.hex) {
-                  return (
-                    <button
-                      key="none"
-                      type="button"
-                      onClick={() => handleSelectColor('')}
-                      className={`min-h-[52px] px-3 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-2 transition ${
-                        isSelected
-                          ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                          : 'bg-[#0A121D] border-slate-700 text-slate-300'
-                      }`}
-                    >
-                      <span>Brak</span>
-                    </button>
-                  );
-                }
-                return (
-                  <button
-                    key={c.hex}
-                    type="button"
-                    onClick={() => handleSelectColor(c.hex)}
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: `${c.hex}26`,
-                            borderColor: c.hex,
-                            color: c.hex === '#EF4444' ? '#FCA5A5' : '#FCD34D',
-                          }
-                        : undefined
+            {highlightOpen && (
+              <div className="px-4 pb-4 pt-3 border-t border-slate-700/60 space-y-3.5">
+                <div className="grid grid-cols-3 gap-2">
+                  {HIGHLIGHT_COLORS.map((c) => {
+                    const isSelected = hlColor === c.hex;
+                    if (!c.hex) {
+                      return (
+                        <button
+                          key="none"
+                          type="button"
+                          onClick={() => handleSelectColor('')}
+                          className={`min-h-[52px] px-3 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-2 transition ${
+                            isSelected
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                              : 'bg-[#0A121D] border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          <span>Brak</span>
+                        </button>
+                      );
                     }
-                    className={`min-h-[52px] px-3 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-2 transition ${
-                      isSelected ? '' : 'bg-[#0A121D] border-slate-700 text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full shrink-0"
-                      style={{ backgroundColor: c.hex }}
-                    />
-                    <span>{c.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {hlColor && (
-              <div className="pt-3 border-t border-slate-700/70 space-y-2.5">
-                <p className="text-xs font-bold text-slate-200">
-                  Zaznacz zmienione pola do podświetlenia:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {HIGHLIGHT_TARGETS.map((t) => {
-                    const active = Boolean(hlTargets[t.key]);
                     return (
                       <button
-                        key={t.key}
+                        key={c.hex}
                         type="button"
-                        aria-pressed={active}
-                        onClick={() => handleToggleTarget(t.key)}
+                        onClick={() => handleSelectColor(c.hex)}
                         style={
-                          active
+                          isSelected
                             ? {
-                                backgroundColor: `${hlColor}26`,
-                                borderColor: hlColor,
-                                color: hlColor === '#EF4444' ? '#FCA5A5' : '#FCD34D',
+                                backgroundColor: `${c.hex}26`,
+                                borderColor: c.hex,
+                                color: c.hex === '#EF4444' ? '#FCA5A5' : '#FCD34D',
                               }
                             : undefined
                         }
-                        className={`min-h-[48px] px-4 rounded-xl border-2 text-sm font-bold transition ${
-                          active ? '' : 'bg-[#0A121D] border-slate-700 text-slate-300'
+                        className={`min-h-[52px] px-2 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-1.5 transition ${
+                          isSelected ? '' : 'bg-[#0A121D] border-slate-700 text-slate-200'
                         }`}
                       >
-                        {active ? '✓ ' : ''}
-                        {t.label}
+                        <span
+                          className="w-3.5 h-3.5 rounded-full shrink-0"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                        <span className="truncate">{c.label}</span>
                       </button>
                     );
                   })}
                 </div>
+
+                {hlColor && (
+                  <div className="pt-3 border-t border-slate-700/70 space-y-2.5">
+                    <p className="text-xs font-bold text-slate-200">
+                      Zaznacz zmienione pola do podświetlenia:
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {HIGHLIGHT_TARGETS.map((t) => {
+                        const active = Boolean(hlTargets[t.key]);
+                        return (
+                          <button
+                            key={t.key}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleToggleTarget(t.key)}
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: `${hlColor}26`,
+                                    borderColor: hlColor,
+                                    color: hlColor === '#EF4444' ? '#FCA5A5' : '#FCD34D',
+                                  }
+                                : undefined
+                            }
+                            className={`min-h-[48px] px-4 rounded-xl border-2 text-sm font-bold transition ${
+                              active ? '' : 'bg-[#0A121D] border-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {active ? '✓ ' : ''}
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
