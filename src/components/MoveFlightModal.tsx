@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { hasFlightService } from '../lib/maintenance';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   diffIsoDays,
@@ -215,13 +214,6 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
                 ? `W wybranym dniu jest już ${pluralizeFlights(existingCount)} — lot zostanie dopisany na końcu.`
                 : 'Wybrany dzień jest pusty — lot zostanie zapisany w archiwum.'}
           </p>
-
-          {!isSameDay && hasFlightService(flight) && (
-            <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3 py-2 text-xs font-semibold text-amber-200 text-center leading-snug">
-              Obsługa przedlotowa / polotowa nie przechodzi na inny dzień i zostanie automatycznie
-              wyczyszczona.
-            </div>
-          )}
         </div>
 
         {/* Footer actions */}

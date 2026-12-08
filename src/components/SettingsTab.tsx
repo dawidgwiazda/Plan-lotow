@@ -46,6 +46,28 @@ const TOGGLE_ROWS: ToggleRowConfig[] = [
   },
 ];
 
+const ACCENT_STYLES: Record<
+  ToggleRowConfig['accent'],
+  { iconOn: string; trackOn: string }
+> = {
+  sky: {
+    iconOn: 'bg-sky-500/20 border-sky-400/45 text-sky-300',
+    trackOn: 'bg-sky-500 border-sky-400',
+  },
+  emerald: {
+    iconOn: 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300',
+    trackOn: 'bg-emerald-500 border-emerald-400',
+  },
+  teal: {
+    iconOn: 'bg-teal-500/20 border-teal-400/45 text-teal-300',
+    trackOn: 'bg-teal-500 border-teal-400',
+  },
+  indigo: {
+    iconOn: 'bg-indigo-500/20 border-indigo-400/45 text-indigo-300',
+    trackOn: 'bg-indigo-500 border-indigo-400',
+  },
+};
+
 export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSetting }) => {
   const bothAircraftOff = !settings.showC295 && !settings.showM28;
 
@@ -67,39 +89,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, onToggleSett
         <div className="space-y-3">
           {TOGGLE_ROWS.map((row) => {
             const isChecked = settings[row.key];
-            const iconBoxClass =
-              row.accent === 'emerald'
-                ? isChecked
-                  ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
-                  : 'bg-slate-800/80 border-slate-700 text-slate-400'
-                : row.accent === 'teal'
-                  ? isChecked
-                    ? 'bg-teal-500/20 border-teal-400/45 text-teal-300'
-                    : 'bg-slate-800/80 border-slate-700 text-slate-400'
-                  : row.accent === 'indigo'
-                    ? isChecked
-                      ? 'bg-indigo-500/20 border-indigo-400/45 text-indigo-300'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-400'
-                    : isChecked
-                      ? 'bg-sky-500/20 border-sky-400/45 text-sky-300'
-                      : 'bg-slate-800/80 border-slate-700 text-slate-400';
-
-            const trackClass =
-              row.accent === 'emerald'
-                ? isChecked
-                  ? 'bg-emerald-500 border-emerald-400'
-                  : 'bg-slate-800 border-slate-600'
-                : row.accent === 'teal'
-                  ? isChecked
-                    ? 'bg-teal-500 border-teal-400'
-                    : 'bg-slate-800 border-slate-600'
-                  : row.accent === 'indigo'
-                    ? isChecked
-                      ? 'bg-indigo-500 border-indigo-400'
-                      : 'bg-slate-800 border-slate-600'
-                    : isChecked
-                      ? 'bg-sky-500 border-sky-400'
-                      : 'bg-slate-800 border-slate-600';
+            const accentStyle = ACCENT_STYLES[row.accent];
+            const iconBoxClass = isChecked
+              ? accentStyle.iconOn
+              : 'bg-slate-800/80 border-slate-700 text-slate-400';
+            const trackClass = isChecked
+              ? accentStyle.trackOn
+              : 'bg-slate-800 border-slate-600';
 
             return (
               <div

@@ -11,6 +11,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import {
   collectMaintenanceRowsForDay,
@@ -325,16 +326,31 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           spHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
                         }`}
                       >
-                        <svg
+                        <AirplaneIcon
                           className="w-4 h-4 shrink-0 rotate-45"
-                          viewBox="0 0 24 24"
-                          fill="currentColor"
-                          aria-hidden="true"
                           style={{ color: spHl ? hlTextColor : '#7DD3FC' }}
-                        >
-                          <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
-                        </svg>
+                        />
                         <span>{spDisplay}</span>
+                      </div>
+                    );
+
+                    const actionBadgesEl = (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {hasChanges && hlColor && (
+                          <span
+                            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
+                            style={{
+                              backgroundColor: `${hlColor}26`,
+                              color: hlTextColor,
+                              border: `1px solid ${hlColor}66`,
+                            }}
+                          >
+                            Zmiana
+                          </span>
+                        )}
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-sky-300">
+                          ✎ Edytuj
+                        </span>
                       </div>
                     );
 
@@ -447,25 +463,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                 >
                                   {(f.crew || '').trim() || '–'}
                                 </span>
-                                {!taskText && (
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    {hasChanges && hlColor && (
-                                      <span
-                                        className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
-                                        style={{
-                                          backgroundColor: `${hlColor}26`,
-                                          color: hlTextColor,
-                                          border: `1px solid ${hlColor}66`,
-                                        }}
-                                      >
-                                        Zmiana
-                                      </span>
-                                    )}
-                                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-sky-300">
-                                      ✎ Edytuj
-                                    </span>
-                                  </div>
-                                )}
+                                {!taskText && actionBadgesEl}
                               </div>
                             </div>
 
@@ -490,23 +488,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                   >
                                     {taskText}
                                   </span>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    {hasChanges && hlColor && (
-                                      <span
-                                        className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
-                                        style={{
-                                          backgroundColor: `${hlColor}26`,
-                                          color: hlTextColor,
-                                          border: `1px solid ${hlColor}66`,
-                                        }}
-                                      >
-                                        Zmiana
-                                      </span>
-                                    )}
-                                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-sky-300">
-                                      ✎ Edytuj
-                                    </span>
-                                  </div>
+                                  {actionBadgesEl}
                                 </div>
                               </div>
                             )}
@@ -674,14 +656,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                   <div className="grid grid-cols-2 gap-2 items-center">
                                     <div className="flex items-center gap-1.5 min-w-0">
                                       <div className="inline-flex items-center gap-1 shrink-0">
-                                        <svg
-                                          className="w-3.5 h-3.5 shrink-0 rotate-45 text-teal-300"
-                                          viewBox="0 0 24 24"
-                                          fill="currentColor"
-                                          aria-hidden="true"
-                                        >
-                                          <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
-                                        </svg>
+                                        <AirplaneIcon className="w-3.5 h-3.5 shrink-0 rotate-45 text-teal-300" />
                                         <span
                                           data-testid="maint-aircraft-number"
                                           className="text-sm font-extrabold tracking-wide text-teal-100 leading-none"

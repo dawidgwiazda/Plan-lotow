@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildArchiveEntryFromDay,
   cleanBackupSp,
   computeScheduleSubtitle,
+  createScheduleDayFromArchive,
   createUniqueId,
   diffIsoDays,
   emptyHighlightTargets,
@@ -319,5 +321,85 @@ test('moveFlightBetweenDays categorically clears flight maintenance and never tr
   assert.equal(res.archive['2026-12-08']?.flights[0].preFlightService, '');
   assert.equal(res.archive['2026-12-08']?.flights[0].postFlightService, '');
 });
+
+test('createScheduleDayFromArchive and buildArchiveEntryFromDay round-trip flights, maintenance, and hidden aircraft', () => {
+  const sampleFlight = {
+    id: 'fl_rt',
+    sp: '015',
+    reserveSp: '017',
+    startTime: '08:30',
+    endTime: '11:30',
+    route: 'Kraków – Gdańsk',
+    task: 'Lot treningowy',
+    crew: 'Kowalski, Nowak',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+
+  const entry = buildArchiveEntryFromDay(
+    {
+      date: '2026-12-10',
+      flights: [sampleFlight],
+      aircraftMaintenance: { '015': { pre: 'Grabi', post: 'Krygier' } },
+      maintenanceNotes: ['  2 zmiana  ', ''],
+      hiddenMaintenanceAircraft: ['017', '017', ' '],
+    },
+    12345
+  );
+  assert.ok(entry);
+  assert.equal(entry.updatedAt, 12345);
+  assert.deepEqual(entry.maintenanceNotes, ['2 zmiana']);
+  assert.deepEqual(entry.hiddenMaintenanceAircraft, ['017']);
+
+  // Empty day returns null so archive stays clean
+  assert.equal(
+    buildArchiveEntryFromDay({
+      date: '2026-12-10',
+      flights: [],
+      aircraftMaintenance: {},
+      maintenanceNotes: [],
+      hiddenMaintenanceAircraft: ['017'],
+    }),
+    null
+  );
+
+  // Invalid date returns null
+  assert.equal(
+    buildArchiveEntryFromDay({
+      date: '2026-02-30',
+      flights: [sampleFlight],
+    }),
+    null
+  );
+
+  // Recreate day from archive as independent clone
+  const archive = { '2026-12-10': entry };
+  const reopened = createScheduleDayFromArchive('2026-12-10', archive);
+  assert.equal(reopened.date, '2026-12-10');
+  assert.equal(reopened.flights.length, 1);
+  assert.deepEqual(reopened.aircraftMaintenance, { '015': { pre: 'Grabi', post: 'Krygier' } });
+  assert.deepEqual(reopened.maintenanceNotes, ['2 zmiana']);
+  assert.deepEqual(reopened.hiddenMaintenanceAircraft, ['017']);
+
+  // Mutating reopened copy never mutates archive
+  reopened.flights[0].sp = '999';
+  assert.equal(archive['2026-12-10'].flights[0].sp, '015');
+});
+
+test('mergeDaysByDate safely ignores null and malformed day entries from corrupted storage', () => {
+  const malformed = [null, undefined, 'bad', 42] as unknown as Parameters<typeof mergeDaysByDate>[0];
+  assert.deepEqual(mergeDaysByDate(malformed), []);
+
+  const mixed = [
+    null,
+    { id: 'd_ok', date: '2026-12-11', flights: [], hiddenMaintenanceAircraft: ['020'] },
+    undefined,
+  ] as unknown as Parameters<typeof mergeDaysByDate>[0];
+  const merged = mergeDaysByDate(mixed);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].date, '2026-12-11');
+  assert.deepEqual(merged[0].hiddenMaintenanceAircraft, ['020']);
+});
+
 
 

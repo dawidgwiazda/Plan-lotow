@@ -25,6 +25,15 @@ export const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastWidthRef = useRef<number>(0);
+  const borderYRef = useRef<number | null>(null);
+
+  const measureBorderY = useCallback((el: HTMLTextAreaElement): number => {
+    const computed = window.getComputedStyle(el);
+    const borderY =
+      (parseFloat(computed.borderTopWidth) || 0) + (parseFloat(computed.borderBottomWidth) || 0);
+    borderYRef.current = borderY;
+    return borderY;
+  }, []);
 
   const adjustHeight = useCallback(() => {
     const el = textareaRef.current;
@@ -33,10 +42,8 @@ export const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
     const scrollContainer = el.closest('[data-scroll-container]') as HTMLElement | null;
     const savedScrollTop = scrollContainer ? scrollContainer.scrollTop : null;
 
+    const borderY = borderYRef.current ?? measureBorderY(el);
     el.style.height = 'auto';
-    const computed = window.getComputedStyle(el);
-    const borderY =
-      (parseFloat(computed.borderTopWidth) || 0) + (parseFloat(computed.borderBottomWidth) || 0);
     const nextHeight = Math.max(minHeightPx, Math.ceil(el.scrollHeight + borderY));
 
     el.style.height = `${nextHeight}px`;
@@ -45,7 +52,7 @@ export const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
     if (scrollContainer && savedScrollTop !== null && scrollContainer.scrollTop !== savedScrollTop) {
       scrollContainer.scrollTop = savedScrollTop;
     }
-  }, [minHeightPx]);
+  }, [minHeightPx, measureBorderY]);
 
   useLayoutEffect(() => {
     adjustHeight();
@@ -56,12 +63,21 @@ export const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
     if (!el) return;
 
     lastWidthRef.current = el.clientWidth;
+    measureBorderY(el);
 
-    const handleResize = () => {
-      adjustHeight();
+    let rafId: number | null = null;
+    const scheduleAdjust = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (textareaRef.current) {
+          measureBorderY(textareaRef.current);
+          adjustHeight();
+        }
+      });
     };
 
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', scheduleAdjust);
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
@@ -69,17 +85,18 @@ export const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
         const currentWidth = el.clientWidth;
         if (currentWidth > 0 && currentWidth !== lastWidthRef.current) {
           lastWidthRef.current = currentWidth;
-          adjustHeight();
+          scheduleAdjust();
         }
       });
       observer.observe(el);
     }
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleAdjust);
       observer?.disconnect();
     };
-  }, [adjustHeight]);
+  }, [adjustHeight, measureBorderY]);
 
   return (
     <textarea

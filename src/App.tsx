@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Image as ImageIcon, List, Settings } from 'lucide-react';
+import { AirplaneIcon } from './components/AirplaneIcon';
 import { CalendarTab } from './components/CalendarTab';
 import { ConfirmModal } from './components/ConfirmModal';
 import { FlightModal } from './components/FlightModal';
@@ -20,15 +21,15 @@ import { renderScheduleCanvas } from './lib/canvasRenderer';
 import {
   cloneAircraftMaintenance,
   hasAnyDayMaintenanceData,
-  sanitizeAircraftMaintenance,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './lib/maintenance';
 import { buildSharePlanText, getPlanFilename, getPngFilename } from './lib/planCodec';
 import {
-  cloneFlights,
+  buildArchiveEntryFromDay,
   computeScheduleSubtitle,
+  createScheduleDayFromArchive,
   createUniqueId,
   findNextEmptyArchiveDate,
   formatDayHeaderLabel,
@@ -88,13 +89,16 @@ function loadInitialState(): ScheduleState {
     if (raw) {
       const parsed = JSON.parse(raw) as ScheduleState;
       if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) {
-        return {
-          showSingleDayHeader: Boolean(parsed.showSingleDayHeader),
-          days: mergeDaysByDate(parsed.days),
-          statuses: Array.isArray(parsed.statuses)
-            ? parsed.statuses.map((s) => String(s ?? '').trim()).filter(Boolean)
-            : [],
-        };
+        const mergedDays = mergeDaysByDate(parsed.days);
+        if (mergedDays.length > 0) {
+          return {
+            showSingleDayHeader: Boolean(parsed.showSingleDayHeader),
+            days: mergedDays,
+            statuses: Array.isArray(parsed.statuses)
+              ? parsed.statuses.map((s) => String(s ?? '').trim()).filter(Boolean)
+              : [],
+          };
+        }
       }
     }
   } catch {
@@ -117,19 +121,8 @@ function loadInitialArchive(initialState: ScheduleState): ArchiveMap {
   }
   const seeded: ArchiveMap = {};
   initialState.days.forEach((d) => {
-    const notes = sanitizeMaintenanceNotes(d.maintenanceNotes);
-    const aircraftMaint = sanitizeAircraftMaintenance(d.aircraftMaintenance);
-    const hiddenAircraft = sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft);
-    if (d.date && (d.flights.length > 0 || hasAnyDayMaintenanceData(d))) {
-      seeded[d.date] = {
-        date: d.date,
-        flights: cloneFlights(d.flights),
-        aircraftMaintenance: aircraftMaint,
-        maintenanceNotes: notes,
-        hiddenMaintenanceAircraft: hiddenAircraft,
-        updatedAt: Date.now(),
-      };
-    }
+    const entry = buildArchiveEntryFromDay(d);
+    if (entry) seeded[d.date] = entry;
   });
   safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(seeded));
   return seeded;
@@ -269,18 +262,9 @@ export default function App() {
           const next = { ...prev };
           nextState.days.forEach((d) => {
             if (!d.date) return;
-            const notes = sanitizeMaintenanceNotes(d.maintenanceNotes);
-            const aircraftMaint = sanitizeAircraftMaintenance(d.aircraftMaintenance);
-            const hiddenAircraft = sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft);
-            if (d.flights.length > 0 || hasAnyDayMaintenanceData(d)) {
-              next[d.date] = {
-                date: d.date,
-                flights: cloneFlights(d.flights),
-                aircraftMaintenance: aircraftMaint,
-                maintenanceNotes: notes,
-                hiddenMaintenanceAircraft: hiddenAircraft,
-                updatedAt: Date.now(),
-              };
+            const entry = buildArchiveEntryFromDay(d);
+            if (entry) {
+              next[d.date] = entry;
             } else if (allowEmptyRemoval && next[d.date]) {
               delete next[d.date];
             }
@@ -334,16 +318,9 @@ export default function App() {
           : [];
     if (datesToOpen.length === 0) return;
 
-    const nextDays: ScheduleDay[] = datesToOpen.map((isoDate) => ({
-      id: createUniqueId('day'),
-      date: isoDate,
-      flights: cloneFlights(archive[isoDate]?.flights),
-      aircraftMaintenance: cloneAircraftMaintenance(archive[isoDate]?.aircraftMaintenance),
-      maintenanceNotes: sanitizeMaintenanceNotes(archive[isoDate]?.maintenanceNotes),
-      hiddenMaintenanceAircraft: sanitizeHiddenMaintenanceAircraft(
-        archive[isoDate]?.hiddenMaintenanceAircraft
-      ),
-    }));
+    const nextDays: ScheduleDay[] = datesToOpen.map((isoDate) =>
+      createScheduleDayFromArchive(isoDate, archive)
+    );
     persistState(
       { ...state, days: nextDays, statuses: resolveStatusesForDays(statusHistory, nextDays) },
       false
@@ -418,22 +395,8 @@ export default function App() {
 
   const handleOpenSingleDay = (isoDate: string, targetTab: 'flights' | 'preview') => {
     setCalSelectionPending(false);
-    const flightsCopy = cloneFlights(archive[isoDate]?.flights);
-    const aircraftMaintCopy = cloneAircraftMaintenance(archive[isoDate]?.aircraftMaintenance);
-    const notesCopy = sanitizeMaintenanceNotes(archive[isoDate]?.maintenanceNotes);
-    const hiddenCopy = sanitizeHiddenMaintenanceAircraft(
-      archive[isoDate]?.hiddenMaintenanceAircraft
-    );
-    const nextDays: ScheduleDay[] = [
-      {
-        id: createUniqueId('day'),
-        date: isoDate,
-        flights: flightsCopy,
-        aircraftMaintenance: aircraftMaintCopy,
-        maintenanceNotes: notesCopy,
-        hiddenMaintenanceAircraft: hiddenCopy,
-      },
-    ];
+    const openedDay = createScheduleDayFromArchive(isoDate, archive);
+    const nextDays: ScheduleDay[] = [openedDay];
     persistState(
       { ...state, days: nextDays, statuses: resolveStatusesForDays(statusHistory, nextDays) },
       false
@@ -441,8 +404,8 @@ export default function App() {
     setActiveTab(targetTab);
     window.scrollTo({ top: 0, behavior: 'instant' });
     showToast(
-      flightsCopy.length > 0
-        ? `Otwarto ${formatDayHeaderLabel(isoDate)} (${pluralizeFlights(flightsCopy.length)}).`
+      openedDay.flights.length > 0
+        ? `Otwarto ${formatDayHeaderLabel(isoDate)} (${pluralizeFlights(openedDay.flights.length)}).`
         : `Otwarto pusty dzień: ${formatDayHeaderLabel(isoDate)}.`,
       'success'
     );
@@ -455,16 +418,9 @@ export default function App() {
       return;
     }
     const sorted = [...calMultiDates].sort();
-    const nextDays: ScheduleDay[] = sorted.map((isoDate) => ({
-      id: createUniqueId('day'),
-      date: isoDate,
-      flights: cloneFlights(archive[isoDate]?.flights),
-      aircraftMaintenance: cloneAircraftMaintenance(archive[isoDate]?.aircraftMaintenance),
-      maintenanceNotes: sanitizeMaintenanceNotes(archive[isoDate]?.maintenanceNotes),
-      hiddenMaintenanceAircraft: sanitizeHiddenMaintenanceAircraft(
-        archive[isoDate]?.hiddenMaintenanceAircraft
-      ),
-    }));
+    const nextDays: ScheduleDay[] = sorted.map((isoDate) =>
+      createScheduleDayFromArchive(isoDate, archive)
+    );
     persistState(
       { ...state, days: nextDays, statuses: resolveStatusesForDays(statusHistory, nextDays) },
       false
@@ -519,32 +475,17 @@ export default function App() {
     const nextDate = maxIso ? parseIsoDate(maxIso) : new Date();
     nextDate.setDate(nextDate.getDate() + 1);
     const nextIso = toIsoDate(nextDate);
-    const loadedFlights = cloneFlights(archive[nextIso]?.flights);
-    const loadedAircraftMaint = cloneAircraftMaintenance(archive[nextIso]?.aircraftMaintenance);
-    const loadedNotes = sanitizeMaintenanceNotes(archive[nextIso]?.maintenanceNotes);
-    const loadedHiddenAircraft = sanitizeHiddenMaintenanceAircraft(
-      archive[nextIso]?.hiddenMaintenanceAircraft
-    );
+    const addedDay = createScheduleDayFromArchive(nextIso, archive);
 
-    const nextDays = [
-      ...state.days,
-      {
-        id: createUniqueId('day'),
-        date: nextIso,
-        flights: loadedFlights,
-        aircraftMaintenance: loadedAircraftMaint,
-        maintenanceNotes: loadedNotes,
-        hiddenMaintenanceAircraft: loadedHiddenAircraft,
-      },
-    ].sort((a, b) => a.date.localeCompare(b.date));
+    const nextDays = [...state.days, addedDay].sort((a, b) => a.date.localeCompare(b.date));
 
     persistState(
       { ...state, days: nextDays, statuses: resolveStatusesForDays(statusHistory, nextDays) },
       false
     );
     showToast(
-      loadedFlights.length > 0
-        ? `Dodano dzień z archiwum (${pluralizeFlights(loadedFlights.length)}).`
+      addedDay.flights.length > 0
+        ? `Dodano dzień z archiwum (${pluralizeFlights(addedDay.flights.length)}).`
         : 'Dodano kolejny dzień do harmonogramu.',
       'success'
     );
@@ -561,18 +502,11 @@ export default function App() {
     }
 
     const oldIso = currentDay.date;
-    const targetArchiveFlights = archive[newIso]?.flights ?? [];
-    const targetArchiveAircraftMaint = cloneAircraftMaintenance(
-      archive[newIso]?.aircraftMaintenance
-    );
-    const targetArchiveNotes = sanitizeMaintenanceNotes(archive[newIso]?.maintenanceNotes);
-    const targetArchiveHiddenAircraft = sanitizeHiddenMaintenanceAircraft(
-      archive[newIso]?.hiddenMaintenanceAircraft
-    );
+    const targetDayFromArchive = createScheduleDayFromArchive(newIso, archive);
     const currentHasMaint = hasAnyDayMaintenanceData(currentDay);
 
     // Prevent silently overwriting another archived day when moving a day that already has flights
-    if (currentDay.flights.length > 0 && targetArchiveFlights.length > 0) {
+    if (currentDay.flights.length > 0 && targetDayFromArchive.flights.length > 0) {
       showToast(
         `Dzień ${formatDayHeaderLabel(newIso)} ma już zapisane loty w archiwum — zmień datę z Kalendarza lub usuń tamte loty.`,
         'error'
@@ -587,16 +521,15 @@ export default function App() {
       .map((d) => {
         if (d.id !== dayId) return d;
         if (d.flights.length === 0) {
-          if (targetArchiveFlights.length > 0 || hasAnyDayMaintenanceData(archive[newIso])) {
+          if (
+            targetDayFromArchive.flights.length > 0 ||
+            hasAnyDayMaintenanceData(archive[newIso])
+          ) {
             loadedFromArchive = true;
           }
           return {
-            ...d,
-            date: newIso,
-            flights: cloneFlights(targetArchiveFlights),
-            aircraftMaintenance: targetArchiveAircraftMaint,
-            maintenanceNotes: targetArchiveNotes,
-            hiddenMaintenanceAircraft: targetArchiveHiddenAircraft,
+            ...targetDayFromArchive,
+            id: d.id,
           };
         }
         // Categorically block carrying maintenance across different calendar dates
@@ -608,12 +541,9 @@ export default function App() {
         });
         movedFlightsToNewDate = true;
         return {
-          ...d,
-          date: newIso,
+          ...targetDayFromArchive,
+          id: d.id,
           flights: strippedFlights,
-          aircraftMaintenance: targetArchiveAircraftMaint,
-          maintenanceNotes: targetArchiveNotes,
-          hiddenMaintenanceAircraft: targetArchiveHiddenAircraft,
         };
       })
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -627,20 +557,9 @@ export default function App() {
         const next = { ...prev };
         if (oldIso && oldIso !== newIso) delete next[oldIso];
         const movedDay = nextDays.find((d) => d.id === dayId);
-        const movedNotes = sanitizeMaintenanceNotes(movedDay?.maintenanceNotes);
-        const movedAircraftMaint = sanitizeAircraftMaintenance(movedDay?.aircraftMaintenance);
-        const movedHiddenAircraft = sanitizeHiddenMaintenanceAircraft(
-          movedDay?.hiddenMaintenanceAircraft
-        );
-        if (movedDay && (movedDay.flights.length > 0 || hasAnyDayMaintenanceData(movedDay))) {
-          next[newIso] = {
-            date: newIso,
-            flights: cloneFlights(movedDay.flights),
-            aircraftMaintenance: movedAircraftMaint,
-            maintenanceNotes: movedNotes,
-            hiddenMaintenanceAircraft: movedHiddenAircraft,
-            updatedAt: Date.now(),
-          };
+        const archivedMoved = movedDay ? buildArchiveEntryFromDay(movedDay) : null;
+        if (archivedMoved) {
+          next[newIso] = archivedMoved;
         }
         safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(next));
         return next;
@@ -1193,9 +1112,7 @@ export default function App() {
         <div className="max-w-xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
-              </svg>
+              <AirplaneIcon className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h1 className="text-base font-extrabold tracking-tight text-white truncate">
@@ -1269,9 +1186,12 @@ export default function App() {
             swapHeaderOrder={settings.swapHeaderOrder}
             showMaintenance={settings.showMaintenance}
             onAddNextDay={handleAddNextDay}
-            onOpenFlightModal={(dayId, flightId = null) =>
-              setFlightModalCtx({ dayId: dayId || state.days[0].id, flightId: flightId ?? null })
-            }
+            onOpenFlightModal={(dayId, flightId = null) => {
+              const resolvedDayId = dayId || state.days[0]?.id;
+              if (resolvedDayId) {
+                setFlightModalCtx({ dayId: resolvedDayId, flightId: flightId ?? null });
+              }
+            }}
             onOpenImportPlanModal={handleOpenImportPlanModal}
             onUpdateDayDate={handleUpdateDayDate}
             onDeleteDay={handleDeleteDay}

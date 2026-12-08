@@ -13,6 +13,7 @@ import {
   HIGHLIGHT_TARGETS,
   PL_DAYS,
   PL_MONTHS_GEN,
+  type ArchiveEntry,
   type ArchiveMap,
   type Flight,
   type HighlightColor,
@@ -245,9 +246,53 @@ export function findNextEmptyArchiveDate(startIso: string, archive: ArchiveMap, 
   return baseIso;
 }
 
+export function createScheduleDayFromArchive(isoDate: string, archive: ArchiveMap): ScheduleDay {
+  const entry = archive[isoDate];
+  return {
+    id: createUniqueId('day'),
+    date: isValidIsoDate(isoDate) ? isoDate : toIsoDate(new Date()),
+    flights: cloneFlights(entry?.flights),
+    aircraftMaintenance: cloneAircraftMaintenance(entry?.aircraftMaintenance),
+    maintenanceNotes: sanitizeMaintenanceNotes(entry?.maintenanceNotes),
+    hiddenMaintenanceAircraft: sanitizeHiddenMaintenanceAircraft(entry?.hiddenMaintenanceAircraft),
+  };
+}
+
+export function buildArchiveEntryFromDay(
+  day: Pick<
+    ScheduleDay,
+    'date' | 'flights' | 'aircraftMaintenance' | 'maintenanceNotes' | 'hiddenMaintenanceAircraft'
+  >,
+  now: number = Date.now()
+): ArchiveEntry | null {
+  if (!isValidIsoDate(day.date)) return null;
+  const flights = cloneFlights(day.flights);
+  const aircraftMaintenance = sanitizeAircraftMaintenance(day.aircraftMaintenance);
+  const maintenanceNotes = sanitizeMaintenanceNotes(day.maintenanceNotes);
+  const hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft(
+    day.hiddenMaintenanceAircraft
+  );
+  if (
+    flights.length === 0 &&
+    maintenanceNotes.length === 0 &&
+    Object.keys(aircraftMaintenance).length === 0
+  ) {
+    return null;
+  }
+  return {
+    date: day.date,
+    flights,
+    aircraftMaintenance,
+    maintenanceNotes,
+    hiddenMaintenanceAircraft,
+    updatedAt: now,
+  };
+}
+
 export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
   const byDate = new Map<string, ScheduleDay>();
   for (const day of days) {
+    if (!day || typeof day !== 'object') continue;
     const iso = isValidIsoDate(day.date) ? day.date : toIsoDate(new Date());
     const notes = sanitizeMaintenanceNotes(day.maintenanceNotes);
     const aircraftMaint = sanitizeAircraftMaintenance(day.aircraftMaintenance);
@@ -360,41 +405,23 @@ export function moveFlightBetweenDays(
   const nextDays: ScheduleDay[] = days.map((d) => {
     if (d.id === sourceDayId) {
       const remaining = d.flights.filter((f) => f.id !== flightId);
-      const sourceNotes = sanitizeMaintenanceNotes(d.maintenanceNotes);
-      const sourceAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
-      const sourceHiddenAircraft = sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft);
-      if (
-        remaining.length > 0 ||
-        sourceNotes.length > 0 ||
-        Object.keys(sourceAircraftMaint).length > 0
-      ) {
-        nextArchive[d.date] = {
-          date: d.date,
-          flights: cloneFlights(remaining),
-          aircraftMaintenance: sourceAircraftMaint,
-          maintenanceNotes: sourceNotes,
-          hiddenMaintenanceAircraft: sourceHiddenAircraft,
-          updatedAt: now,
-        };
+      const updatedSourceDay: ScheduleDay = { ...d, flights: remaining };
+      const archivedSource = buildArchiveEntryFromDay(updatedSourceDay, now);
+      if (archivedSource) {
+        nextArchive[d.date] = archivedSource;
       } else {
         delete nextArchive[d.date];
       }
-      return { ...d, flights: remaining };
+      return updatedSourceDay;
     }
     if (d.date === targetDate) {
       const updatedFlights = [...d.flights.filter((f) => f.id !== flightId), movedFlight];
-      const targetNotes = sanitizeMaintenanceNotes(d.maintenanceNotes);
-      const targetAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
-      const targetHiddenAircraft = sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft);
-      nextArchive[targetDate] = {
-        date: targetDate,
-        flights: cloneFlights(updatedFlights),
-        aircraftMaintenance: targetAircraftMaint,
-        maintenanceNotes: targetNotes,
-        hiddenMaintenanceAircraft: targetHiddenAircraft,
-        updatedAt: now,
-      };
-      return { ...d, flights: updatedFlights };
+      const updatedTargetDay: ScheduleDay = { ...d, flights: updatedFlights };
+      const archivedTarget = buildArchiveEntryFromDay(updatedTargetDay, now);
+      if (archivedTarget) {
+        nextArchive[targetDate] = archivedTarget;
+      }
+      return updatedTargetDay;
     }
     return d;
   });
@@ -404,19 +431,19 @@ export function moveFlightBetweenDays(
     const existingArchived = cloneFlights(existingEntry?.flights).filter(
       (f) => f.id !== flightId
     );
-    const existingNotes = sanitizeMaintenanceNotes(existingEntry?.maintenanceNotes);
-    const existingAircraftMaint = cloneAircraftMaintenance(existingEntry?.aircraftMaintenance);
-    const existingHiddenAircraft = sanitizeHiddenMaintenanceAircraft(
-      existingEntry?.hiddenMaintenanceAircraft
+    const archivedTarget = buildArchiveEntryFromDay(
+      {
+        date: targetDate,
+        flights: [...existingArchived, movedFlight],
+        aircraftMaintenance: existingEntry?.aircraftMaintenance,
+        maintenanceNotes: existingEntry?.maintenanceNotes,
+        hiddenMaintenanceAircraft: existingEntry?.hiddenMaintenanceAircraft,
+      },
+      now
     );
-    nextArchive[targetDate] = {
-      date: targetDate,
-      flights: [...existingArchived, movedFlight],
-      aircraftMaintenance: existingAircraftMaint,
-      maintenanceNotes: existingNotes,
-      hiddenMaintenanceAircraft: existingHiddenAircraft,
-      updatedAt: now,
-    };
+    if (archivedTarget) {
+      nextArchive[targetDate] = archivedTarget;
+    }
   }
 
   return {

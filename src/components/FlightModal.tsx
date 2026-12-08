@@ -62,6 +62,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   const [highlightOpen, setHighlightOpen] = useState(false);
   const startInputRef = useRef<HTMLInputElement | null>(null);
   const endInputRef = useRef<HTMLInputElement | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -105,6 +106,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     setClockField(null);
     setManualField(null);
     setHighlightOpen(false);
+    submittingRef.current = false;
     // Intentionally exclude `days` so external re-renders never wipe unsaved modal edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialDayId, editingFlight]);
@@ -130,6 +132,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     const sp = (spSelect === '__custom__' ? spCustom : spSelect).trim();
     const reserveSp = cleanBackupSp(resSelect === '__custom__' ? resCustom : resSelect);
     const trimmedRoute = route.trim();
@@ -140,9 +143,11 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       return;
     }
 
-    const resolvedDayId = targetDayId || days[0]?.id;
+    const resolvedDayId =
+      days.some((d) => d.id === targetDayId) ? targetDayId : (days[0]?.id ?? '');
     if (!resolvedDayId) return;
 
+    submittingRef.current = true;
     const flightObj: Flight = {
       id: editingFlight?.id || createUniqueId('fl'),
       sp: sp || '---',
