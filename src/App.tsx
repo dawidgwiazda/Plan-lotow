@@ -20,7 +20,9 @@ import {
 import { renderScheduleCanvas } from './lib/canvasRenderer';
 import {
   cloneAircraftMaintenance,
+  hasAircraftMaintenanceContent,
   hasAnyDayMaintenanceData,
+  removeMaintenanceShiftSlot,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
   stripFlightService,
@@ -231,6 +233,10 @@ export default function App() {
     spLabel: string;
     routeSummary: string;
   } | null>(null);
+  const [pendingDismissAircraft, setPendingDismissAircraft] = useState<{
+    dayId: string;
+    sp: string;
+  } | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
@@ -287,7 +293,8 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (pendingDeleteFlight) setPendingDeleteFlight(null);
+      if (pendingDismissAircraft) setPendingDismissAircraft(null);
+      else if (pendingDeleteFlight) setPendingDeleteFlight(null);
       else if (moveFlightCtx) setMoveFlightCtx(null);
       else if (flightModalCtx) setFlightModalCtx(null);
       else if (shareModalOpen) setShareModalOpen(false);
@@ -298,6 +305,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    pendingDismissAircraft,
     pendingDeleteFlight,
     moveFlightCtx,
     flightModalCtx,
@@ -711,14 +719,9 @@ export default function App() {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
       const prevMap = cloneAircraftMaintenance(d.aircraftMaintenance);
-      const prevEntry = prevMap[sp] || { pre: '', post: '', shift2: '', shift2Time: '' };
+      const prevEntry = prevMap[sp] || { pre: '', post: '' };
       const nextEntry = { ...prevEntry, [field]: value };
-      const hasAnyValue =
-        nextEntry.pre.trim().length > 0 ||
-        nextEntry.post.trim().length > 0 ||
-        (nextEntry.shift2 || '').trim().length > 0 ||
-        (nextEntry.shift2Time || '').trim().length > 0;
-      if (!hasAnyValue) {
+      if (!hasAircraftMaintenanceContent(nextEntry)) {
         delete prevMap[sp];
       } else {
         prevMap[sp] = nextEntry;
@@ -728,7 +731,22 @@ export default function App() {
     persistState({ ...state, days: nextDays }, true, true);
   };
 
-  const handleDismissMaintenanceAircraft = (dayId: string, sp: string) => {
+  const handleRemoveMaintenanceShift = (dayId: string, sp: string, shiftNumber: 3 | 4) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const prevMap = cloneAircraftMaintenance(d.aircraftMaintenance);
+      const updated = removeMaintenanceShiftSlot(prevMap[sp], shiftNumber);
+      if (!updated) {
+        delete prevMap[sp];
+      } else {
+        prevMap[sp] = updated;
+      }
+      return { ...d, aircraftMaintenance: prevMap };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const executeDismissMaintenanceAircraft = (dayId: string, sp: string) => {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
       const nextHidden = sanitizeHiddenMaintenanceAircraft([
@@ -744,6 +762,23 @@ export default function App() {
       };
     });
     persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleRequestDismissMaintenanceAircraft = (dayId: string, sp: string) => {
+    const targetDay = state.days.find((d) => d.id === dayId);
+    const entry = targetDay?.aircraftMaintenance?.[sp];
+    if (hasAircraftMaintenanceContent(entry)) {
+      setPendingDismissAircraft({ dayId, sp });
+      return;
+    }
+    executeDismissMaintenanceAircraft(dayId, sp);
+  };
+
+  const handleConfirmDismissMaintenanceAircraft = () => {
+    if (!pendingDismissAircraft) return;
+    const { dayId, sp } = pendingDismissAircraft;
+    setPendingDismissAircraft(null);
+    executeDismissMaintenanceAircraft(dayId, sp);
   };
 
   const handleRestoreMaintenanceAircraft = (dayId: string, sp: string) => {
@@ -1204,7 +1239,8 @@ export default function App() {
             onMoveFlight={handleMoveFlight}
             onOpenMoveFlightModal={(dayId, flightId) => setMoveFlightCtx({ dayId, flightId })}
             onUpdateAircraftMaintenance={handleUpdateAircraftMaintenance}
-            onDismissMaintenanceAircraft={handleDismissMaintenanceAircraft}
+            onRemoveMaintenanceShift={handleRemoveMaintenanceShift}
+            onDismissMaintenanceAircraft={handleRequestDismissMaintenanceAircraft}
             onRestoreMaintenanceAircraft={handleRestoreMaintenanceAircraft}
             onAddMaintenanceNote={handleAddMaintenanceNote}
             onUpdateMaintenanceNote={handleUpdateMaintenanceNote}
@@ -1343,6 +1379,29 @@ export default function App() {
         confirmLabel="Usuń lot"
         onCancel={() => setPendingDeleteFlight(null)}
         onConfirm={handleExecuteDeleteFlight}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingDismissAircraft)}
+        title={
+          pendingDismissAircraft
+            ? `Zamknąć okno obsługi SP ${pendingDismissAircraft.sp}?`
+            : 'Zamknąć okno obsługi?'
+        }
+        description={
+          pendingDismissAircraft ? (
+            <>
+              Dla samolotu{' '}
+              <span className="text-white font-bold">{pendingDismissAircraft.sp}</span> zostały już
+              wpisane dane obsługi. Zamknięcie ukryje kartę i wyczyści wpisane nazwiska.
+            </>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Zamknij okno"
+        onCancel={() => setPendingDismissAircraft(null)}
+        onConfirm={handleConfirmDismissMaintenanceAircraft}
       />
 
       <ShareModal

@@ -8,15 +8,36 @@ import type {
   AircraftMaintenanceMap,
   Flight,
   HighlightColor,
+  MaintenanceShiftNumber,
+  MaintenanceShiftRoman,
   ScheduleDay,
 } from './types';
+
+export interface MaintenanceShiftSpec {
+  shiftNumber: MaintenanceShiftNumber;
+  roman: MaintenanceShiftRoman;
+  namesField: 'shift2' | 'shift3' | 'shift4';
+  timeField: 'shift2Time' | 'shift3Time' | 'shift4Time';
+}
+
+export const MAINTENANCE_SHIFT_SPECS: readonly MaintenanceShiftSpec[] = [
+  { shiftNumber: 2, roman: 'II', namesField: 'shift2', timeField: 'shift2Time' },
+  { shiftNumber: 3, roman: 'III', namesField: 'shift3', timeField: 'shift3Time' },
+  { shiftNumber: 4, roman: 'IV', namesField: 'shift4', timeField: 'shift4Time' },
+] as const;
+
+export interface MaintenanceShiftItem {
+  shiftNumber: MaintenanceShiftNumber;
+  roman: MaintenanceShiftRoman;
+  names: string;
+  time?: string;
+}
 
 export interface MaintenanceRowItem {
   kind: 'flight' | 'note';
   spPrefix?: string;
   text: string;
-  shift2Text?: string;
-  shift2Time?: string;
+  shifts?: MaintenanceShiftItem[];
   highlightColor: HighlightColor;
 }
 
@@ -27,6 +48,74 @@ export interface MaintenanceDaySection {
 
 export function normalizeServiceField(val: unknown): string {
   return String(val ?? '').trim();
+}
+
+export function hasAircraftMaintenanceContent(
+  entry?: AircraftMaintenanceEntry | null
+): boolean {
+  if (!entry || typeof entry !== 'object') return false;
+  if (normalizeServiceField(entry.pre).length > 0) return true;
+  if (normalizeServiceField(entry.post).length > 0) return true;
+  for (const spec of MAINTENANCE_SHIFT_SPECS) {
+    if (normalizeServiceField(entry[spec.namesField]).length > 0) return true;
+    if (normalizeServiceField(entry[spec.timeField]).length > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the minimum number of moon-shift rows (1..3 corresponding to II, II–III, II–IV)
+ * that must be displayed for an aircraft so no saved shift data is hidden.
+ */
+export function getRequiredShiftRowCount(entry?: AircraftMaintenanceEntry | null): 1 | 2 | 3 {
+  if (!entry || typeof entry !== 'object') return 1;
+  if (
+    normalizeServiceField(entry.shift4).length > 0 ||
+    normalizeServiceField(entry.shift4Time).length > 0
+  ) {
+    return 3;
+  }
+  if (
+    normalizeServiceField(entry.shift3).length > 0 ||
+    normalizeServiceField(entry.shift3Time).length > 0
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+/**
+ * Removes an extra shift slot (III or IV) from an aircraft maintenance entry.
+ * If Shift III is removed, any Shift IV data shifts up to Shift III so numbering stays sequential.
+ * Returns undefined when the resulting entry has no remaining content.
+ */
+export function removeMaintenanceShiftSlot(
+  entry: AircraftMaintenanceEntry | undefined,
+  shiftNumber: 3 | 4
+): AircraftMaintenanceEntry | undefined {
+  if (!entry) return undefined;
+  const next: AircraftMaintenanceEntry = {
+    pre: String(entry.pre ?? ''),
+    post: String(entry.post ?? ''),
+  };
+  const shift2 = String(entry.shift2 ?? '');
+  const shift2Time = String(entry.shift2Time ?? '');
+  if (shift2) next.shift2 = shift2;
+  if (shift2Time) next.shift2Time = shift2Time;
+
+  if (shiftNumber === 3) {
+    const promotedNames = String(entry.shift4 ?? '');
+    const promotedTime = String(entry.shift4Time ?? '');
+    if (promotedNames) next.shift3 = promotedNames;
+    if (promotedTime) next.shift3Time = promotedTime;
+  } else {
+    const shift3 = String(entry.shift3 ?? '');
+    const shift3Time = String(entry.shift3Time ?? '');
+    if (shift3) next.shift3 = shift3;
+    if (shift3Time) next.shift3Time = shift3Time;
+  }
+
+  return hasAircraftMaintenanceContent(next) ? next : undefined;
 }
 
 export function sanitizeMaintenanceNotes(raw: unknown): string[] {
@@ -63,14 +152,17 @@ export function sanitizeAircraftMaintenance(raw: unknown): AircraftMaintenanceMa
       continue;
     }
     const entry = rawVal as Record<string, unknown>;
-    const pre = normalizeServiceField(entry.pre);
-    const post = normalizeServiceField(entry.post);
-    const shift2 = normalizeServiceField(entry.shift2);
-    const shift2Time = normalizeServiceField(entry.shift2Time);
-    if (!pre && !post && !shift2 && !shift2Time) continue;
-    const normalized: AircraftMaintenanceEntry = { pre, post };
-    if (shift2) normalized.shift2 = shift2;
-    if (shift2Time) normalized.shift2Time = shift2Time;
+    const normalized: AircraftMaintenanceEntry = {
+      pre: normalizeServiceField(entry.pre),
+      post: normalizeServiceField(entry.post),
+    };
+    for (const spec of MAINTENANCE_SHIFT_SPECS) {
+      const names = normalizeServiceField(entry[spec.namesField]);
+      const time = normalizeServiceField(entry[spec.timeField]);
+      if (names) normalized[spec.namesField] = names;
+      if (time) normalized[spec.timeField] = time;
+    }
+    if (!hasAircraftMaintenanceContent(normalized)) continue;
     result[cleanedKey] = normalized;
   }
   return result;
@@ -81,14 +173,17 @@ export function cloneAircraftMaintenance(raw?: AircraftMaintenanceMap): Aircraft
   const result: AircraftMaintenanceMap = {};
   for (const [key, val] of Object.entries(raw)) {
     if (!val || typeof val !== 'object') continue;
-    const pre = String(val.pre ?? '');
-    const post = String(val.post ?? '');
-    const shift2 = String(val.shift2 ?? '');
-    const shift2Time = String(val.shift2Time ?? '');
-    if (!pre.trim() && !post.trim() && !shift2.trim() && !shift2Time.trim()) continue;
-    const cloned: AircraftMaintenanceEntry = { pre, post };
-    if (shift2) cloned.shift2 = shift2;
-    if (shift2Time) cloned.shift2Time = shift2Time;
+    const cloned: AircraftMaintenanceEntry = {
+      pre: String(val.pre ?? ''),
+      post: String(val.post ?? ''),
+    };
+    for (const spec of MAINTENANCE_SHIFT_SPECS) {
+      const names = String(val[spec.namesField] ?? '');
+      const time = String(val[spec.timeField] ?? '');
+      if (names) cloned[spec.namesField] = names;
+      if (time) cloned[spec.timeField] = time;
+    }
+    if (!hasAircraftMaintenanceContent(cloned)) continue;
     result[key] = cloned;
   }
   return result;
@@ -199,7 +294,7 @@ export function stripFlightService(flight: Flight): { flight: Flight; hadService
 /**
  * Collects all maintenance rows for a single day from the bottom Obsługi panel only
  * (never pulling legacy per-flight service fields):
- * 1) Scheduled aircraft (unique, without "Z", sorted C295 asc -> M28 asc) that have PRE and/or POST filled.
+ * 1) Scheduled aircraft (unique, without "Z", sorted C295 asc -> M28 asc) that have PRE/POST and/or Shift II–IV names filled.
  * 2) Followed by day-scoped extra manual notes (e.g. "Servicing 027", "2 zmiana: Perełka, Łach").
  */
 export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowItem[] {
@@ -213,20 +308,28 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
     const entry = maintMap[spNum];
     if (!entry) continue;
     const value = formatFlightServiceValue(entry.pre, entry.post);
-    const shift2Text = normalizeServiceField(entry.shift2);
-    const shift2Time = normalizeServiceField(entry.shift2Time);
-    if (!value && !shift2Text) continue;
+    const shifts: MaintenanceShiftItem[] = [];
+    for (const spec of MAINTENANCE_SHIFT_SPECS) {
+      const names = normalizeServiceField(entry[spec.namesField]);
+      if (!names) continue;
+      const time = normalizeServiceField(entry[spec.timeField]);
+      const item: MaintenanceShiftItem = {
+        shiftNumber: spec.shiftNumber,
+        roman: spec.roman,
+        names,
+      };
+      if (time) item.time = time;
+      shifts.push(item);
+    }
+    if (!value && shifts.length === 0) continue;
     const row: MaintenanceRowItem = {
       kind: 'flight',
       spPrefix: spNum,
       text: value,
       highlightColor: '',
     };
-    if (shift2Text) {
-      row.shift2Text = shift2Text;
-      if (shift2Time) {
-        row.shift2Time = shift2Time;
-      }
+    if (shifts.length > 0) {
+      row.shifts = shifts;
     }
     rows.push(row);
   }

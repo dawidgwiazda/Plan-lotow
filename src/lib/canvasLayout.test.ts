@@ -371,7 +371,7 @@ test('computeLayout omits dangling dayHeader blocks on multi-day views when a da
   }
 });
 
-test('computeLayout computes wrapped shift2Lines and badge metrics for PRE/POST+shift2 and shift2-only rows', () => {
+test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with aligned columns and time dividers', () => {
   const m = createMockMeasurer();
   const state: ScheduleState = {
     showSingleDayHeader: false,
@@ -388,12 +388,18 @@ test('computeLayout computes wrapped shift2Lines and badge metrics for PRE/POST+
             post: 'Nowak',
             shift2: 'Perełka, Łach, Kowalski, Wiśniewski, Zieliński, Lewandowski, Kamiński',
             shift2Time: '13:45',
+            shift3: 'Krawczyk',
+            shift3Time: '20:00',
+            shift4: 'Wójcik',
+            shift4Time: '',
           },
           '015': {
             pre: '',
             post: '',
             shift2: 'Krawczyk, Mazur',
             shift2Time: '15:30',
+            shift3: 'Bąk',
+            shift3Time: '22:00',
           },
         },
         maintenanceNotes: [],
@@ -409,22 +415,39 @@ test('computeLayout computes wrapped shift2Lines and badge metrics for PRE/POST+
     const rows = maintBlock.sections[0].rows;
     assert.equal(rows.length, 2);
 
-    // 012 has PRE/POST + multi-line wrapped shift2
+    // 012 has PRE/POST + shifts II, III, IV with aligned romanW
     assert.equal(rows[0].spPrefix, '012');
     assert.equal(rows[0].lines.length, 1);
-    assert.equal(rows[0].shift2Time, '13:45');
-    assert.ok(rows[0].shift2Badge);
-    assert.equal(rows[0].shift2Badge.moonSize, maintBlock.iconRadius * 2);
-    assert.equal(rows[0].shift2Badge.prefixText, '13:45 – ');
-    assert.ok(rows[0].shift2Badge.totalPrefixW > 80);
-    assert.ok(rows[0].shift2Lines && rows[0].shift2Lines.length >= 2);
+    assert.ok(rows[0].shifts && rows[0].shifts.length === 3);
+    const [s2, s3, s4] = rows[0].shifts;
+    assert.equal(s2.roman, 'II');
+    assert.equal(s2.time, '13:45');
+    assert.equal(s2.badge.moonSize, maintBlock.iconRadius * 2);
+    assert.equal(s2.badge.hasTime, true);
+    assert.ok(s2.badge.sepW > 0 && s2.badge.sepGapBefore > 0 && s2.badge.sepGapAfter > 0);
+    assert.equal(s2.badge.prefixText, '13:45 – ');
+    assert.ok(s2.lines.length >= 2);
 
-    // 015 has shift2-only (no PRE/POST lines)
+    assert.equal(s3.roman, 'III');
+    assert.equal(s3.badge.romanW, s2.badge.romanW, 'Multi-shift Roman column must align across rows');
+    assert.equal(s3.badge.prefixText, '20:00 – ');
+
+    assert.equal(s4.roman, 'IV');
+    assert.equal(s4.badge.hasTime, false);
+    assert.equal(s4.badge.sepW, 0);
+    assert.equal(s4.badge.prefixText, ' – ');
+    assert.deepEqual(s4.lines, ['Wójcik']);
+
+    // 015 has shifts II & III without PRE/POST
     assert.equal(rows[1].spPrefix, '015');
     assert.equal(rows[1].lines.length, 0);
-    assert.equal(rows[1].shift2Time, '15:30');
-    assert.equal(rows[1].shift2Badge?.prefixText, '15:30 – ');
-    assert.deepEqual(rows[1].shift2Lines, ['Krawczyk, Mazur']);
+    assert.ok(rows[1].shifts && rows[1].shifts.length === 2);
+    assert.equal(rows[1].shifts[0].roman, 'II');
+    assert.equal(rows[1].shifts[0].badge.prefixText, '15:30 – ');
+    assert.deepEqual(rows[1].shifts[0].lines, ['Krawczyk, Mazur']);
+    assert.equal(rows[1].shifts[1].roman, 'III');
+    assert.equal(rows[1].shifts[1].badge.prefixText, '22:00 – ');
+    assert.deepEqual(rows[1].shifts[1].lines, ['Bąk']);
   }
 });
 

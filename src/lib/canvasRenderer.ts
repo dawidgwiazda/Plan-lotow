@@ -4,6 +4,7 @@ import {
   CANVAS_FONT_STACK,
   CANVAS_HEADER_Y,
   CANVAS_MARGIN_X,
+  CANVAS_ROMAN_FONT_STACK,
   CANVAS_WIDTH,
   computeAutoFitLayout,
   computeCanvasHeaderLayout,
@@ -974,12 +975,11 @@ function drawMaintenanceSection(
       });
 
       const primaryH = row.lines.length * b.rowLineH;
-      let shift2H = 0;
+      let shiftsH = 0;
 
-      if (row.shift2Lines && row.shift2Lines.length > 0 && row.shift2Badge) {
-        const badge = row.shift2Badge;
-        const shift2TopY = rowY + (primaryH > 0 ? primaryH + b.shift2SubGap : 0);
-        let startX = textX;
+      if (row.shifts && row.shifts.length > 0) {
+        let shiftCursorY = rowY + primaryH;
+        let shiftAnchorX = textX;
 
         if (primaryH === 0 && row.kind === 'flight' && row.spPrefix) {
           const prefixToken = `${row.spPrefix} – `;
@@ -987,44 +987,82 @@ function drawMaintenanceSection(
           ctx.fillStyle = '#7DD3FC';
           ctx.textBaseline = 'top';
           ctx.textAlign = 'left';
-          ctx.fillText(prefixToken, textX, shift2TopY);
-          startX = textX + ctx.measureText(prefixToken).width;
+          ctx.fillText(prefixToken, textX, shiftCursorY);
+          shiftAnchorX = textX + ctx.measureText(prefixToken).width;
         }
 
-        // Gear-sized crescent moon in identical sky-300 color, vertically centered just like the gear
-        const moonCenterY = shift2TopY + Math.round(b.rowFontSize * 0.54);
-        drawCrescentMoonVector(
-          ctx,
-          startX,
-          moonCenterY - b.iconRadius,
-          badge.moonSize,
-          '#7DD3FC'
-        );
+        row.shifts.forEach((sh, shIdx) => {
+          if (primaryH > 0 || shIdx > 0) {
+            shiftCursorY += b.shift2SubGap;
+            shiftsH += b.shift2SubGap;
+          }
 
-        // Bold time + dash ("14:00 – " or "– ") in identical typography & color as aircraft SP number
-        const timeTextX = startX + badge.moonSize + badge.moonGap;
-        ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
-        ctx.fillStyle = '#7DD3FC';
-        ctx.textBaseline = 'top';
-        ctx.textAlign = 'left';
-        ctx.fillText(badge.prefixText, timeTextX, shift2TopY);
+          const badge = sh.badge;
+          const startX = shiftAnchorX;
 
-        // Surnames in crisp white matching PRE/POST text
-        ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
-        ctx.fillStyle = '#F8FAFC';
-        ctx.textBaseline = 'top';
-        ctx.textAlign = 'left';
+          // Gear-sized crescent moon in identical sky-300 color, vertically centered just like the gear
+          const moonCenterY = shiftCursorY + Math.round(b.rowFontSize * 0.54);
+          drawCrescentMoonVector(
+            ctx,
+            startX,
+            moonCenterY - b.iconRadius,
+            badge.moonSize,
+            '#7DD3FC'
+          );
 
-        const namesFirstLineX = startX + badge.totalPrefixW;
-        row.shift2Lines.forEach((sLine, sIdx) => {
-          const drawX = sIdx === 0 ? namesFirstLineX : textX;
-          ctx.fillText(sLine, drawX, shift2TopY + sIdx * b.rowLineH);
+          // Bold serif Roman numeral (II, III, IV) after the moon — unmistakably distinct from digits
+          const romanX = startX + badge.moonSize + badge.moonGap;
+          ctx.font = `700 ${b.rowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
+          ctx.fillStyle = '#BAE6FD';
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+          ctx.fillText(badge.roman, romanX, shiftCursorY);
+
+          let afterRomanX = romanX + badge.romanW;
+
+          // Crisp vertical hairline divider separating Roman numeral from clock time
+          if (badge.hasTime) {
+            const sepX = afterRomanX + badge.sepGapBefore + badge.sepW * 0.5;
+            const sepH = Math.round(b.rowFontSize * 0.68);
+            const sepTopY = moonCenterY - sepH * 0.5;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.5)';
+            ctx.lineWidth = badge.sepW;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(sepX, sepTopY);
+            ctx.lineTo(sepX, sepTopY + sepH);
+            ctx.stroke();
+            ctx.restore();
+            afterRomanX += badge.sepGapBefore + badge.sepW + badge.sepGapAfter;
+          }
+
+          // Bold time + dash ("14:00 – ") or dash (" – ") in identical typography & color as aircraft SP number
+          ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = '#7DD3FC';
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+          ctx.fillText(badge.prefixText, afterRomanX, shiftCursorY);
+
+          // Surnames in crisp white matching PRE/POST text
+          ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = '#F8FAFC';
+          ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
+
+          const namesFirstLineX = startX + badge.totalPrefixW;
+          sh.lines.forEach((sLine, sLineIdx) => {
+            const drawX = sLineIdx === 0 ? namesFirstLineX : shiftAnchorX;
+            ctx.fillText(sLine, drawX, shiftCursorY + sLineIdx * b.rowLineH);
+          });
+
+          const blockH = sh.lines.length * b.rowLineH;
+          shiftCursorY += blockH;
+          shiftsH += blockH;
         });
-
-        shift2H = (primaryH > 0 ? b.shift2SubGap : 0) + row.shift2Lines.length * b.rowLineH;
       }
 
-      rowY += primaryH + shift2H + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
+      rowY += primaryH + shiftsH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
     });
   });
 }

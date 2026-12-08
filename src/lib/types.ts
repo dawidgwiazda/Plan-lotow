@@ -29,14 +29,30 @@ export interface Flight {
   highlightTargets: HighlightTargets;
 }
 
+export type MaintenanceShiftNumber = 2 | 3 | 4;
+
+export type MaintenanceShiftRoman = 'II' | 'III' | 'IV';
+
 export interface AircraftMaintenanceEntry {
   pre: string;
   post: string;
   shift2?: string;
   shift2Time?: string;
+  shift3?: string;
+  shift3Time?: string;
+  shift4?: string;
+  shift4Time?: string;
 }
 
-export type AircraftMaintenanceField = 'pre' | 'post' | 'shift2' | 'shift2Time';
+export type AircraftMaintenanceField =
+  | 'pre'
+  | 'post'
+  | 'shift2'
+  | 'shift2Time'
+  | 'shift3'
+  | 'shift3Time'
+  | 'shift4'
+  | 'shift4Time';
 
 export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
 
