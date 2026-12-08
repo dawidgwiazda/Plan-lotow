@@ -26,7 +26,6 @@ interface CalendarTabProps {
   onClearMultiSelection: () => void;
   onOpenSelectedMultiDays: () => void;
   onOpenSingleDay: (isoDate: string, targetTab: 'flights' | 'preview') => void;
-  onAppendDayToPlan: (isoDate: string) => void;
   onRequestDeleteArchiveDay: (isoDate: string) => void;
   onOpenImportPlanModal: () => void;
 }
@@ -46,7 +45,6 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
   onClearMultiSelection,
   onOpenSelectedMultiDays,
   onOpenSingleDay,
-  onAppendDayToPlan,
   onRequestDeleteArchiveDay,
   onOpenImportPlanModal,
 }) => {
@@ -321,7 +319,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
             </div>
           )}
 
-          <div className={`grid ${count > 0 ? 'grid-cols-3' : 'grid-cols-2'} gap-2 pt-1`}>
+          <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
               onClick={() => onOpenSingleDay(calSelectedDate, 'flights')}
@@ -329,14 +327,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
             >
               Otwórz / Edytuj
             </button>
-            <button
-              type="button"
-              onClick={() => onAppendDayToPlan(calSelectedDate)}
-              className="min-h-[48px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-sky-500/45 text-sky-200 font-bold text-xs transition"
-            >
-              + Dołącz dzień
-            </button>
-            {count > 0 && (
+            {count > 0 ? (
               <button
                 type="button"
                 onClick={() => onOpenSingleDay(calSelectedDate, 'preview')}
@@ -344,18 +335,16 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
               >
                 Podgląd PNG
               </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenImportPlanModal}
+                className="min-h-[48px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-emerald-500/45 text-emerald-300 font-bold text-xs flex items-center justify-center transition"
+              >
+                Wczytaj plan z pliku
+              </button>
             )}
           </div>
-
-          {count === 0 && (
-            <button
-              type="button"
-              onClick={onOpenImportPlanModal}
-              className="w-full min-h-[46px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-emerald-500/45 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition"
-            >
-              <span>Wczytaj plan z pliku</span>
-            </button>
-          )}
         </div>
       )}
     </section>

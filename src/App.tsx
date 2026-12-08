@@ -436,32 +436,6 @@ export default function App() {
     );
   };
 
-  const handleAppendDayToPlan = (isoDate: string) => {
-    setCalSelectionPending(false);
-    if (state.days.some((d) => d.date === isoDate)) {
-      setActiveTab('flights');
-      showToast('Ten dzień jest już otwarty w bieżącym planie.', 'info');
-      return;
-    }
-    const nextDays = [
-      ...state.days,
-      {
-        id: createUniqueId('day'),
-        date: isoDate,
-        flights: cloneFlights(archive[isoDate]?.flights),
-        aircraftMaintenance: cloneAircraftMaintenance(archive[isoDate]?.aircraftMaintenance),
-        maintenanceNotes: sanitizeMaintenanceNotes(archive[isoDate]?.maintenanceNotes),
-      },
-    ].sort((a, b) => a.date.localeCompare(b.date));
-    persistState(
-      { ...state, days: nextDays, statuses: resolveStatusesForDays(statusHistory, nextDays) },
-      false
-    );
-    setActiveTab('flights');
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    showToast(`Dołączono ${formatDayHeaderLabel(isoDate)} do bieżącego planu.`, 'success');
-  };
-
   const handleOpenSelectedMultiDays = () => {
     setCalSelectionPending(false);
     if (calMultiDates.length === 0) {
@@ -1218,7 +1192,6 @@ export default function App() {
             }}
             onOpenSelectedMultiDays={handleOpenSelectedMultiDays}
             onOpenSingleDay={handleOpenSingleDay}
-            onAppendDayToPlan={handleAppendDayToPlan}
             onRequestDeleteArchiveDay={(iso) => setPendingDeleteArchiveDate(iso)}
             onOpenImportPlanModal={handleOpenImportPlanModal}
           />
