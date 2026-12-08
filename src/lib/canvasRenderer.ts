@@ -11,12 +11,13 @@ import {
   computeFittedCanvasHeight,
   measureStyledRouteLine,
   type CardLayoutBlock,
+  type CardTimeRow,
   type MaintenanceLayoutBlock,
 } from './canvasLayout';
 import {
   FLIGHT_DIRECTION_STYLES,
-  LANDING_ARROW_SVG_PATH,
-  TAKEOFF_ARROW_SVG_PATH,
+  LANDING_ARROW_POLYGON,
+  TAKEOFF_ARROW_POLYGON,
   type FlightDirection,
 } from './flightDirection';
 import { hasAnyVisibleMaintenance } from './maintenance';
@@ -29,8 +30,6 @@ let bgCacheCanvas: HTMLCanvasElement | null = null;
 let cachedAirplanePath: Path2D | null = null;
 let cachedPilotWingsPath: Path2D | null = null;
 let cachedCrescentMoonPath: Path2D | null = null;
-let cachedTakeoffArrowPath: Path2D | null = null;
-let cachedLandingArrowPath: Path2D | null = null;
 const AIRPLANE_SVG_PATH =
   'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
 const PILOT_WINGS_SVG_PATH =
@@ -326,11 +325,73 @@ function drawFlightCard(
   const spHl = Boolean(palette && t.sp);
   const timeHl = Boolean(palette && t.time);
   const spColor = spHl && palette ? palette.text : '#FFFFFF';
-  const spIconColor = spHl && palette ? palette.text : '#7DD3FC';
   const timeColor = timeHl && palette ? palette.text : '#FFFFFF';
   const timeIconColor = timeHl && palette ? palette.text : '#7DD3FC';
 
   ctx.textAlign = 'left';
+
+  const measureTimeRowW = (row: CardTimeRow): number => {
+    if (row.segments.length === 0) {
+      return ctx.measureText(row.plainText ?? '').width;
+    }
+    let total = 0;
+    row.segments.forEach((seg, idx) => {
+      if (idx > 0) total += h.timePairGap;
+      total += h.timeIconW + h.clockGap + ctx.measureText(seg.text).width;
+    });
+    return total;
+  };
+
+  const drawTimeRow = (
+    row: CardTimeRow,
+    startX: number,
+    midY: number,
+    pillHeightFactor: number,
+    pillRadiusBase: number,
+    pillStrokeW: number
+  ) => {
+    const rowW = measureTimeRowW(row);
+    if (timeHl && palette) {
+      ctx.save();
+      roundRectPath(
+        ctx,
+        startX - h.timePadX,
+        midY - h.timeFontSize * (pillHeightFactor * 0.5),
+        rowW + h.timePadX * 2,
+        h.timeFontSize * pillHeightFactor,
+        Math.max(5, Math.round(pillRadiusBase * scale))
+      );
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.pillBorder;
+      ctx.lineWidth = Math.max(1.2, pillStrokeW * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (row.segments.length === 0) {
+      ctx.fillStyle = timeColor;
+      ctx.fillText(row.plainText ?? '', startX, midY);
+      return;
+    }
+
+    let curX = startX;
+    row.segments.forEach((seg, idx) => {
+      if (idx > 0) curX += h.timePairGap;
+      drawFlightDirectionVector(
+        ctx,
+        curX,
+        midY - h.timeIconW * 0.5,
+        h.timeIconW,
+        seg.direction,
+        timeHl ? timeIconColor : undefined
+      );
+      curX += h.timeIconW + h.clockGap;
+      ctx.fillStyle = timeColor;
+      ctx.fillText(seg.text, curX, midY);
+      curX += ctx.measureText(seg.text).width;
+    });
+  };
 
   if (!h.stacked) {
     const topMidY = y + b.padTop + h.headerHeight * 0.5;
@@ -338,8 +399,7 @@ function drawFlightCard(
 
     const drawSpInline = (anchorX: number, align: 'left' | 'right') => {
       ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
-      const spTextW = ctx.measureText(h.spFullText).width;
-      const rawSpW = h.planeSize + h.planeGap + spTextW;
+      const rawSpW = ctx.measureText(h.spFullText).width;
       const startX =
         align === 'left'
           ? anchorX + (spHl ? h.spPadX : 0)
@@ -363,70 +423,20 @@ function drawFlightCard(
         ctx.restore();
       }
 
-      drawAirplaneVector(ctx, startX, topMidY - h.planeSize * 0.5, h.planeSize, spIconColor);
       ctx.fillStyle = spColor;
-      ctx.fillText(h.spFullText, startX + h.planeSize + h.planeGap, topMidY);
-    };
-
-    const drawTimeIcon = (iconX: number, centerY: number) => {
-      if (h.timeMode === 'startOnly') {
-        drawFlightDirectionVector(
-          ctx,
-          iconX,
-          centerY - h.timeIconW * 0.5,
-          h.timeIconW,
-          'takeoff',
-          timeHl ? timeIconColor : undefined
-        );
-      } else if (h.timeMode === 'endOnly') {
-        drawFlightDirectionVector(
-          ctx,
-          iconX,
-          centerY - h.timeIconW * 0.5,
-          h.timeIconW,
-          'landing',
-          timeHl ? timeIconColor : undefined
-        );
-      } else {
-        drawClockVector(ctx, iconX + h.clockR, centerY, h.clockR, timeIconColor);
-      }
+      ctx.fillText(h.spFullText, startX, topMidY);
     };
 
     const drawTimeInline = (anchorX: number, align: 'left' | 'right') => {
       ctx.font = `800 ${h.timeFontSize}px ${CANVAS_FONT_STACK}`;
-      const timeTextW = ctx.measureText(h.timeStr).width;
-      const rawTimeW = h.isDash ? timeTextW : h.timeIconW + h.clockGap + timeTextW;
+      const row = h.timeRows[0] ?? { segments: [], plainText: h.timeStr };
+      const rawTimeW = measureTimeRowW(row);
       const startX =
         align === 'left'
           ? anchorX + (timeHl ? h.timePadX : 0)
           : anchorX - rawTimeW - (timeHl ? h.timePadX : 0);
 
-      if (timeHl && palette) {
-        ctx.save();
-        roundRectPath(
-          ctx,
-          startX - h.timePadX,
-          topMidY - h.timeFontSize * 0.65,
-          rawTimeW + h.timePadX * 2,
-          h.timeFontSize * 1.3,
-          Math.max(5, Math.round(12 * scale))
-        );
-        ctx.fillStyle = palette.pillBg;
-        ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
-        ctx.lineWidth = Math.max(1.2, 1.6 * scale);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      if (!h.isDash) {
-        drawTimeIcon(startX, topMidY);
-        ctx.fillStyle = timeColor;
-        ctx.fillText(h.timeStr, startX + h.timeIconW + h.clockGap, topMidY);
-      } else {
-        ctx.fillStyle = timeColor;
-        ctx.fillText(h.timeStr, startX, topMidY);
-      }
+      drawTimeRow(row, startX, topMidY, 1.3, 12, 1.6);
     };
 
     if (swapHeaderOrder) {
@@ -439,7 +449,7 @@ function drawFlightCard(
   } else {
     // Stacked 2-line header for extreme SP + long time combinations (guaranteed zero overlap)
     const spSingleLineH = h.line1H / Math.max(1, h.spLines.length);
-    const timeSingleLineH = h.line2H / Math.max(1, h.timeLines.length);
+    const timeSingleLineH = h.line2H / Math.max(1, h.timeRows.length);
     const spStartY = swapHeaderOrder ? y + b.padTop + h.line2H + h.stackGap : y + b.padTop;
     const timeStartY = swapHeaderOrder ? y + b.padTop : y + b.padTop + h.line1H + h.stackGap;
 
@@ -451,18 +461,14 @@ function drawFlightCard(
     h.spLines.forEach((line, idx) => {
       const midY = spStartY + idx * spSingleLineH + spSingleLineH * 0.5;
       const lw = ctx.measureText(line).width;
-      const showPlane = idx === 0;
-      const rowW = showPlane ? h.planeSize + h.planeGap + lw : lw;
-      const textDrawX = spBaseX + h.planeSize + h.planeGap;
-      const pillX = showPlane ? spBaseX - h.spPadX : textDrawX - h.spPadX;
 
       if (spHl && palette) {
         ctx.save();
         roundRectPath(
           ctx,
-          pillX,
+          spBaseX - h.spPadX,
           midY - h.spFontSize * 0.6,
-          rowW + h.spPadX * 2,
+          lw + h.spPadX * 2,
           h.spFontSize * 1.2,
           Math.max(5, Math.round(10 * scale))
         );
@@ -473,65 +479,16 @@ function drawFlightCard(
         ctx.stroke();
         ctx.restore();
       }
-      if (showPlane) {
-        drawAirplaneVector(ctx, spBaseX, midY - h.planeSize * 0.5, h.planeSize, spIconColor);
-      }
       ctx.fillStyle = spColor;
-      ctx.fillText(line, textDrawX, midY);
+      ctx.fillText(line, spBaseX, midY);
     });
 
     // Time stacked block
     ctx.font = `800 ${h.timeFontSize}px ${CANVAS_FONT_STACK}`;
     const timeBaseX = leftX + (timeHl ? h.timePadX : 0);
-    h.timeLines.forEach((line, idx) => {
+    h.timeRows.forEach((row, idx) => {
       const midY = timeStartY + idx * timeSingleLineH + timeSingleLineH * 0.5;
-      const lw = ctx.measureText(line).width;
-      const showTimeIcon = idx === 0 && !h.isDash;
-      const rowW = showTimeIcon ? h.timeIconW + h.clockGap + lw : lw;
-      const textDrawX = showTimeIcon ? timeBaseX + h.timeIconW + h.clockGap : timeBaseX;
-
-      if (timeHl && palette) {
-        ctx.save();
-        roundRectPath(
-          ctx,
-          timeBaseX - h.timePadX,
-          midY - h.timeFontSize * 0.6,
-          rowW + h.timePadX * 2,
-          h.timeFontSize * 1.2,
-          Math.max(5, Math.round(10 * scale))
-        );
-        ctx.fillStyle = palette.pillBg;
-        ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
-        ctx.lineWidth = Math.max(1.2, 1.5 * scale);
-        ctx.stroke();
-        ctx.restore();
-      }
-      if (showTimeIcon) {
-        if (h.timeMode === 'startOnly') {
-          drawFlightDirectionVector(
-            ctx,
-            timeBaseX,
-            midY - h.timeIconW * 0.5,
-            h.timeIconW,
-            'takeoff',
-            timeHl ? timeIconColor : undefined
-          );
-        } else if (h.timeMode === 'endOnly') {
-          drawFlightDirectionVector(
-            ctx,
-            timeBaseX,
-            midY - h.timeIconW * 0.5,
-            h.timeIconW,
-            'landing',
-            timeHl ? timeIconColor : undefined
-          );
-        } else {
-          drawClockVector(ctx, timeBaseX + h.clockR, midY, h.clockR, timeIconColor);
-        }
-      }
-      ctx.fillStyle = timeColor;
-      ctx.fillText(line, textDrawX, midY);
+      drawTimeRow(row, timeBaseX, midY, 1.2, 10, 1.5);
     });
   }
 
@@ -810,26 +767,18 @@ function drawInfoCircleVector(
   ctx.restore();
 }
 
-function drawClockVector(
+function drawArrowPolygon(
   ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  color: string
+  polygon: ReadonlyArray<readonly [number, number]>
 ): void {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1.6, r * 0.18);
-  ctx.lineCap = 'round';
+  if (polygon.length === 0) return;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - r * 0.55);
-  ctx.lineTo(cx, cy);
-  ctx.lineTo(cx + r * 0.45, cy + r * 0.25);
-  ctx.stroke();
-  ctx.restore();
+  ctx.moveTo(polygon[0][0], polygon[0][1]);
+  for (let i = 1; i < polygon.length; i++) {
+    ctx.lineTo(polygon[i][0], polygon[i][1]);
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawFlightDirectionVector(
@@ -841,10 +790,7 @@ function drawFlightDirectionVector(
   overrideColor?: string
 ): void {
   const palette = FLIGHT_DIRECTION_STYLES[direction];
-  const path =
-    direction === 'takeoff'
-      ? (cachedTakeoffArrowPath ??= new Path2D(TAKEOFF_ARROW_SVG_PATH))
-      : (cachedLandingArrowPath ??= new Path2D(LANDING_ARROW_SVG_PATH));
+  const polygon = direction === 'takeoff' ? TAKEOFF_ARROW_POLYGON : LANDING_ARROW_POLYGON;
 
   ctx.save();
   if (overrideColor) {
@@ -853,7 +799,7 @@ function drawFlightDirectionVector(
     ctx.translate(x - 3 * s, y - 3 * s);
     ctx.scale(s, s);
     ctx.fillStyle = overrideColor;
-    ctx.fill(path);
+    drawArrowPolygon(ctx, polygon);
   } else {
     const radius = Math.max(3, size * 0.26);
     roundRectPath(ctx, x, y, size, size, radius);
@@ -866,7 +812,7 @@ function drawFlightDirectionVector(
     ctx.translate(x, y);
     ctx.scale(size / 24, size / 24);
     ctx.fillStyle = palette.arrowColor;
-    ctx.fill(path);
+    drawArrowPolygon(ctx, polygon);
   }
   ctx.restore();
 }

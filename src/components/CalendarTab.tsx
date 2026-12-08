@@ -1,14 +1,11 @@
 import React, { useMemo } from 'react';
-import { AirplaneIcon } from './AirplaneIcon';
-import { FlightDirectionIcon } from './FlightDirectionIcon';
+import { FlightTimeDisplay } from './FlightDirectionIcon';
 import {
   formatDayHeaderFull,
   formatDayHeaderLabel,
   formatFlightSummaryCompact,
-  formatFlightTimeDisplay,
   formatSpDisplay,
   getAutoDayColor,
-  getFlightTimeMode,
   pluralizeFlights,
   toIsoDate,
 } from '../lib/schedule';
@@ -295,32 +292,25 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
             <p className="text-xs text-slate-400">Brak zapisanych lotów w archiwum dla tego dnia.</p>
           ) : (
             <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-              {selSaved.map((f) => {
-                const timeMode = getFlightTimeMode(f);
-                return (
-                  <div
-                    key={f.id}
-                    className="flex items-center justify-between gap-2 bg-[#0B131E] border border-slate-800 rounded-xl px-3 py-2 text-xs"
-                  >
-                    <span className="inline-flex items-center gap-1 font-extrabold text-white shrink-0">
-                      <AirplaneIcon className="w-3.5 h-3.5 shrink-0 rotate-45 text-sky-300" />
-                      <span>{formatSpDisplay(f.sp, f.reserveSp)}</span>
-                    </span>
-                    <span className="text-slate-300 truncate flex-1">
-                      {formatFlightSummaryCompact(f)}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-sky-300 shrink-0">
-                      {timeMode === 'startOnly' && (
-                        <FlightDirectionIcon direction="takeoff" size="xs" />
-                      )}
-                      {timeMode === 'endOnly' && (
-                        <FlightDirectionIcon direction="landing" size="xs" />
-                      )}
-                      <span>{formatFlightTimeDisplay(f)}</span>
-                    </span>
-                  </div>
-                );
-              })}
+              {selSaved.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex items-center justify-between gap-2 bg-[#0B131E] border border-slate-800 rounded-xl px-3 py-2 text-xs"
+                >
+                  <span className="font-extrabold text-white shrink-0">
+                    {formatSpDisplay(f.sp, f.reserveSp)}
+                  </span>
+                  <span className="text-slate-300 truncate flex-1">
+                    {formatFlightSummaryCompact(f)}
+                  </span>
+                  <FlightTimeDisplay
+                    startTime={f.startTime}
+                    endTime={f.endTime}
+                    size="xs"
+                    className="font-bold text-sky-300 shrink-0"
+                  />
+                </div>
+              ))}
             </div>
           )}
 

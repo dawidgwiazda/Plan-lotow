@@ -67,7 +67,8 @@ test('computeCardHeaderMetrics keeps normal flights on 1 row with equal SP/time 
   const normal = computeCardHeaderMetrics(m, makeFlight(), 900, 1.0);
   assert.equal(normal.stacked, false);
   assert.equal(normal.spFontSize, normal.timeFontSize, 'SP and time must share identical font size');
-  assert.ok(normal.planeSize > 0 && normal.planeGap > 0);
+  assert.equal(normal.planeSize, 0, 'Flight card header omits airplane icon in favor of takeoff/landing arrows');
+  assert.equal(normal.planeGap, 0);
   assert.equal(normal.spFullText.startsWith('LOT'), false);
 
   const extremeFlight = makeFlight({
@@ -451,7 +452,7 @@ test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with ali
   }
 });
 
-test('computeCardHeaderMetrics reserves distinct prominent icon width for startOnly and endOnly directional arrows', () => {
+test('computeCardHeaderMetrics builds takeoff/landing timeRows for both, startOnly, endOnly, and empty flights', () => {
   const m = createMockMeasurer();
 
   const both = computeCardHeaderMetrics(m, makeFlight({ startTime: '08:00', endTime: '14:00' }), 900, 1.0);
@@ -461,21 +462,34 @@ test('computeCardHeaderMetrics reserves distinct prominent icon width for startO
 
   assert.equal(both.timeMode, 'both');
   assert.equal(both.isDash, false);
-  assert.equal(both.timeIconW, both.clockR * 2);
+  assert.ok(both.timeIconW > both.clockR * 2);
+  assert.deepEqual(both.timeRows, [
+    {
+      segments: [
+        { direction: 'takeoff', text: '08:00' },
+        { direction: 'landing', text: '14:00' },
+      ],
+    },
+  ]);
 
   assert.equal(startOnly.timeMode, 'startOnly');
   assert.equal(startOnly.isDash, false);
-  assert.ok(startOnly.timeIconW > startOnly.clockR * 2, 'Takeoff arrow badge should be slightly larger than clock for legibility');
-  assert.equal(startOnly.timeStr, '09:30');
+  assert.equal(startOnly.timeIconW, both.timeIconW);
+  assert.deepEqual(startOnly.timeRows, [
+    { segments: [{ direction: 'takeoff', text: '09:30' }] },
+  ]);
 
   assert.equal(endOnly.timeMode, 'endOnly');
   assert.equal(endOnly.isDash, false);
-  assert.equal(endOnly.timeIconW, startOnly.timeIconW);
-  assert.equal(endOnly.timeStr, '18:45');
+  assert.equal(endOnly.timeIconW, both.timeIconW);
+  assert.deepEqual(endOnly.timeRows, [
+    { segments: [{ direction: 'landing', text: '18:45' }] },
+  ]);
 
   assert.equal(empty.timeMode, 'empty');
   assert.equal(empty.isDash, true);
   assert.equal(empty.timeIconW, 0);
+  assert.deepEqual(empty.timeRows, [{ segments: [], plainText: '--:--' }]);
 
   // Even at heavily compressed dense-schedule scale (0.45), directional badge keeps >= 12px floor
   const denseStart = computeCardHeaderMetrics(m, makeFlight({ startTime: '09:30', endTime: '' }), 900, 0.45);

@@ -895,10 +895,6 @@ export default function App() {
 
   // Preview & Share handlers
   const ensureRenderedCanvas = (): HTMLCanvasElement => {
-    // Reuse already rendered preview canvas to avoid redundant Auto-Fit layout work during click gesture
-    if (activeTab === 'preview' && canvasRef.current) {
-      return canvasRef.current;
-    }
     const canvas = canvasRef.current ?? document.createElement('canvas');
     renderScheduleCanvas(canvas, previewState, { swapHeaderOrder: settings.swapHeaderOrder });
     return canvas;

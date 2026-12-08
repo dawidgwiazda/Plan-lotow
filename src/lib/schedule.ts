@@ -117,12 +117,25 @@ export function formatSpDisplay(sp: string, reserveSp?: string): string {
 
 export type FlightTimeMode = 'empty' | 'both' | 'startOnly' | 'endOnly';
 
+export interface FlightTimeParts {
+  mode: FlightTimeMode;
+  start: string;
+  end: string;
+}
+
 export function getFlightTimeMode(f: Pick<Flight, 'startTime' | 'endTime'>): FlightTimeMode {
   const s = (f.startTime || '').trim();
   const e = (f.endTime || '').trim();
   if (!s && !e) return 'empty';
   if (s && e) return 'both';
   return s ? 'startOnly' : 'endOnly';
+}
+
+export function getFlightTimeParts(f: Pick<Flight, 'startTime' | 'endTime'>): FlightTimeParts {
+  const start = (f.startTime || '').trim();
+  const end = (f.endTime || '').trim();
+  const mode: FlightTimeMode = !start && !end ? 'empty' : start && end ? 'both' : start ? 'startOnly' : 'endOnly';
+  return { mode, start, end };
 }
 
 export function formatFlightTimeDisplay(f: Pick<Flight, 'startTime' | 'endTime'>): string {
