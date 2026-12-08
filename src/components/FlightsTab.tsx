@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import { CompactClockPicker } from './CompactClockPicker';
+import { CrescentMoonIcon } from './CrescentMoonIcon';
 import {
   collectMaintenanceRowsForDay,
   collectScheduledAircraftForDay,
@@ -30,7 +32,7 @@ import {
   parseIsoDate,
   pluralizeFlights,
 } from '../lib/schedule';
-import type { ScheduleDay } from '../lib/types';
+import type { AircraftMaintenanceField, ScheduleDay } from '../lib/types';
 
 interface FlightsTabProps {
   days: ScheduleDay[];
@@ -47,7 +49,7 @@ interface FlightsTabProps {
   onUpdateAircraftMaintenance: (
     dayId: string,
     sp: string,
-    field: 'pre' | 'post',
+    field: AircraftMaintenanceField,
     value: string
   ) => void;
   onDismissMaintenanceAircraft: (dayId: string, sp: string) => void;
@@ -93,6 +95,8 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     idx: number;
     text: string;
   } | null>(null);
+  const [shift2ClockCtx, setShift2ClockCtx] = useState<{ dayId: string; sp: string } | null>(null);
+  const [shift2ManualCtx, setShift2ManualCtx] = useState<{ dayId: string; sp: string } | null>(null);
 
   useEffect(() => {
     if (editingStatusIdx !== null && editingStatusIdx >= statuses.length) {
@@ -640,8 +644,15 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                               const entry = maintMap[spNum];
                               const preVal = entry?.pre ?? '';
                               const postVal = entry?.post ?? '';
+                              const shift2Val = entry?.shift2 ?? '';
+                              const shift2TimeVal = entry?.shift2Time ?? '';
+                              const isManualShift2Time =
+                                shift2ManualCtx?.dayId === day.id && shift2ManualCtx.sp === spNum;
                               const hasEntry =
-                                preVal.trim().length > 0 || postVal.trim().length > 0;
+                                preVal.trim().length > 0 ||
+                                postVal.trim().length > 0 ||
+                                shift2Val.trim().length > 0 ||
+                                shift2TimeVal.trim().length > 0;
 
                               return (
                                 <div
@@ -729,6 +740,74 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                       }
                                       placeholder="Polotowa"
                                       className="bg-[#070E18] border border-teal-400/35 rounded-xl px-2.5 py-2 text-sm text-teal-50 placeholder-slate-500 focus:outline-none focus:border-teal-400"
+                                    />
+                                  </div>
+
+                                  <div className="flex items-start gap-2">
+                                    {isManualShift2Time ? (
+                                      <div className="inline-flex items-center gap-1.5 min-h-[40px] px-2 rounded-xl bg-slate-300/15 border border-slate-300/50 text-slate-200 shrink-0">
+                                        <CrescentMoonIcon className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                                        <input
+                                          type="text"
+                                          inputMode="numeric"
+                                          autoFocus
+                                          aria-label={`Godzina przyjazdu dla SP ${spNum}`}
+                                          placeholder="HH:MM"
+                                          value={shift2TimeVal}
+                                          onChange={(e) =>
+                                            onUpdateAircraftMaintenance(
+                                              day.id,
+                                              spNum,
+                                              'shift2Time',
+                                              e.target.value
+                                            )
+                                          }
+                                          onBlur={() => setShift2ManualCtx(null)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === 'Escape') {
+                                              e.preventDefault();
+                                              setShift2ManualCtx(null);
+                                            }
+                                          }}
+                                          className="w-[52px] bg-transparent text-xs font-extrabold tabular-nums text-slate-100 placeholder-slate-400 focus:outline-none"
+                                        />
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        data-testid={`maint-shift2-time-${spNum}`}
+                                        aria-label={`Ustaw godzinę dla SP ${spNum}${shift2TimeVal.trim() ? ` (${shift2TimeVal.trim()})` : ''}`}
+                                        onClick={() =>
+                                          setShift2ClockCtx({ dayId: day.id, sp: spNum })
+                                        }
+                                        className={`min-h-[40px] px-2.5 rounded-xl border inline-flex items-center justify-center gap-1.5 shrink-0 active:scale-95 transition ${
+                                          shift2TimeVal.trim()
+                                            ? 'bg-slate-300/15 hover:bg-slate-300/22 border-slate-300/45 text-slate-100'
+                                            : 'bg-slate-400/10 hover:bg-slate-300/18 border-slate-400/30 text-slate-300'
+                                        }`}
+                                      >
+                                        <CrescentMoonIcon className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                                        <span className="text-xs font-extrabold tabular-nums tracking-wider leading-none">
+                                          {shift2TimeVal.trim() || '--:--'}
+                                        </span>
+                                      </button>
+                                    )}
+
+                                    <AutoResizeTextarea
+                                      id={`maint-shift2-${day.id}-${spNum}`}
+                                      minHeightPx={40}
+                                      aria-label={`Obsługa z księżycem SP ${spNum}`}
+                                      value={shift2Val}
+                                      onChange={(e) =>
+                                        onUpdateAircraftMaintenance(
+                                          day.id,
+                                          spNum,
+                                          'shift2',
+                                          e.target.value
+                                        )
+                                      }
+                                      placeholder="Nazwiska..."
+                                      className="flex-1 bg-[#070E18] border border-slate-400/35 rounded-xl px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-slate-300/75"
                                     />
                                   </div>
                                 </div>
@@ -1043,6 +1122,54 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           </div>
         )}
       </div>
+
+      {(() => {
+        const activeDay = shift2ClockCtx
+          ? days.find((d) => d.id === shift2ClockCtx.dayId)
+          : undefined;
+        const currentTime =
+          shift2ClockCtx && activeDay
+            ? activeDay.aircraftMaintenance?.[shift2ClockCtx.sp]?.shift2Time ?? ''
+            : '';
+
+        return (
+          <CompactClockPicker
+            isOpen={Boolean(shift2ClockCtx && activeDay)}
+            label={shift2ClockCtx ? `SP ${shift2ClockCtx.sp}` : ''}
+            initialValue={currentTime}
+            onConfirm={(formatted) => {
+              if (shift2ClockCtx) {
+                onUpdateAircraftMaintenance(
+                  shift2ClockCtx.dayId,
+                  shift2ClockCtx.sp,
+                  'shift2Time',
+                  formatted
+                );
+              }
+              setShift2ClockCtx(null);
+            }}
+            onClear={() => {
+              if (shift2ClockCtx) {
+                onUpdateAircraftMaintenance(
+                  shift2ClockCtx.dayId,
+                  shift2ClockCtx.sp,
+                  'shift2Time',
+                  ''
+                );
+              }
+              setShift2ClockCtx(null);
+            }}
+            onSwitchToKeyboard={() => {
+              const ctx = shift2ClockCtx;
+              setShift2ClockCtx(null);
+              if (ctx) {
+                setShift2ManualCtx(ctx);
+              }
+            }}
+            onClose={() => setShift2ClockCtx(null)}
+          />
+        );
+      })()}
     </section>
   );
 };

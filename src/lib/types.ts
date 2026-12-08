@@ -32,7 +32,11 @@ export interface Flight {
 export interface AircraftMaintenanceEntry {
   pre: string;
   post: string;
+  shift2?: string;
+  shift2Time?: string;
 }
+
+export type AircraftMaintenanceField = 'pre' | 'post' | 'shift2' | 'shift2Time';
 
 export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
 

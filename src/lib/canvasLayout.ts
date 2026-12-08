@@ -103,10 +103,23 @@ export interface CardLayoutBlock {
   wrappedInfoLines: string[];
 }
 
+export interface MaintenanceShift2BadgeMetrics {
+  badgeW: number;
+  badgeH: number;
+  padX: number;
+  moonSize: number;
+  moonGap: number;
+  afterGap: number;
+  timeFontSize: number;
+}
+
 export interface MaintenanceWrappedRow {
   kind: MaintenanceRowItem['kind'];
   spPrefix?: string;
   lines: string[];
+  shift2Time?: string;
+  shift2Lines?: string[];
+  shift2Badge?: MaintenanceShift2BadgeMetrics;
   highlightColor: HighlightColor;
 }
 
@@ -128,6 +141,7 @@ export interface MaintenanceLayoutBlock {
   dayLabelGap: number;
   rowFontSize: number;
   rowLineH: number;
+  shift2SubGap: number;
   rowGap: number;
   sectionGap: number;
   iconRadius: number;
@@ -221,6 +235,89 @@ export function wrapCanvasText(
   }
 
   return lines.length > 0 ? lines : [emptyFallback];
+}
+
+export function measureShift2BadgeMetrics(
+  measurer: TextMeasurer,
+  shift2Time: string | undefined,
+  rowFontSize: number,
+  scale: number
+): MaintenanceShift2BadgeMetrics {
+  const cleanTime = (shift2Time || '').trim();
+  const moonSize = Math.max(10, Math.round(rowFontSize * 0.72));
+  const padX = Math.max(5, Math.round(9 * scale));
+  const moonGap = cleanTime ? Math.max(4, Math.round(6 * scale)) : 0;
+  const timeFontSize = Math.max(12, Math.round(rowFontSize * 0.86));
+  let timeW = 0;
+  if (cleanTime) {
+    measurer.font = `700 ${timeFontSize}px ${CANVAS_FONT_STACK}`;
+    timeW = measurer.measureText(cleanTime).width;
+  }
+  const badgeW = Math.ceil(padX * 2 + moonSize + moonGap + timeW);
+  const badgeH = Math.max(16, Math.round(rowFontSize * 1.12));
+  const afterGap = Math.max(6, Math.round(10 * scale));
+  return {
+    badgeW,
+    badgeH,
+    padX,
+    moonSize,
+    moonGap,
+    afterGap,
+    timeFontSize,
+  };
+}
+
+function wrapCanvasTextWithFirstLineWidth(
+  measurer: TextMeasurer,
+  text: string,
+  firstLineMaxW: number,
+  continuationMaxW: number
+): string[] {
+  const safeFirstW = Math.max(40, firstLineMaxW);
+  const safeContW = Math.max(40, continuationMaxW);
+  const raw = String(text ?? '');
+  if (!raw.trim()) return [];
+
+  const paragraphs = raw.split(/\r?\n/);
+  const lines: string[] = [];
+
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+    let current = '';
+
+    for (const token of words) {
+      const activeMaxW = lines.length === 0 ? safeFirstW : safeContW;
+      if (measurer.measureText(token).width <= activeMaxW) {
+        const test = current ? `${current} ${token}` : token;
+        if (measurer.measureText(test).width > activeMaxW && current) {
+          lines.push(current);
+          current = token;
+        } else {
+          current = test;
+        }
+      } else {
+        if (current) {
+          lines.push(current);
+          current = '';
+        }
+        const splitMaxW = lines.length === 0 ? safeFirstW : safeContW;
+        let chunk = '';
+        for (const ch of Array.from(token)) {
+          if (measurer.measureText(chunk + ch).width > splitMaxW && chunk) {
+            lines.push(chunk);
+            chunk = ch;
+          } else {
+            chunk += ch;
+          }
+        }
+        current = chunk;
+      }
+    }
+    if (current) lines.push(current);
+  }
+
+  return lines;
 }
 
 /**
@@ -726,6 +823,7 @@ export function computeLayout(
     const mDayLabelGap = Math.max(3, Math.round(6 * scale));
     const mRowFontSize = Math.max(15, Math.round(28 * scale));
     const mRowLineH = Math.max(20, Math.round(38 * scale));
+    const mShift2SubGap = Math.max(1, Math.round(2 * scale));
     const mRowGap = Math.max(4, Math.round(10 * scale * spacingScale));
     const mSectionGap = Math.max(8, Math.round(14 * scale * spacingScale));
     const mIconRadius = Math.max(7, Math.round(12 * scale));
@@ -751,17 +849,51 @@ export function computeLayout(
 
       sec.rows.forEach((row, rIdx) => {
         if (row.kind === 'flight') hasFlightRows = true;
-        const fullText =
-          row.kind === 'flight' && row.spPrefix ? `${row.spPrefix} – ${row.text}` : row.text;
-        measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
-        const lines = wrapCanvasText(measurer, fullText, mTextMaxW, '');
+        const hasPrimaryText = row.text.trim().length > 0;
+        let lines: string[] = [];
+        if (hasPrimaryText) {
+          const fullText =
+            row.kind === 'flight' && row.spPrefix ? `${row.spPrefix} – ${row.text}` : row.text;
+          measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+          lines = wrapCanvasText(measurer, fullText, mTextMaxW, '');
+        }
+
+        let shift2Lines: string[] | undefined;
+        let shift2Badge: MaintenanceShift2BadgeMetrics | undefined;
+        if (row.shift2Text && row.shift2Text.trim().length > 0) {
+          shift2Badge = measureShift2BadgeMetrics(measurer, row.shift2Time, mRowFontSize, scale);
+          let spPrefixW = 0;
+          if (!hasPrimaryText && row.kind === 'flight' && row.spPrefix) {
+            measurer.font = `700 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+            spPrefixW = measurer.measureText(`${row.spPrefix} – `).width;
+          }
+          const firstLinePrefixW = spPrefixW + shift2Badge.badgeW + shift2Badge.afterGap;
+          const firstLineMaxW = Math.max(80, mTextMaxW - firstLinePrefixW);
+          measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+          shift2Lines = wrapCanvasTextWithFirstLineWidth(
+            measurer,
+            row.shift2Text,
+            firstLineMaxW,
+            mTextMaxW
+          );
+        }
+
         wrappedRows.push({
           kind: row.kind,
           spPrefix: row.spPrefix,
           lines,
+          shift2Time: row.shift2Time,
+          shift2Lines,
+          shift2Badge,
           highlightColor: row.highlightColor,
         });
-        bodyH += lines.length * mRowLineH;
+
+        const primaryH = lines.length * mRowLineH;
+        const shift2H =
+          shift2Lines && shift2Lines.length > 0
+            ? (primaryH > 0 ? mShift2SubGap : 0) + shift2Lines.length * mRowLineH
+            : 0;
+        bodyH += primaryH + shift2H;
         if (rIdx < sec.rows.length - 1) {
           bodyH += mRowGap;
         }
@@ -787,6 +919,7 @@ export function computeLayout(
       dayLabelGap: mDayLabelGap,
       rowFontSize: mRowFontSize,
       rowLineH: mRowLineH,
+      shift2SubGap: mShift2SubGap,
       rowGap: mRowGap,
       sectionGap: mSectionGap,
       iconRadius: mIconRadius,

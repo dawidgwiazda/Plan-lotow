@@ -197,3 +197,62 @@ test('collectMaintenanceRowsForDay omits dismissed aircraft even when aircraftMa
     ['012', '020']
   );
 });
+
+test('sanitizeAircraftMaintenance preserves shift2 and shift2Time even before names are entered', () => {
+  const cleaned = sanitizeAircraftMaintenance({
+    '012': { pre: 'Grabi', post: 'Nowak', shift2: ' Perełka, Łach ', shift2Time: ' 13:45 ' },
+    '015': { pre: '', post: '', shift2: '', shift2Time: '14:30' },
+    '017': { pre: '', post: '', shift2: '   ', shift2Time: '  ' },
+  });
+
+  assert.deepEqual(cleaned, {
+    '012': { pre: 'Grabi', post: 'Nowak', shift2: 'Perełka, Łach', shift2Time: '13:45' },
+    '015': { pre: '', post: '', shift2Time: '14:30' },
+  });
+});
+
+test('collectMaintenanceRowsForDay supports PRE/POST+shift2, shift2-only, and hides time-only entries without names', () => {
+  const day: ScheduleDay = {
+    id: 'd1',
+    date: '2026-12-07',
+    flights: [
+      makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' }),
+      makeFlight({ id: 'f2', sp: '017', reserveSp: 'Z 020' }),
+    ],
+    aircraftMaintenance: {
+      '012': { pre: 'Grabi', post: 'Nowak', shift2: 'Perełka, Łach', shift2Time: '13:45' },
+      '015': { pre: '', post: '', shift2: 'Kowalski', shift2Time: '15:30' },
+      '017': { pre: '', post: '', shift2: '', shift2Time: '16:00' },
+      '020': { pre: '', post: '', shift2: 'Krawczyk', shift2Time: '' },
+    },
+    hiddenMaintenanceAircraft: [],
+    maintenanceNotes: [],
+  };
+
+  const rows = collectMaintenanceRowsForDay(day);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], {
+    kind: 'flight',
+    spPrefix: '012',
+    text: 'PRE: Grabi / POST: Nowak',
+    shift2Text: 'Perełka, Łach',
+    shift2Time: '13:45',
+    highlightColor: '',
+  });
+  assert.deepEqual(rows[1], {
+    kind: 'flight',
+    spPrefix: '015',
+    text: '',
+    shift2Text: 'Kowalski',
+    shift2Time: '15:30',
+    highlightColor: '',
+  });
+  assert.deepEqual(rows[2], {
+    kind: 'flight',
+    spPrefix: '020',
+    text: '',
+    shift2Text: 'Krawczyk',
+    highlightColor: '',
+  });
+});
+

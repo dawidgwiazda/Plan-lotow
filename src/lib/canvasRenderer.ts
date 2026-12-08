@@ -15,11 +15,13 @@ import {
 import { hasAnyVisibleMaintenance } from './maintenance';
 import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
 import { computeScheduleSubtitle } from './schedule';
+import { CRESCENT_MOON_PATH } from '../components/CrescentMoonIcon';
 import type { HighlightColor, ScheduleState } from './types';
 
 let bgCacheCanvas: HTMLCanvasElement | null = null;
 let cachedAirplanePath: Path2D | null = null;
 let cachedPilotWingsPath: Path2D | null = null;
+let cachedCrescentMoonPath: Path2D | null = null;
 const AIRPLANE_SVG_PATH =
   'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
 const PILOT_WINGS_SVG_PATH =
@@ -971,9 +973,93 @@ function drawMaintenanceSection(
         ctx.fillText(line, textX, ly);
       });
 
-      rowY += row.lines.length * b.rowLineH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
+      const primaryH = row.lines.length * b.rowLineH;
+      let shift2H = 0;
+
+      if (row.shift2Lines && row.shift2Lines.length > 0 && row.shift2Badge) {
+        const badge = row.shift2Badge;
+        const shift2TopY = rowY + (primaryH > 0 ? primaryH + b.shift2SubGap : 0);
+        let badgeX = textX;
+
+        if (primaryH === 0 && row.kind === 'flight' && row.spPrefix) {
+          const prefixToken = `${row.spPrefix} – `;
+          ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = '#7DD3FC';
+          ctx.textBaseline = 'top';
+          ctx.fillText(prefixToken, textX, shift2TopY);
+          badgeX = textX + ctx.measureText(prefixToken).width;
+        }
+
+        const badgeY =
+          shift2TopY + Math.max(0, Math.round((b.rowFontSize * 1.06 - badge.badgeH) * 0.5));
+        drawShift2Badge(ctx, badgeX, badgeY, badge, row.shift2Time, scale);
+
+        ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+        ctx.fillStyle = '#E2E8F0';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+
+        row.shift2Lines.forEach((sLine, sIdx) => {
+          const drawX = sIdx === 0 ? badgeX + badge.badgeW + badge.afterGap : textX;
+          ctx.fillText(sLine, drawX, shift2TopY + sIdx * b.rowLineH);
+        });
+
+        shift2H = (primaryH > 0 ? b.shift2SubGap : 0) + row.shift2Lines.length * b.rowLineH;
+      }
+
+      rowY += primaryH + shift2H + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
     });
   });
+}
+
+function drawCrescentMoonVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = size / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
+  if (!cachedCrescentMoonPath) {
+    cachedCrescentMoonPath = new Path2D(CRESCENT_MOON_PATH);
+  }
+  ctx.fill(cachedCrescentMoonPath);
+  ctx.restore();
+}
+
+function drawShift2Badge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  badge: NonNullable<MaintenanceLayoutBlock['sections'][number]['rows'][number]['shift2Badge']>,
+  shift2Time: string | undefined,
+  scale: number
+): void {
+  ctx.save();
+  roundRectPath(ctx, x, y, badge.badgeW, badge.badgeH, Math.max(5, Math.round(9 * scale)));
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.42)';
+  ctx.lineWidth = Math.max(1, 1.5 * scale);
+  ctx.stroke();
+
+  const moonX = x + badge.padX;
+  const moonY = y + Math.round((badge.badgeH - badge.moonSize) * 0.5);
+  drawCrescentMoonVector(ctx, moonX, moonY, badge.moonSize, '#CBD5E1');
+
+  const cleanTime = (shift2Time || '').trim();
+  if (cleanTime) {
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = `700 ${badge.timeFontSize}px ${CANVAS_FONT_STACK}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(cleanTime, moonX + badge.moonSize + badge.moonGap, y + badge.badgeH * 0.53);
+  }
+  ctx.restore();
 }
 
 function drawMaintenanceGearVector(

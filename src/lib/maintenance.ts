@@ -15,6 +15,8 @@ export interface MaintenanceRowItem {
   kind: 'flight' | 'note';
   spPrefix?: string;
   text: string;
+  shift2Text?: string;
+  shift2Time?: string;
   highlightColor: HighlightColor;
 }
 
@@ -63,8 +65,13 @@ export function sanitizeAircraftMaintenance(raw: unknown): AircraftMaintenanceMa
     const entry = rawVal as Record<string, unknown>;
     const pre = normalizeServiceField(entry.pre);
     const post = normalizeServiceField(entry.post);
-    if (!pre && !post) continue;
-    result[cleanedKey] = { pre, post };
+    const shift2 = normalizeServiceField(entry.shift2);
+    const shift2Time = normalizeServiceField(entry.shift2Time);
+    if (!pre && !post && !shift2 && !shift2Time) continue;
+    const normalized: AircraftMaintenanceEntry = { pre, post };
+    if (shift2) normalized.shift2 = shift2;
+    if (shift2Time) normalized.shift2Time = shift2Time;
+    result[cleanedKey] = normalized;
   }
   return result;
 }
@@ -76,8 +83,13 @@ export function cloneAircraftMaintenance(raw?: AircraftMaintenanceMap): Aircraft
     if (!val || typeof val !== 'object') continue;
     const pre = String(val.pre ?? '');
     const post = String(val.post ?? '');
-    if (!pre.trim() && !post.trim()) continue;
-    result[key] = { pre, post };
+    const shift2 = String(val.shift2 ?? '');
+    const shift2Time = String(val.shift2Time ?? '');
+    if (!pre.trim() && !post.trim() && !shift2.trim() && !shift2Time.trim()) continue;
+    const cloned: AircraftMaintenanceEntry = { pre, post };
+    if (shift2) cloned.shift2 = shift2;
+    if (shift2Time) cloned.shift2Time = shift2Time;
+    result[key] = cloned;
   }
   return result;
 }
@@ -201,13 +213,22 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
     const entry = maintMap[spNum];
     if (!entry) continue;
     const value = formatFlightServiceValue(entry.pre, entry.post);
-    if (!value) continue;
-    rows.push({
+    const shift2Text = normalizeServiceField(entry.shift2);
+    const shift2Time = normalizeServiceField(entry.shift2Time);
+    if (!value && !shift2Text) continue;
+    const row: MaintenanceRowItem = {
       kind: 'flight',
       spPrefix: spNum,
       text: value,
       highlightColor: '',
-    });
+    };
+    if (shift2Text) {
+      row.shift2Text = shift2Text;
+      if (shift2Time) {
+        row.shift2Time = shift2Time;
+      }
+    }
+    rows.push(row);
   }
 
   for (const note of sanitizeMaintenanceNotes(day.maintenanceNotes)) {

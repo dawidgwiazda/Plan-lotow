@@ -370,3 +370,57 @@ test('computeLayout omits dangling dayHeader blocks on multi-day views when a da
     assert.ok(headers[0].label.includes('8 GRUDNIA 2026'));
   }
 });
+
+test('computeLayout computes wrapped shift2Lines and badge metrics for PRE/POST+shift2 and shift2-only rows', () => {
+  const m = createMockMeasurer();
+  const state: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-07',
+        flights: [
+          makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' }),
+        ],
+        aircraftMaintenance: {
+          '012': {
+            pre: 'Grabi, Krygier',
+            post: 'Nowak',
+            shift2: 'Perełka, Łach, Kowalski, Wiśniewski, Zieliński, Lewandowski, Kamiński',
+            shift2Time: '13:45',
+          },
+          '015': {
+            pre: '',
+            post: '',
+            shift2: 'Krawczyk, Mazur',
+            shift2Time: '15:30',
+          },
+        },
+        maintenanceNotes: [],
+      },
+    ],
+    statuses: [],
+  };
+
+  const layout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0);
+  const maintBlock = layout.blocks.find((b) => b.type === 'maintenance');
+  assert.ok(maintBlock && maintBlock.type === 'maintenance');
+  if (maintBlock && maintBlock.type === 'maintenance') {
+    const rows = maintBlock.sections[0].rows;
+    assert.equal(rows.length, 2);
+
+    // 012 has PRE/POST + multi-line wrapped shift2
+    assert.equal(rows[0].spPrefix, '012');
+    assert.equal(rows[0].lines.length, 1);
+    assert.equal(rows[0].shift2Time, '13:45');
+    assert.ok(rows[0].shift2Badge && rows[0].shift2Badge.badgeW > 60);
+    assert.ok(rows[0].shift2Lines && rows[0].shift2Lines.length >= 2);
+
+    // 015 has shift2-only (no PRE/POST lines)
+    assert.equal(rows[1].spPrefix, '015');
+    assert.equal(rows[1].lines.length, 0);
+    assert.equal(rows[1].shift2Time, '15:30');
+    assert.deepEqual(rows[1].shift2Lines, ['Krawczyk, Mazur']);
+  }
+});
+

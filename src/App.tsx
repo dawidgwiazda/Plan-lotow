@@ -58,6 +58,7 @@ import {
   SETTINGS_STORAGE_KEY,
   STATUS_HISTORY_STORAGE_KEY,
   STORAGE_KEY,
+  type AircraftMaintenanceField,
   type AppSettings,
   type ArchiveMap,
   type Flight,
@@ -704,15 +705,20 @@ export default function App() {
   const handleUpdateAircraftMaintenance = (
     dayId: string,
     sp: string,
-    field: 'pre' | 'post',
+    field: AircraftMaintenanceField,
     value: string
   ) => {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
       const prevMap = cloneAircraftMaintenance(d.aircraftMaintenance);
-      const prevEntry = prevMap[sp] || { pre: '', post: '' };
+      const prevEntry = prevMap[sp] || { pre: '', post: '', shift2: '', shift2Time: '' };
       const nextEntry = { ...prevEntry, [field]: value };
-      if (!nextEntry.pre.trim() && !nextEntry.post.trim()) {
+      const hasAnyValue =
+        nextEntry.pre.trim().length > 0 ||
+        nextEntry.post.trim().length > 0 ||
+        (nextEntry.shift2 || '').trim().length > 0 ||
+        (nextEntry.shift2Time || '').trim().length > 0;
+      if (!hasAnyValue) {
         delete prevMap[sp];
       } else {
         prevMap[sp] = nextEntry;
