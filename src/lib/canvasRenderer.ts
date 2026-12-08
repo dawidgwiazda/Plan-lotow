@@ -979,28 +979,45 @@ function drawMaintenanceSection(
       if (row.shift2Lines && row.shift2Lines.length > 0 && row.shift2Badge) {
         const badge = row.shift2Badge;
         const shift2TopY = rowY + (primaryH > 0 ? primaryH + b.shift2SubGap : 0);
-        let badgeX = textX;
+        let startX = textX;
 
         if (primaryH === 0 && row.kind === 'flight' && row.spPrefix) {
           const prefixToken = `${row.spPrefix} – `;
           ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
           ctx.fillStyle = '#7DD3FC';
           ctx.textBaseline = 'top';
+          ctx.textAlign = 'left';
           ctx.fillText(prefixToken, textX, shift2TopY);
-          badgeX = textX + ctx.measureText(prefixToken).width;
+          startX = textX + ctx.measureText(prefixToken).width;
         }
 
-        const badgeY =
-          shift2TopY + Math.max(0, Math.round((b.rowFontSize * 1.06 - badge.badgeH) * 0.5));
-        drawShift2Badge(ctx, badgeX, badgeY, badge, row.shift2Time, scale);
+        // Gear-sized crescent moon in identical sky-300 color, vertically centered just like the gear
+        const moonCenterY = shift2TopY + Math.round(b.rowFontSize * 0.54);
+        drawCrescentMoonVector(
+          ctx,
+          startX,
+          moonCenterY - b.iconRadius,
+          badge.moonSize,
+          '#7DD3FC'
+        );
 
+        // Bold time + dash ("14:00 – " or "– ") in identical typography & color as aircraft SP number
+        const timeTextX = startX + badge.moonSize + badge.moonGap;
+        ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+        ctx.fillStyle = '#7DD3FC';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillText(badge.prefixText, timeTextX, shift2TopY);
+
+        // Surnames in crisp white matching PRE/POST text
         ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
-        ctx.fillStyle = '#E2E8F0';
+        ctx.fillStyle = '#F8FAFC';
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
 
+        const namesFirstLineX = startX + badge.totalPrefixW;
         row.shift2Lines.forEach((sLine, sIdx) => {
-          const drawX = sIdx === 0 ? badgeX + badge.badgeW + badge.afterGap : textX;
+          const drawX = sIdx === 0 ? namesFirstLineX : textX;
           ctx.fillText(sLine, drawX, shift2TopY + sIdx * b.rowLineH);
         });
 
@@ -1028,37 +1045,6 @@ function drawCrescentMoonVector(
     cachedCrescentMoonPath = new Path2D(CRESCENT_MOON_PATH);
   }
   ctx.fill(cachedCrescentMoonPath);
-  ctx.restore();
-}
-
-function drawShift2Badge(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  badge: NonNullable<MaintenanceLayoutBlock['sections'][number]['rows'][number]['shift2Badge']>,
-  shift2Time: string | undefined,
-  scale: number
-): void {
-  ctx.save();
-  roundRectPath(ctx, x, y, badge.badgeW, badge.badgeH, Math.max(5, Math.round(9 * scale)));
-  ctx.fillStyle = 'rgba(203, 213, 225, 0.14)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(203, 213, 225, 0.42)';
-  ctx.lineWidth = Math.max(1, 1.5 * scale);
-  ctx.stroke();
-
-  const moonX = x + badge.padX;
-  const moonY = y + Math.round((badge.badgeH - badge.moonSize) * 0.5);
-  drawCrescentMoonVector(ctx, moonX, moonY, badge.moonSize, '#CBD5E1');
-
-  const cleanTime = (shift2Time || '').trim();
-  if (cleanTime) {
-    ctx.fillStyle = '#E2E8F0';
-    ctx.font = `700 ${badge.timeFontSize}px ${CANVAS_FONT_STACK}`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(cleanTime, moonX + badge.moonSize + badge.moonGap, y + badge.badgeH * 0.53);
-  }
   ctx.restore();
 }
 

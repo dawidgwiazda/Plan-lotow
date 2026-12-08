@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const CRESCENT_MOON_PATH =
-  'M12.83 2.54A9.5 9.5 0 1 1 3.07 15.25A8.3 8.3 0 1 0 12.83 2.54Z';
+  'M22.08 12.88A10.08 10.08 0 1 1 11.12 1.92A7.84 7.84 0 0 0 22.08 12.88Z';
 
 interface CrescentMoonIconProps {
   className?: string;

@@ -413,13 +413,17 @@ test('computeLayout computes wrapped shift2Lines and badge metrics for PRE/POST+
     assert.equal(rows[0].spPrefix, '012');
     assert.equal(rows[0].lines.length, 1);
     assert.equal(rows[0].shift2Time, '13:45');
-    assert.ok(rows[0].shift2Badge && rows[0].shift2Badge.badgeW > 60);
+    assert.ok(rows[0].shift2Badge);
+    assert.equal(rows[0].shift2Badge.moonSize, maintBlock.iconRadius * 2);
+    assert.equal(rows[0].shift2Badge.prefixText, '13:45 – ');
+    assert.ok(rows[0].shift2Badge.totalPrefixW > 80);
     assert.ok(rows[0].shift2Lines && rows[0].shift2Lines.length >= 2);
 
     // 015 has shift2-only (no PRE/POST lines)
     assert.equal(rows[1].spPrefix, '015');
     assert.equal(rows[1].lines.length, 0);
     assert.equal(rows[1].shift2Time, '15:30');
+    assert.equal(rows[1].shift2Badge?.prefixText, '15:30 – ');
     assert.deepEqual(rows[1].shift2Lines, ['Krawczyk, Mazur']);
   }
 });

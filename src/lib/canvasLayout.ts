@@ -104,13 +104,11 @@ export interface CardLayoutBlock {
 }
 
 export interface MaintenanceShift2BadgeMetrics {
-  badgeW: number;
-  badgeH: number;
-  padX: number;
   moonSize: number;
   moonGap: number;
-  afterGap: number;
-  timeFontSize: number;
+  prefixText: string;
+  prefixW: number;
+  totalPrefixW: number;
 }
 
 export interface MaintenanceWrappedRow {
@@ -241,29 +239,21 @@ export function measureShift2BadgeMetrics(
   measurer: TextMeasurer,
   shift2Time: string | undefined,
   rowFontSize: number,
+  iconRadius: number,
   scale: number
 ): MaintenanceShift2BadgeMetrics {
   const cleanTime = (shift2Time || '').trim();
-  const moonSize = Math.max(10, Math.round(rowFontSize * 0.72));
-  const padX = Math.max(5, Math.round(9 * scale));
-  const moonGap = cleanTime ? Math.max(4, Math.round(6 * scale)) : 0;
-  const timeFontSize = Math.max(12, Math.round(rowFontSize * 0.86));
-  let timeW = 0;
-  if (cleanTime) {
-    measurer.font = `700 ${timeFontSize}px ${CANVAS_FONT_STACK}`;
-    timeW = measurer.measureText(cleanTime).width;
-  }
-  const badgeW = Math.ceil(padX * 2 + moonSize + moonGap + timeW);
-  const badgeH = Math.max(16, Math.round(rowFontSize * 1.12));
-  const afterGap = Math.max(6, Math.round(10 * scale));
+  const moonSize = iconRadius * 2;
+  const moonGap = Math.max(8, Math.round(12 * scale));
+  const prefixText = cleanTime ? `${cleanTime} – ` : '– ';
+  measurer.font = `700 ${rowFontSize}px ${CANVAS_FONT_STACK}`;
+  const prefixW = measurer.measureText(prefixText).width;
   return {
-    badgeW,
-    badgeH,
-    padX,
     moonSize,
     moonGap,
-    afterGap,
-    timeFontSize,
+    prefixText,
+    prefixW,
+    totalPrefixW: Math.ceil(moonSize + moonGap + prefixW),
   };
 }
 
@@ -861,13 +851,19 @@ export function computeLayout(
         let shift2Lines: string[] | undefined;
         let shift2Badge: MaintenanceShift2BadgeMetrics | undefined;
         if (row.shift2Text && row.shift2Text.trim().length > 0) {
-          shift2Badge = measureShift2BadgeMetrics(measurer, row.shift2Time, mRowFontSize, scale);
+          shift2Badge = measureShift2BadgeMetrics(
+            measurer,
+            row.shift2Time,
+            mRowFontSize,
+            mIconRadius,
+            scale
+          );
           let spPrefixW = 0;
           if (!hasPrimaryText && row.kind === 'flight' && row.spPrefix) {
             measurer.font = `700 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
             spPrefixW = measurer.measureText(`${row.spPrefix} – `).width;
           }
-          const firstLinePrefixW = spPrefixW + shift2Badge.badgeW + shift2Badge.afterGap;
+          const firstLinePrefixW = spPrefixW + shift2Badge.totalPrefixW;
           const firstLineMaxW = Math.max(80, mTextMaxW - firstLinePrefixW);
           measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
           shift2Lines = wrapCanvasTextWithFirstLineWidth(
