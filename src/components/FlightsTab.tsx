@@ -16,6 +16,7 @@ import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { CompactClockPicker } from './CompactClockPicker';
 import { CrescentMoonIcon } from './CrescentMoonIcon';
+import { FlightDirectionIcon } from './FlightDirectionIcon';
 import {
   MAINTENANCE_SHIFT_SPECS,
   collectMaintenanceRowsForDay,
@@ -32,6 +33,7 @@ import {
   formatFlightTimeDisplay,
   formatSpDisplay,
   getAutoDayColor,
+  getFlightTimeMode,
   hasActiveHighlights,
   parseIsoDate,
   pluralizeFlights,
@@ -343,7 +345,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const spHl = Boolean(hlColor && t.sp);
                     const timeHl = Boolean(hlColor && t.time);
                     const timeDisplay = formatFlightTimeDisplay(f);
-                    const isDashTime = timeDisplay === '--:--';
+                    const timeMode = getFlightTimeMode(f);
 
                     const spHeaderEl = (
                       <div
@@ -384,15 +386,30 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const timeHeaderEl = (
                       <div
                         data-testid="flight-header-time"
+                        data-time-mode={timeMode}
                         style={badgeStyle(timeHl)}
                         className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
                           timeHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
                         }`}
                       >
-                        {!isDashTime && (
+                        {timeMode === 'both' && (
                           <Clock
                             className="w-4 h-4 shrink-0"
                             style={{ color: timeHl ? hlTextColor : '#7DD3FC' }}
+                          />
+                        )}
+                        {timeMode === 'startOnly' && (
+                          <FlightDirectionIcon
+                            direction="takeoff"
+                            size="md"
+                            highlightedColor={timeHl ? hlTextColor : undefined}
+                          />
+                        )}
+                        {timeMode === 'endOnly' && (
+                          <FlightDirectionIcon
+                            direction="landing"
+                            size="md"
+                            highlightedColor={timeHl ? hlTextColor : undefined}
                           />
                         )}
                         <span>{timeDisplay}</span>

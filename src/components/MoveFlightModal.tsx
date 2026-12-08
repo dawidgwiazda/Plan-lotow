@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { FlightDirectionIcon } from './FlightDirectionIcon';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   diffIsoDays,
@@ -7,6 +8,7 @@ import {
   formatDayOffsetLabel,
   formatFlightTimeDisplay,
   formatSpDisplay,
+  getFlightTimeMode,
   isValidIsoDate,
   parseIsoDate,
   pluralizeFlights,
@@ -52,6 +54,7 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
   const parsedTarget = parseIsoDate(targetDate);
   const spDisplay = formatSpDisplay(flight.sp, flight.reserveSp);
   const timeDisplay = formatFlightTimeDisplay(flight);
+  const timeMode = getFlightTimeMode(flight);
 
   // Count how many flights already live on targetDate (open view takes precedence over archive)
   const openTargetDay = openDays.find((d) => d.date === targetDate);
@@ -86,10 +89,14 @@ export const MoveFlightModal: React.FC<MoveFlightModalProps> = ({
                 Przenieś lot na inny dzień
               </h2>
             </div>
-            <p className="mt-1 text-xs font-semibold text-slate-300 truncate">
-              {spDisplay}
-              <span className="text-slate-500 mx-1.5">·</span>
-              <span className="tabular-nums text-slate-400">{timeDisplay}</span>
+            <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-slate-300 truncate">
+              <span className="truncate">{spDisplay}</span>
+              <span className="text-slate-500">·</span>
+              <span className="inline-flex items-center gap-1 tabular-nums text-slate-400 shrink-0">
+                {timeMode === 'startOnly' && <FlightDirectionIcon direction="takeoff" size="xs" />}
+                {timeMode === 'endOnly' && <FlightDirectionIcon direction="landing" size="xs" />}
+                <span>{timeDisplay}</span>
+              </span>
             </p>
           </div>
           <button

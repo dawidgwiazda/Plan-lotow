@@ -451,3 +451,36 @@ test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with ali
   }
 });
 
+test('computeCardHeaderMetrics reserves distinct prominent icon width for startOnly and endOnly directional arrows', () => {
+  const m = createMockMeasurer();
+
+  const both = computeCardHeaderMetrics(m, makeFlight({ startTime: '08:00', endTime: '14:00' }), 900, 1.0);
+  const startOnly = computeCardHeaderMetrics(m, makeFlight({ startTime: '09:30', endTime: '' }), 900, 1.0);
+  const endOnly = computeCardHeaderMetrics(m, makeFlight({ startTime: '', endTime: '18:45' }), 900, 1.0);
+  const empty = computeCardHeaderMetrics(m, makeFlight({ startTime: '', endTime: '' }), 900, 1.0);
+
+  assert.equal(both.timeMode, 'both');
+  assert.equal(both.isDash, false);
+  assert.equal(both.timeIconW, both.clockR * 2);
+
+  assert.equal(startOnly.timeMode, 'startOnly');
+  assert.equal(startOnly.isDash, false);
+  assert.ok(startOnly.timeIconW > startOnly.clockR * 2, 'Takeoff arrow badge should be slightly larger than clock for legibility');
+  assert.equal(startOnly.timeStr, '09:30');
+
+  assert.equal(endOnly.timeMode, 'endOnly');
+  assert.equal(endOnly.isDash, false);
+  assert.equal(endOnly.timeIconW, startOnly.timeIconW);
+  assert.equal(endOnly.timeStr, '18:45');
+
+  assert.equal(empty.timeMode, 'empty');
+  assert.equal(empty.isDash, true);
+  assert.equal(empty.timeIconW, 0);
+
+  // Even at heavily compressed dense-schedule scale (0.45), directional badge keeps >= 12px floor
+  const denseStart = computeCardHeaderMetrics(m, makeFlight({ startTime: '09:30', endTime: '' }), 900, 0.45);
+  assert.equal(denseStart.timeMode, 'startOnly');
+  assert.ok(denseStart.timeIconW >= 12, `Expected >= 12px icon at 0.45 scale, got ${denseStart.timeIconW}`);
+});
+
+

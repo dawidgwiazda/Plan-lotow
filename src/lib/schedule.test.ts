@@ -14,6 +14,7 @@ import {
   formatFlightTaskOnly,
   formatFlightTimeDisplay,
   formatSpDisplay,
+  getFlightTimeMode,
   isValidIsoDate,
   mergeDaysByDate,
   moveFlightBetweenDays,
@@ -83,6 +84,16 @@ test('formatFlightTimeDisplay supports single arrival arrows and custom text', (
     formatFlightTimeDisplay({ startTime: '08:20', endTime: 'Niedziela 16:40 ↓' }),
     '08:20 – Niedziela 16:40 ↓'
   );
+});
+
+test('getFlightTimeMode distinguishes empty, both, takeoff-only (startOnly), and landing-only (endOnly)', () => {
+  assert.equal(getFlightTimeMode({ startTime: '', endTime: '' }), 'empty');
+  assert.equal(getFlightTimeMode({ startTime: '   ', endTime: '\t' }), 'empty');
+  assert.equal(getFlightTimeMode({ startTime: '08:20', endTime: '14:45' }), 'both');
+  assert.equal(getFlightTimeMode({ startTime: '09:30', endTime: '' }), 'startOnly');
+  assert.equal(getFlightTimeMode({ startTime: '09:30', endTime: '   ' }), 'startOnly');
+  assert.equal(getFlightTimeMode({ startTime: '', endTime: '18:45' }), 'endOnly');
+  assert.equal(getFlightTimeMode({ startTime: '  ', endTime: 'Niedziela 16:40' }), 'endOnly');
 });
 
 test('mergeDaysByDate deduplicates days and preserves flight order', () => {

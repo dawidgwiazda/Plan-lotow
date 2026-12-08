@@ -931,8 +931,6 @@ export default function App() {
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'Harmonogram lotów',
-            text: computeScheduleSubtitle(state.days),
           });
           showToast('Udostępniono grafikę PNG.', 'success');
           return;

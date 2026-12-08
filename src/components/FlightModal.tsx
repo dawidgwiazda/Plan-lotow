@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Clock } from 'lucide-react';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { CompactClockPicker } from './CompactClockPicker';
+import { FlightDirectionIcon } from './FlightDirectionIcon';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   cleanBackupSp,
@@ -300,8 +301,12 @@ export const FlightModal: React.FC<FlightModalProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="fStartTime" className="block text-sm font-bold text-slate-200">
-                  Start
+                <label
+                  htmlFor="fStartTime"
+                  className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-200"
+                >
+                  <FlightDirectionIcon direction="takeoff" size="xs" decorative />
+                  <span>Start</span>
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -344,8 +349,12 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="fEndTime" className="block text-sm font-bold text-slate-200">
-                  Lądowanie / powrót
+                <label
+                  htmlFor="fEndTime"
+                  className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-200"
+                >
+                  <FlightDirectionIcon direction="landing" size="xs" decorative />
+                  <span>Lądowanie / powrót</span>
                 </label>
                 <div className="relative flex items-center">
                   <input
