@@ -34,6 +34,21 @@ export function sanitizeMaintenanceNotes(raw: unknown): string[] {
     .filter((item) => item.length > 0);
 }
 
+export function sanitizeHiddenMaintenanceAircraft(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set<string>();
+  for (const item of raw) {
+    const cleaned = String(item ?? '')
+      .trim()
+      .replace(/^z\s*/i, '')
+      .trim();
+    if (cleaned) {
+      unique.add(cleaned);
+    }
+  }
+  return Array.from(unique).sort(compareAircraftNumbers);
+}
+
 export function sanitizeAircraftMaintenance(raw: unknown): AircraftMaintenanceMap {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const result: AircraftMaintenanceMap = {};
@@ -179,8 +194,10 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
   const rows: MaintenanceRowItem[] = [];
   const maintMap: Record<string, AircraftMaintenanceEntry | undefined> =
     day.aircraftMaintenance || {};
+  const hiddenSet = new Set(sanitizeHiddenMaintenanceAircraft(day.hiddenMaintenanceAircraft));
 
   for (const spNum of collectScheduledAircraftForDay(day)) {
+    if (hiddenSet.has(spNum)) continue;
     const entry = maintMap[spNum];
     if (!entry) continue;
     const value = formatFlightServiceValue(entry.pre, entry.post);

@@ -10,6 +10,7 @@ import {
   hasAnyVisibleMaintenance,
   hasFlightService,
   sanitizeAircraftMaintenance,
+  sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './maintenance';
@@ -163,4 +164,36 @@ test('collectMaintenanceRowsForDay reads only bottom aircraftMaintenance (C295 -
   assert.equal(hasAnyDayMaintenanceData(day1), true);
   assert.equal(hasAnyDayMaintenanceData(day2), false);
   assert.deepEqual(sanitizeMaintenanceNotes(['  a ', '', null, 'b']), ['a', 'b']);
+});
+
+test('sanitizeHiddenMaintenanceAircraft strips Z prefix, deduplicates, and sorts C295 -> M28', () => {
+  assert.deepEqual(
+    sanitizeHiddenMaintenanceAircraft(['0221', 'Z 015', '015', '  ', '027', 'z0218', null]),
+    ['015', '027', '0218', '0221']
+  );
+  assert.deepEqual(sanitizeHiddenMaintenanceAircraft(undefined), []);
+});
+
+test('collectMaintenanceRowsForDay omits dismissed aircraft even when aircraftMaintenance has an entry', () => {
+  const day: ScheduleDay = {
+    id: 'd1',
+    date: '2026-12-07',
+    flights: [
+      makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' }),
+      makeFlight({ id: 'f2', sp: '020', reserveSp: '' }),
+    ],
+    aircraftMaintenance: {
+      '012': { pre: 'Grabarczyk', post: '' },
+      '015': { pre: 'Krygier', post: 'Nowak' },
+      '020': { pre: '', post: 'Gwiazda' },
+    },
+    hiddenMaintenanceAircraft: ['015'],
+    maintenanceNotes: [],
+  };
+
+  const rows = collectMaintenanceRowsForDay(day);
+  assert.deepEqual(
+    rows.map((r) => r.spPrefix),
+    ['012', '020']
+  );
 });

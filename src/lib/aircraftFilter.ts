@@ -131,6 +131,7 @@ export function filterScheduleDays(
       flights: [],
       aircraftMaintenance: {},
       maintenanceNotes: [],
+      hiddenMaintenanceAircraft: [],
     }));
   }
   if (settings.showC295 && settings.showM28 && showMaintenance) return days;
@@ -139,6 +140,7 @@ export function filterScheduleDays(
     flights: filterFlights(d.flights, settings),
     aircraftMaintenance: showMaintenance ? d.aircraftMaintenance : {},
     maintenanceNotes: showMaintenance ? d.maintenanceNotes : [],
+    hiddenMaintenanceAircraft: showMaintenance ? d.hiddenMaintenanceAircraft : [],
   }));
 }
 
@@ -155,6 +157,7 @@ export function filterScheduleState(
         flights: [],
         aircraftMaintenance: {},
         maintenanceNotes: [],
+        hiddenMaintenanceAircraft: [],
       })),
       statuses: [],
     };

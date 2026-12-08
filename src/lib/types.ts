@@ -42,6 +42,7 @@ export interface ScheduleDay {
   flights: Flight[];
   aircraftMaintenance?: AircraftMaintenanceMap;
   maintenanceNotes?: string[];
+  hiddenMaintenanceAircraft?: string[];
 }
 
 export interface ScheduleState {
@@ -55,6 +56,7 @@ export interface ArchiveEntry {
   flights: Flight[];
   aircraftMaintenance?: AircraftMaintenanceMap;
   maintenanceNotes?: string[];
+  hiddenMaintenanceAircraft?: string[];
   updatedAt: number;
 }
 

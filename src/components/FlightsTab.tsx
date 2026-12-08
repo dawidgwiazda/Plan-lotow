@@ -9,10 +9,12 @@ import {
   Plus,
   Upload,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   collectMaintenanceRowsForDay,
   collectScheduledAircraftForDay,
+  sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
 } from '../lib/maintenance';
 import {
@@ -46,7 +48,8 @@ interface FlightsTabProps {
     field: 'pre' | 'post',
     value: string
   ) => void;
-  onClearAircraftMaintenance: (dayId: string, sp: string) => void;
+  onDismissMaintenanceAircraft: (dayId: string, sp: string) => void;
+  onRestoreMaintenanceAircraft: (dayId: string, sp: string) => void;
   onAddMaintenanceNote: (dayId: string, text: string) => void;
   onUpdateMaintenanceNote: (dayId: string, index: number, text: string) => void;
   onDeleteMaintenanceNote: (dayId: string, index: number) => void;
@@ -68,7 +71,8 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onMoveFlight,
   onOpenMoveFlightModal,
   onUpdateAircraftMaintenance,
-  onClearAircraftMaintenance,
+  onDismissMaintenanceAircraft,
+  onRestoreMaintenanceAircraft,
   onAddMaintenanceNote,
   onUpdateMaintenanceNote,
   onDeleteMaintenanceNote,
@@ -614,6 +618,11 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const dayAccent = getAutoDayColor(dIdx, totalDays);
                     const dayTitleShort = formatDayHeaderLabel(day.date);
                     const scheduledAircraft = collectScheduledAircraftForDay(day);
+                    const hiddenSet = new Set(
+                      sanitizeHiddenMaintenanceAircraft(day.hiddenMaintenanceAircraft)
+                    );
+                    const visibleAircraft = scheduledAircraft.filter((sp) => !hiddenSet.has(sp));
+                    const dismissedAircraft = scheduledAircraft.filter((sp) => hiddenSet.has(sp));
                     const dayNotes = sanitizeMaintenanceNotes(day.maintenanceNotes);
                     const draftVal = newMaintenanceByDay[day.id] || '';
                     const maintMap = day.aircraftMaintenance || {};
@@ -642,9 +651,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           </div>
                         )}
 
-                        {scheduledAircraft.length > 0 ? (
+                        {visibleAircraft.length > 0 ? (
                           <div className="space-y-2" data-testid="maintenance-aircraft-list">
-                            {scheduledAircraft.map((spNum) => {
+                            {visibleAircraft.map((spNum) => {
                               const entry = maintMap[spNum];
                               const preVal = entry?.pre ?? '';
                               const postVal = entry?.post ?? '';
@@ -678,16 +687,15 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                         {spNum}
                                       </span>
                                     </div>
-                                    {hasEntry && (
-                                      <button
-                                        type="button"
-                                        aria-label={`Wyczyść obsługę SP ${spNum}`}
-                                        onClick={() => onClearAircraftMaintenance(day.id, spNum)}
-                                        className="min-h-[28px] px-2 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-700/45 text-rose-200 text-[11px] font-bold active:scale-95 transition"
-                                      >
-                                        ✕
-                                      </button>
-                                    )}
+                                    <button
+                                      type="button"
+                                      title={`Usuń ${spNum} z listy obsług`}
+                                      aria-label={`Usuń samolot ${spNum} z listy obsług`}
+                                      onClick={() => onDismissMaintenanceAircraft(day.id, spNum)}
+                                      className="w-7 h-7 rounded-full bg-rose-600 hover:bg-rose-500 active:scale-90 border border-rose-400/80 text-white flex items-center justify-center shadow-sm shadow-rose-950/60 transition shrink-0"
+                                    >
+                                      <X className="w-3.5 h-3.5 stroke-[2.8]" />
+                                    </button>
                                   </div>
 
                                   <div className="grid grid-cols-2 gap-2">
@@ -746,8 +754,33 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           </div>
                         ) : (
                           <p className="text-xs font-medium text-slate-400 text-center py-1">
-                            Brak zaplanowanych samolotów w tym dniu.
+                            {scheduledAircraft.length > 0
+                              ? 'Wszystkie samoloty ukryte z listy obsług.'
+                              : 'Brak zaplanowanych samolotów w tym dniu.'}
                           </p>
+                        )}
+
+                        {dismissedAircraft.length > 0 && (
+                          <div
+                            data-testid="maint-dismissed-bar"
+                            className="flex flex-wrap items-center gap-1.5 pt-1"
+                          >
+                            <span className="text-[11px] font-bold text-slate-400 mr-0.5">
+                              Ukryte:
+                            </span>
+                            {dismissedAircraft.map((spNum) => (
+                              <button
+                                key={`restore-sp-${day.id}-${spNum}`}
+                                type="button"
+                                aria-label={`Przywróć samolot ${spNum} do listy obsług`}
+                                onClick={() => onRestoreMaintenanceAircraft(day.id, spNum)}
+                                className="min-h-[28px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-teal-200 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition"
+                              >
+                                <Plus className="w-3 h-3 shrink-0" />
+                                <span>{spNum}</span>
+                              </button>
+                            ))}
+                          </div>
                         )}
 
                         <div className="space-y-2 pt-2 border-t border-teal-500/20">
