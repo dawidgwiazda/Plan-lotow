@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Clock } from 'lucide-react';
+import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { CompactClockPicker } from './CompactClockPicker';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
@@ -180,7 +181,10 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       </div>
 
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
-        <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 max-w-xl w-full mx-auto">
+        <div
+          data-scroll-container
+          className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 max-w-xl w-full mx-auto"
+        >
           {days.length > 1 && (
             <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-2">
               <label
@@ -396,13 +400,13 @@ export const FlightModal: React.FC<FlightModalProps> = ({
               <label htmlFor="fRoute" className="block text-sm font-bold text-slate-200">
                 Trasa przelotu
               </label>
-              <textarea
+              <AutoResizeTextarea
                 id="fRoute"
-                rows={2}
+                minHeightPx={52}
                 value={route}
                 onChange={(e) => setRoute(e.target.value)}
                 placeholder="np. Kraków – Warszawa – Kraków"
-                className="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-2.5 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                className="bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
               />
             </div>
 
@@ -410,13 +414,13 @@ export const FlightModal: React.FC<FlightModalProps> = ({
               <label htmlFor="fCrew" className="block text-sm font-bold text-slate-200">
                 Skład załogi (po przecinku lub w liniach)
               </label>
-              <textarea
+              <AutoResizeTextarea
                 id="fCrew"
-                rows={2}
+                minHeightPx={52}
                 value={crew}
                 onChange={(e) => setCrew(e.target.value)}
                 placeholder="np. Kowalski, Nowak, Wiśniewski"
-                className="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-2.5 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                className="bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
               />
             </div>
 
@@ -425,13 +429,13 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                 Dodatkowe informacje / zadanie{' '}
                 <span className="text-xs font-normal text-slate-400">(osobny wiersz INFO)</span>
               </label>
-              <textarea
+              <AutoResizeTextarea
                 id="fTask"
-                rows={2}
+                minHeightPx={52}
                 value={task}
                 onChange={(e) => setTask(e.target.value)}
                 placeholder="np. Lot szkolny, przebazowanie (puste = ukryte)"
-                className="w-full bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-2.5 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                className="bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
               />
             </div>
           </div>
