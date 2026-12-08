@@ -117,7 +117,6 @@ export interface CardLayoutBlock {
 
 export interface MaintenanceShiftBadgeMetrics {
   moonSize: number;
-  moonGap: number;
   roman: MaintenanceShiftRoman;
   romanW: number;
   hasTime: boolean;
@@ -141,7 +140,6 @@ export interface MaintenanceWrappedRow {
   kind: MaintenanceRowItem['kind'];
   spPrefix?: string;
   lines: string[];
-  shifts?: MaintenanceWrappedShift[];
   highlightColor: HighlightColor;
 }
 
@@ -149,6 +147,7 @@ export interface MaintenanceWrappedSection {
   dayLabel?: string;
   dayColor: string;
   rows: MaintenanceWrappedRow[];
+  shifts: MaintenanceWrappedShift[];
 }
 
 export interface MaintenanceLayoutBlock {
@@ -163,7 +162,7 @@ export interface MaintenanceLayoutBlock {
   dayLabelGap: number;
   rowFontSize: number;
   rowLineH: number;
-  shift2SubGap: number;
+  shiftRowGap: number;
   rowGap: number;
   sectionGap: number;
   iconRadius: number;
@@ -271,7 +270,6 @@ export function measureShiftBadgeMetrics(
   const cleanTime = (shiftTime || '').trim();
   const hasTime = cleanTime.length > 0;
   const moonSize = iconRadius * 2;
-  const moonGap = Math.max(6, Math.round(9 * scale));
 
   measurer.font = `700 ${rowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
   const measuredRomanW = measurer.measureText(roman).width;
@@ -287,7 +285,6 @@ export function measureShiftBadgeMetrics(
 
   return {
     moonSize,
-    moonGap,
     roman,
     romanW,
     hasTime,
@@ -296,9 +293,7 @@ export function measureShiftBadgeMetrics(
     sepGapAfter,
     prefixText,
     prefixW,
-    totalPrefixW: Math.ceil(
-      moonSize + moonGap + romanW + sepGapBefore + sepW + sepGapAfter + prefixW
-    ),
+    totalPrefixW: Math.ceil(romanW + sepGapBefore + sepW + sepGapAfter + prefixW),
   };
 }
 
@@ -877,7 +872,7 @@ export function computeLayout(
     const mDayLabelGap = Math.max(3, Math.round(6 * scale));
     const mRowFontSize = Math.max(15, Math.round(28 * scale));
     const mRowLineH = Math.max(20, Math.round(38 * scale));
-    const mShift2SubGap = Math.max(1, Math.round(2 * scale));
+    const mShiftRowGap = Math.max(3, Math.round(6 * scale * spacingScale));
     const mRowGap = Math.max(4, Math.round(10 * scale * spacingScale));
     const mSectionGap = Math.max(8, Math.round(14 * scale * spacingScale));
     const mIconRadius = Math.max(7, Math.round(12 * scale));
@@ -903,89 +898,76 @@ export function computeLayout(
 
       sec.rows.forEach((row, rIdx) => {
         if (row.kind === 'flight') hasFlightRows = true;
-        const hasPrimaryText = row.text.trim().length > 0;
-        let lines: string[] = [];
-        if (hasPrimaryText) {
-          const fullText =
-            row.kind === 'flight' && row.spPrefix ? `${row.spPrefix} – ${row.text}` : row.text;
-          measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
-          lines = wrapCanvasText(measurer, fullText, mTextMaxW, '');
-        }
-
-        let wrappedShifts: MaintenanceWrappedShift[] | undefined;
-        if (row.shifts && row.shifts.length > 0) {
-          let spPrefixW = 0;
-          if (!hasPrimaryText && row.kind === 'flight' && row.spPrefix) {
-            measurer.font = `700 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
-            spPrefixW = measurer.measureText(`${row.spPrefix} – `).width;
-          }
-
-          // Align Roman numerals vertically across multiple shifts of the same aircraft
-          let maxRomanW = 0;
-          if (row.shifts.length > 1) {
-            measurer.font = `700 ${mRowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
-            for (const sh of row.shifts) {
-              maxRomanW = Math.max(maxRomanW, measurer.measureText(sh.roman).width);
-            }
-          }
-
-          const shiftAreaMaxW = Math.max(100, mTextMaxW - spPrefixW);
-          wrappedShifts = row.shifts.map((sh) => {
-            const badge = measureShiftBadgeMetrics(
-              measurer,
-              sh.roman,
-              sh.time,
-              mRowFontSize,
-              mIconRadius,
-              scale,
-              maxRomanW
-            );
-            const firstLineMaxW = Math.max(80, shiftAreaMaxW - badge.totalPrefixW);
-            measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
-            const sLines = wrapCanvasTextWithFirstLineWidth(
-              measurer,
-              sh.names,
-              firstLineMaxW,
-              shiftAreaMaxW
-            );
-            return {
-              shiftNumber: sh.shiftNumber,
-              roman: sh.roman,
-              time: sh.time,
-              lines: sLines,
-              badge,
-            };
-          });
-        }
+        const fullText =
+          row.kind === 'flight' && row.spPrefix ? `${row.spPrefix} – ${row.text}` : row.text;
+        measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+        const lines = wrapCanvasText(measurer, fullText, mTextMaxW, '');
 
         wrappedRows.push({
           kind: row.kind,
           spPrefix: row.spPrefix,
           lines,
-          shifts: wrappedShifts,
           highlightColor: row.highlightColor,
         });
 
-        const primaryH = lines.length * mRowLineH;
-        let shiftsH = 0;
-        if (wrappedShifts && wrappedShifts.length > 0) {
-          wrappedShifts.forEach((sh, shIdx) => {
-            if (primaryH > 0 || shIdx > 0) {
-              shiftsH += mShift2SubGap;
-            }
-            shiftsH += sh.lines.length * mRowLineH;
-          });
-        }
-        bodyH += primaryH + shiftsH;
+        bodyH += lines.length * mRowLineH;
         if (rIdx < sec.rows.length - 1) {
           bodyH += mRowGap;
         }
       });
 
+      const wrappedShifts: MaintenanceWrappedShift[] = [];
+      if (sec.shifts.length > 0) {
+        if (wrappedRows.length > 0) {
+          bodyH += mRowGap;
+        }
+
+        // Align Roman numerals vertically across multiple shifts (II, III, IV)
+        let maxRomanW = 0;
+        if (sec.shifts.length > 1) {
+          measurer.font = `700 ${mRowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
+          for (const sh of sec.shifts) {
+            maxRomanW = Math.max(maxRomanW, measurer.measureText(sh.roman).width);
+          }
+        }
+
+        sec.shifts.forEach((sh, shIdx) => {
+          const badge = measureShiftBadgeMetrics(
+            measurer,
+            sh.roman,
+            sh.time,
+            mRowFontSize,
+            mIconRadius,
+            scale,
+            maxRomanW
+          );
+          const firstLineMaxW = Math.max(80, mTextMaxW - badge.totalPrefixW);
+          measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+          const sLines = wrapCanvasTextWithFirstLineWidth(
+            measurer,
+            sh.names,
+            firstLineMaxW,
+            mTextMaxW
+          );
+          wrappedShifts.push({
+            shiftNumber: sh.shiftNumber,
+            roman: sh.roman,
+            time: sh.time,
+            lines: sLines,
+            badge,
+          });
+          bodyH += sLines.length * mRowLineH;
+          if (shIdx < sec.shifts.length - 1) {
+            bodyH += mShiftRowGap;
+          }
+        });
+      }
+
       wrappedSections.push({
         dayLabel: showDayLabels ? formatDayHeaderLabel(sec.date) : undefined,
         dayColor,
         rows: wrappedRows,
+        shifts: wrappedShifts,
       });
     });
 
@@ -1002,7 +984,7 @@ export function computeLayout(
       dayLabelGap: mDayLabelGap,
       rowFontSize: mRowFontSize,
       rowLineH: mRowLineH,
-      shift2SubGap: mShift2SubGap,
+      shiftRowGap: mShiftRowGap,
       rowGap: mRowGap,
       sectionGap: mSectionGap,
       iconRadius: mIconRadius,

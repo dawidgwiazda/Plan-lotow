@@ -1,8 +1,13 @@
 import {
   cloneAircraftMaintenance,
+  cloneDayMaintenanceShifts,
   hasAnyDayMaintenanceData,
+  hasDayMaintenanceShiftsContent,
+  mergeDayMaintenanceShifts,
   normalizeServiceField,
+  resolveDayMaintenanceShifts,
   sanitizeAircraftMaintenance,
+  sanitizeDayMaintenanceShifts,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
   stripFlightService,
@@ -225,12 +230,17 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
     const candidate = entry as {
       flights?: unknown;
       aircraftMaintenance?: unknown;
+      maintenanceShifts?: unknown;
       maintenanceNotes?: unknown;
       hiddenMaintenanceAircraft?: unknown;
       updatedAt?: unknown;
     };
     const flights = Array.isArray(candidate.flights) ? cloneFlights(candidate.flights as Flight[]) : [];
     const aircraftMaintenance = sanitizeAircraftMaintenance(candidate.aircraftMaintenance);
+    const maintenanceShifts = resolveDayMaintenanceShifts(
+      candidate.maintenanceShifts,
+      candidate.aircraftMaintenance
+    );
     const maintenanceNotes = sanitizeMaintenanceNotes(candidate.maintenanceNotes);
     const hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft(
       candidate.hiddenMaintenanceAircraft
@@ -238,6 +248,7 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
     if (
       flights.length === 0 &&
       maintenanceNotes.length === 0 &&
+      !hasDayMaintenanceShiftsContent(maintenanceShifts) &&
       Object.keys(aircraftMaintenance).length === 0
     ) {
       continue;
@@ -246,6 +257,7 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       date: key,
       flights,
       aircraftMaintenance,
+      maintenanceShifts,
       maintenanceNotes,
       hiddenMaintenanceAircraft,
       updatedAt:
@@ -276,6 +288,7 @@ export function createScheduleDayFromArchive(isoDate: string, archive: ArchiveMa
     date: isValidIsoDate(isoDate) ? isoDate : toIsoDate(new Date()),
     flights: cloneFlights(entry?.flights),
     aircraftMaintenance: cloneAircraftMaintenance(entry?.aircraftMaintenance),
+    maintenanceShifts: cloneDayMaintenanceShifts(entry?.maintenanceShifts),
     maintenanceNotes: sanitizeMaintenanceNotes(entry?.maintenanceNotes),
     hiddenMaintenanceAircraft: sanitizeHiddenMaintenanceAircraft(entry?.hiddenMaintenanceAircraft),
   };
@@ -284,13 +297,19 @@ export function createScheduleDayFromArchive(isoDate: string, archive: ArchiveMa
 export function buildArchiveEntryFromDay(
   day: Pick<
     ScheduleDay,
-    'date' | 'flights' | 'aircraftMaintenance' | 'maintenanceNotes' | 'hiddenMaintenanceAircraft'
+    | 'date'
+    | 'flights'
+    | 'aircraftMaintenance'
+    | 'maintenanceShifts'
+    | 'maintenanceNotes'
+    | 'hiddenMaintenanceAircraft'
   >,
   now: number = Date.now()
 ): ArchiveEntry | null {
   if (!isValidIsoDate(day.date)) return null;
   const flights = cloneFlights(day.flights);
   const aircraftMaintenance = sanitizeAircraftMaintenance(day.aircraftMaintenance);
+  const maintenanceShifts = sanitizeDayMaintenanceShifts(day.maintenanceShifts);
   const maintenanceNotes = sanitizeMaintenanceNotes(day.maintenanceNotes);
   const hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft(
     day.hiddenMaintenanceAircraft
@@ -298,6 +317,7 @@ export function buildArchiveEntryFromDay(
   if (
     flights.length === 0 &&
     maintenanceNotes.length === 0 &&
+    !hasDayMaintenanceShiftsContent(maintenanceShifts) &&
     Object.keys(aircraftMaintenance).length === 0
   ) {
     return null;
@@ -306,6 +326,7 @@ export function buildArchiveEntryFromDay(
     date: day.date,
     flights,
     aircraftMaintenance,
+    maintenanceShifts,
     maintenanceNotes,
     hiddenMaintenanceAircraft,
     updatedAt: now,
@@ -319,6 +340,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
     const iso = isValidIsoDate(day.date) ? day.date : toIsoDate(new Date());
     const notes = sanitizeMaintenanceNotes(day.maintenanceNotes);
     const aircraftMaint = sanitizeAircraftMaintenance(day.aircraftMaintenance);
+    const shifts = resolveDayMaintenanceShifts(day.maintenanceShifts, day.aircraftMaintenance);
     const hiddenAircraft = sanitizeHiddenMaintenanceAircraft(day.hiddenMaintenanceAircraft);
     const existing = byDate.get(iso);
     if (existing) {
@@ -333,6 +355,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         ...sanitizeAircraftMaintenance(existing.aircraftMaintenance),
         ...aircraftMaint,
       };
+      existing.maintenanceShifts = mergeDayMaintenanceShifts(existing.maintenanceShifts, shifts);
       existing.hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft([
         ...(existing.hiddenMaintenanceAircraft || []),
         ...hiddenAircraft,
@@ -343,6 +366,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         date: iso,
         flights: cloneFlights(day.flights),
         aircraftMaintenance: aircraftMaint,
+        maintenanceShifts: shifts,
         maintenanceNotes: notes,
         hiddenMaintenanceAircraft: hiddenAircraft,
       });
@@ -360,6 +384,7 @@ export function getInitialEmptyState(referenceDate: Date = new Date()): Schedule
         date: toIsoDate(referenceDate),
         flights: [],
         aircraftMaintenance: {},
+        maintenanceShifts: {},
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
       },
@@ -459,6 +484,7 @@ export function moveFlightBetweenDays(
         date: targetDate,
         flights: [...existingArchived, movedFlight],
         aircraftMaintenance: existingEntry?.aircraftMaintenance,
+        maintenanceShifts: existingEntry?.maintenanceShifts,
         maintenanceNotes: existingEntry?.maintenanceNotes,
         hiddenMaintenanceAircraft: existingEntry?.hiddenMaintenanceAircraft,
       },

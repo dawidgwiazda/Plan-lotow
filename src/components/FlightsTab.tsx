@@ -15,14 +15,18 @@ import {
 import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { CompactClockPicker } from './CompactClockPicker';
+import { ConfirmModal } from './ConfirmModal';
 import { CrescentMoonIcon } from './CrescentMoonIcon';
 import { FlightDirectionIcon } from './FlightDirectionIcon';
 import {
   MAINTENANCE_SHIFT_SPECS,
   collectMaintenanceRowsForDay,
+  collectMaintenanceShiftsForDay,
   collectScheduledAircraftForDay,
-  getRequiredShiftRowCount,
+  getRequiredDayShiftRowCount,
   hasAircraftMaintenanceContent,
+  hasDayMaintenanceShiftsContent,
+  hasMaintenanceShiftSlotContent,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
 } from '../lib/maintenance';
@@ -40,6 +44,7 @@ import {
 } from '../lib/schedule';
 import type {
   AircraftMaintenanceField,
+  DayMaintenanceShiftField,
   MaintenanceShiftNumber,
   MaintenanceShiftRoman,
   ScheduleDay,
@@ -63,7 +68,12 @@ interface FlightsTabProps {
     field: AircraftMaintenanceField,
     value: string
   ) => void;
-  onRemoveMaintenanceShift: (dayId: string, sp: string, shiftNumber: 3 | 4) => void;
+  onUpdateDayMaintenanceShift: (
+    dayId: string,
+    field: DayMaintenanceShiftField,
+    value: string
+  ) => void;
+  onRemoveDayMaintenanceShift: (dayId: string, shiftNumber: 3 | 4) => void;
   onDismissMaintenanceAircraft: (dayId: string, sp: string) => void;
   onRestoreMaintenanceAircraft: (dayId: string, sp: string) => void;
   onAddMaintenanceNote: (dayId: string, text: string) => void;
@@ -87,7 +97,8 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onMoveFlight,
   onOpenMoveFlightModal,
   onUpdateAircraftMaintenance,
-  onRemoveMaintenanceShift,
+  onUpdateDayMaintenanceShift,
+  onRemoveDayMaintenanceShift,
   onDismissMaintenanceAircraft,
   onRestoreMaintenanceAircraft,
   onAddMaintenanceNote,
@@ -108,20 +119,50 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     idx: number;
     text: string;
   } | null>(null);
-  const [shiftRowCountByKey, setShiftRowCountByKey] = useState<Record<string, number>>({});
+  const [shiftRowCountByDay, setShiftRowCountByDay] = useState<Record<string, number>>({});
   const [shiftClockCtx, setShiftClockCtx] = useState<{
     dayId: string;
-    sp: string;
+    dayLabel: string;
     shiftNumber: MaintenanceShiftNumber;
     roman: MaintenanceShiftRoman;
     timeField: 'shift2Time' | 'shift3Time' | 'shift4Time';
   } | null>(null);
   const [shiftManualCtx, setShiftManualCtx] = useState<{
     dayId: string;
-    sp: string;
     shiftNumber: MaintenanceShiftNumber;
     timeField: 'shift2Time' | 'shift3Time' | 'shift4Time';
   } | null>(null);
+  const [pendingRemoveShift, setPendingRemoveShift] = useState<{
+    dayId: string;
+    shiftNumber: 3 | 4;
+    roman: 'III' | 'IV';
+  } | null>(null);
+
+  useEffect(() => {
+    if (!pendingRemoveShift) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPendingRemoveShift(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingRemoveShift]);
+
+  const executeRemoveDayShift = (dayId: string, shiftNumber: 3 | 4) => {
+    if (shiftClockCtx?.dayId === dayId && shiftClockCtx.shiftNumber === shiftNumber) {
+      setShiftClockCtx(null);
+    }
+    if (shiftManualCtx?.dayId === dayId && shiftManualCtx.shiftNumber === shiftNumber) {
+      setShiftManualCtx(null);
+    }
+    onRemoveDayMaintenanceShift(dayId, shiftNumber);
+    setShiftRowCountByDay((prev) => ({
+      ...prev,
+      [dayId]: Math.max(1, shiftNumber - 2),
+    }));
+  };
 
   useEffect(() => {
     if (editingStatusIdx !== null && editingStatusIdx >= statuses.length) {
@@ -602,7 +643,8 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
       {showMaintenance &&
         (() => {
           const totalMaintCount = days.reduce(
-            (sum, d) => sum + collectMaintenanceRowsForDay(d).length,
+            (sum, d) =>
+              sum + collectMaintenanceRowsForDay(d).length + collectMaintenanceShiftsForDay(d).length,
             0
           );
 
@@ -684,18 +726,6 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                               const entry = maintMap[spNum];
                               const preVal = entry?.pre ?? '';
                               const postVal = entry?.post ?? '';
-                              const cardKey = `${day.id}:${spNum}`;
-                              const requiredShiftRows = getRequiredShiftRowCount(entry);
-                              const visibleShiftCount = Math.min(
-                                3,
-                                Math.max(requiredShiftRows, shiftRowCountByKey[cardKey] ?? 1)
-                              ) as 1 | 2 | 3;
-                              const visibleShiftSpecs = MAINTENANCE_SHIFT_SPECS.slice(
-                                0,
-                                visibleShiftCount
-                              );
-                              const canAddShift = visibleShiftCount < 3;
-                              const nextRomanLabel = visibleShiftCount === 1 ? 'III' : 'IV';
                               const hasEntry = hasAircraftMaintenanceContent(entry);
 
                               return (
@@ -740,42 +770,15 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                       >
                                         POST
                                       </label>
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        <button
-                                          type="button"
-                                          data-testid={`maint-add-shift-${spNum}`}
-                                          disabled={!canAddShift}
-                                          title={
-                                            canAddShift
-                                              ? `Dodaj zmianę ${nextRomanLabel} dla ${spNum}`
-                                              : 'Maksymalnie 4 zmiany (II–IV)'
-                                          }
-                                          aria-label={
-                                            canAddShift
-                                              ? `Dodaj zmianę ${nextRomanLabel} dla SP ${spNum}`
-                                              : `Osiągnięto limit zmian dla SP ${spNum}`
-                                          }
-                                          onClick={() => {
-                                            if (!canAddShift) return;
-                                            setShiftRowCountByKey((prev) => ({
-                                              ...prev,
-                                              [cardKey]: Math.min(3, visibleShiftCount + 1),
-                                            }));
-                                          }}
-                                          className="w-6 h-6 rounded-full bg-[#0F242C] hover:bg-teal-900/80 active:scale-90 disabled:opacity-35 disabled:hover:bg-[#0F242C] disabled:active:scale-100 border border-teal-400/75 text-emerald-400 flex items-center justify-center shadow-sm shadow-teal-950/60 transition shrink-0"
-                                        >
-                                          <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          title={`Usuń ${spNum} z listy obsług`}
-                                          aria-label={`Usuń samolot ${spNum} z listy obsług`}
-                                          onClick={() => onDismissMaintenanceAircraft(day.id, spNum)}
-                                          className="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 active:scale-90 border border-rose-400/80 text-white flex items-center justify-center shadow-sm shadow-rose-950/60 transition shrink-0"
-                                        >
-                                          <X className="w-3.5 h-3.5 stroke-[2.8]" />
-                                        </button>
-                                      </div>
+                                      <button
+                                        type="button"
+                                        title={`Usuń ${spNum} z listy obsług`}
+                                        aria-label={`Usuń samolot ${spNum} z listy obsług`}
+                                        onClick={() => onDismissMaintenanceAircraft(day.id, spNum)}
+                                        className="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 active:scale-90 border border-rose-400/80 text-white flex items-center justify-center shadow-sm shadow-rose-950/60 transition shrink-0"
+                                      >
+                                        <X className="w-3.5 h-3.5 stroke-[2.8]" />
+                                      </button>
                                     </div>
                                   </div>
 
@@ -813,152 +816,6 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                       className="bg-[#070E18] border border-teal-400/35 rounded-xl px-2.5 py-2 text-sm text-teal-50 placeholder-slate-500 focus:outline-none focus:border-teal-400"
                                     />
                                   </div>
-
-                                  <div className="space-y-1.5">
-                                    {visibleShiftSpecs.map((spec) => {
-                                      const shiftNamesVal = entry?.[spec.namesField] ?? '';
-                                      const shiftTimeVal = entry?.[spec.timeField] ?? '';
-                                      const isManualShiftTime =
-                                        shiftManualCtx?.dayId === day.id &&
-                                        shiftManualCtx.sp === spNum &&
-                                        shiftManualCtx.shiftNumber === spec.shiftNumber;
-                                      const isExtraShift =
-                                        spec.shiftNumber === 3 || spec.shiftNumber === 4;
-
-                                      return (
-                                        <div
-                                          key={`maint-shift-${spec.shiftNumber}-${day.id}-${spNum}`}
-                                          data-testid={`maint-shift${spec.shiftNumber}-row-${spNum}`}
-                                          className="flex items-start gap-1.5"
-                                        >
-                                          {isManualShiftTime ? (
-                                            <div className="inline-flex items-center min-h-[40px] px-2 rounded-xl bg-slate-300/15 border border-slate-300/50 text-slate-200 shrink-0">
-                                              <span className="inline-flex items-center gap-1 shrink-0">
-                                                <CrescentMoonIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                                                <span className="font-serif font-bold text-[12px] leading-none tracking-wide text-sky-200 min-w-[20px] text-center">
-                                                  {spec.roman}
-                                                </span>
-                                              </span>
-                                              <span
-                                                aria-hidden="true"
-                                                className="w-px h-4 bg-slate-400/35 mx-1.5 shrink-0"
-                                              />
-                                              <input
-                                                type="text"
-                                                inputMode="numeric"
-                                                autoFocus
-                                                aria-label={`Godzina zmiany ${spec.roman} dla SP ${spNum}`}
-                                                placeholder="HH:MM"
-                                                value={shiftTimeVal}
-                                                onChange={(e) =>
-                                                  onUpdateAircraftMaintenance(
-                                                    day.id,
-                                                    spNum,
-                                                    spec.timeField,
-                                                    e.target.value
-                                                  )
-                                                }
-                                                onBlur={() => setShiftManualCtx(null)}
-                                                onKeyDown={(e) => {
-                                                  if (e.key === 'Enter' || e.key === 'Escape') {
-                                                    e.preventDefault();
-                                                    setShiftManualCtx(null);
-                                                  }
-                                                }}
-                                                className="w-[46px] bg-transparent text-xs font-extrabold tabular-nums text-slate-100 placeholder-slate-400 focus:outline-none"
-                                              />
-                                            </div>
-                                          ) : (
-                                            <button
-                                              type="button"
-                                              data-testid={`maint-shift${spec.shiftNumber}-time-${spNum}`}
-                                              aria-label={`Ustaw godzinę zmiany ${spec.roman} dla SP ${spNum}${shiftTimeVal.trim() ? ` (${shiftTimeVal.trim()})` : ''}`}
-                                              onClick={() =>
-                                                setShiftClockCtx({
-                                                  dayId: day.id,
-                                                  sp: spNum,
-                                                  shiftNumber: spec.shiftNumber,
-                                                  roman: spec.roman,
-                                                  timeField: spec.timeField,
-                                                })
-                                              }
-                                              className={`min-h-[40px] px-2 rounded-xl border inline-flex items-center shrink-0 active:scale-95 transition ${
-                                                shiftTimeVal.trim()
-                                                  ? 'bg-slate-300/15 hover:bg-slate-300/22 border-slate-300/45 text-slate-100'
-                                                  : 'bg-slate-400/10 hover:bg-slate-300/18 border-slate-400/30 text-slate-300'
-                                              }`}
-                                            >
-                                              <span className="inline-flex items-center gap-1 shrink-0">
-                                                <CrescentMoonIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                                                <span className="font-serif font-bold text-[12px] leading-none tracking-wide text-sky-200 min-w-[20px] text-center">
-                                                  {spec.roman}
-                                                </span>
-                                              </span>
-                                              <span
-                                                aria-hidden="true"
-                                                className="w-px h-4 bg-slate-400/35 mx-1.5 shrink-0"
-                                              />
-                                              <span className="text-xs font-extrabold tabular-nums tracking-wider leading-none min-w-[38px] text-center">
-                                                {shiftTimeVal.trim() || '--:--'}
-                                              </span>
-                                            </button>
-                                          )}
-
-                                          <AutoResizeTextarea
-                                            id={`maint-shift${spec.shiftNumber}-${day.id}-${spNum}`}
-                                            minHeightPx={40}
-                                            aria-label={`Obsługa zmiana ${spec.roman} SP ${spNum}`}
-                                            value={shiftNamesVal}
-                                            onChange={(e) =>
-                                              onUpdateAircraftMaintenance(
-                                                day.id,
-                                                spNum,
-                                                spec.namesField,
-                                                e.target.value
-                                              )
-                                            }
-                                            placeholder="Nazwiska..."
-                                            className="flex-1 bg-[#070E18] border border-slate-400/35 rounded-xl px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-slate-300/75"
-                                          />
-
-                                          {isExtraShift && (
-                                            <button
-                                              type="button"
-                                              data-testid={`maint-remove-shift${spec.shiftNumber}-${spNum}`}
-                                              title={`Usuń zmianę ${spec.roman}`}
-                                              aria-label={`Usuń zmianę ${spec.roman} dla SP ${spNum}`}
-                                              onClick={() => {
-                                                if (
-                                                  shiftClockCtx?.dayId === day.id &&
-                                                  shiftClockCtx.sp === spNum
-                                                ) {
-                                                  setShiftClockCtx(null);
-                                                }
-                                                if (
-                                                  shiftManualCtx?.dayId === day.id &&
-                                                  shiftManualCtx.sp === spNum
-                                                ) {
-                                                  setShiftManualCtx(null);
-                                                }
-                                                onRemoveMaintenanceShift(
-                                                  day.id,
-                                                  spNum,
-                                                  spec.shiftNumber as 3 | 4
-                                                );
-                                                setShiftRowCountByKey((prev) => ({
-                                                  ...prev,
-                                                  [cardKey]: Math.max(1, visibleShiftCount - 1),
-                                                }));
-                                              }}
-                                              className="w-7 min-h-[40px] rounded-xl bg-slate-800/65 hover:bg-rose-950/75 border border-slate-600/40 hover:border-rose-500/55 text-slate-400 hover:text-rose-200 flex items-center justify-center shrink-0 active:scale-95 transition"
-                                            >
-                                              <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
-                                            </button>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
                                 </div>
                               );
                             })}
@@ -984,14 +841,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                 key={`restore-sp-${day.id}-${spNum}`}
                                 type="button"
                                 aria-label={`Przywróć samolot ${spNum} do listy obsług`}
-                                onClick={() => {
-                                  setShiftRowCountByKey((prev) => {
-                                    const next = { ...prev };
-                                    delete next[`${day.id}:${spNum}`];
-                                    return next;
-                                  });
-                                  onRestoreMaintenanceAircraft(day.id, spNum);
-                                }}
+                                onClick={() => onRestoreMaintenanceAircraft(day.id, spNum)}
                                 className="min-h-[28px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-teal-200 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition"
                               >
                                 <Plus className="w-3 h-3 shrink-0" />
@@ -1126,6 +976,204 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             })}
                           </div>
                         )}
+
+                        {(() => {
+                          const dayShifts = day.maintenanceShifts || {};
+                          const requiredShiftRows = getRequiredDayShiftRowCount(dayShifts);
+                          const visibleShiftCount = Math.min(
+                            3,
+                            Math.max(requiredShiftRows, shiftRowCountByDay[day.id] ?? 1)
+                          ) as 1 | 2 | 3;
+                          const visibleShiftSpecs = MAINTENANCE_SHIFT_SPECS.slice(
+                            0,
+                            visibleShiftCount
+                          );
+                          const canAddShift = visibleShiftCount < 3;
+                          const nextRomanLabel = visibleShiftCount === 1 ? 'III' : 'IV';
+                          const hasShiftData = hasDayMaintenanceShiftsContent(dayShifts);
+
+                          return (
+                            <div
+                              data-testid="maint-day-shifts"
+                              className="pt-2.5 border-t border-teal-500/20"
+                            >
+                              <div
+                                className={`rounded-xl border px-2.5 py-2 space-y-1.5 transition ${
+                                  hasShiftData
+                                    ? 'bg-[#102433] border-teal-400/50'
+                                    : 'bg-[#0D1A26] border-teal-500/25'
+                                }`}
+                              >
+                                {visibleShiftSpecs.map((spec) => {
+                                  const shiftNamesVal = dayShifts[spec.namesField] ?? '';
+                                  const shiftTimeVal = dayShifts[spec.timeField] ?? '';
+                                  const isManualShiftTime =
+                                    shiftManualCtx?.dayId === day.id &&
+                                    shiftManualCtx.shiftNumber === spec.shiftNumber;
+                                  const isFirstShift = spec.shiftNumber === 2;
+                                  const isLastRemovableShift =
+                                    (spec.shiftNumber === 3 && visibleShiftCount === 2) ||
+                                    (spec.shiftNumber === 4 && visibleShiftCount === 3);
+
+                                  return (
+                                    <div
+                                      key={`maint-day-shift-${spec.shiftNumber}-${day.id}`}
+                                      data-testid={`maint-day-shift${spec.shiftNumber}-row`}
+                                      className="flex items-start gap-1.5"
+                                    >
+                                      {isManualShiftTime ? (
+                                        <div className="inline-flex items-center min-h-[40px] px-2 rounded-xl bg-slate-300/15 border border-slate-300/50 text-slate-200 shrink-0">
+                                          <span className="inline-flex items-center gap-1 shrink-0">
+                                            <CrescentMoonIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                                            <span className="font-serif font-bold text-[12px] leading-none tracking-wide text-sky-200 min-w-[20px] text-center">
+                                              {spec.roman}
+                                            </span>
+                                          </span>
+                                          <span
+                                            aria-hidden="true"
+                                            className="w-px h-4 bg-slate-400/35 mx-1.5 shrink-0"
+                                          />
+                                          <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            autoFocus
+                                            aria-label={`Godzina zmiany ${spec.roman}`}
+                                            placeholder="HH:MM"
+                                            value={shiftTimeVal}
+                                            onChange={(e) =>
+                                              onUpdateDayMaintenanceShift(
+                                                day.id,
+                                                spec.timeField,
+                                                e.target.value
+                                              )
+                                            }
+                                            onBlur={() => setShiftManualCtx(null)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter' || e.key === 'Escape') {
+                                                e.preventDefault();
+                                                setShiftManualCtx(null);
+                                              }
+                                            }}
+                                            className="w-[46px] bg-transparent text-xs font-extrabold tabular-nums text-slate-100 placeholder-slate-400 focus:outline-none"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          data-testid={`maint-day-shift${spec.shiftNumber}-time`}
+                                          aria-label={`Ustaw godzinę zmiany ${spec.roman}${shiftTimeVal.trim() ? ` (${shiftTimeVal.trim()})` : ''}`}
+                                          onClick={() =>
+                                            setShiftClockCtx({
+                                              dayId: day.id,
+                                              dayLabel: dayTitleShort,
+                                              shiftNumber: spec.shiftNumber,
+                                              roman: spec.roman,
+                                              timeField: spec.timeField,
+                                            })
+                                          }
+                                          className={`min-h-[40px] px-2 rounded-xl border inline-flex items-center shrink-0 active:scale-95 transition ${
+                                            shiftTimeVal.trim()
+                                              ? 'bg-slate-300/15 hover:bg-slate-300/22 border-slate-300/45 text-slate-100'
+                                              : 'bg-slate-400/10 hover:bg-slate-300/18 border-slate-400/30 text-slate-300'
+                                          }`}
+                                        >
+                                          <span className="inline-flex items-center gap-1 shrink-0">
+                                            <CrescentMoonIcon className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                                            <span className="font-serif font-bold text-[12px] leading-none tracking-wide text-sky-200 min-w-[20px] text-center">
+                                              {spec.roman}
+                                            </span>
+                                          </span>
+                                          <span
+                                            aria-hidden="true"
+                                            className="w-px h-4 bg-slate-400/35 mx-1.5 shrink-0"
+                                          />
+                                          <span className="text-xs font-extrabold tabular-nums tracking-wider leading-none min-w-[38px] text-center">
+                                            {shiftTimeVal.trim() || '--:--'}
+                                          </span>
+                                        </button>
+                                      )}
+
+                                      <AutoResizeTextarea
+                                        id={`maint-day-shift${spec.shiftNumber}-${day.id}`}
+                                        minHeightPx={40}
+                                        aria-label={`Obsługa zmiana ${spec.roman}`}
+                                        value={shiftNamesVal}
+                                        onChange={(e) =>
+                                          onUpdateDayMaintenanceShift(
+                                            day.id,
+                                            spec.namesField,
+                                            e.target.value
+                                          )
+                                        }
+                                        placeholder="Nazwiska..."
+                                        className="flex-1 bg-[#070E18] border border-slate-400/35 rounded-xl px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-slate-300/75"
+                                      />
+
+                                      <div className="w-7 min-h-[40px] flex items-center justify-center shrink-0">
+                                        {isFirstShift ? (
+                                          <button
+                                            type="button"
+                                            data-testid="maint-add-day-shift"
+                                            disabled={!canAddShift}
+                                            title={
+                                              canAddShift
+                                                ? `Dodaj zmianę ${nextRomanLabel}`
+                                                : 'Maksymalnie 4 zmiany (II–IV)'
+                                            }
+                                            aria-label={
+                                              canAddShift
+                                                ? `Dodaj zmianę ${nextRomanLabel}`
+                                                : 'Osiągnięto limit zmian (II–IV)'
+                                            }
+                                            onClick={() => {
+                                              if (!canAddShift) return;
+                                              setShiftRowCountByDay((prev) => ({
+                                                ...prev,
+                                                [day.id]: Math.min(3, visibleShiftCount + 1),
+                                              }));
+                                            }}
+                                            className="w-6 h-6 rounded-full bg-[#0F242C] hover:bg-teal-900/80 active:scale-90 disabled:opacity-35 disabled:hover:bg-[#0F242C] disabled:active:scale-100 border border-teal-400/75 text-emerald-400 flex items-center justify-center shadow-sm shadow-teal-950/60 transition shrink-0"
+                                          >
+                                            <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+                                          </button>
+                                        ) : isLastRemovableShift ? (
+                                          <button
+                                            type="button"
+                                            data-testid={`maint-remove-day-shift${spec.shiftNumber}`}
+                                            title={`Usuń zmianę ${spec.roman}`}
+                                            aria-label={`Usuń zmianę ${spec.roman}`}
+                                            onClick={() => {
+                                              const targetNum = spec.shiftNumber as 3 | 4;
+                                              if (
+                                                hasMaintenanceShiftSlotContent(
+                                                  day.maintenanceShifts,
+                                                  targetNum
+                                                )
+                                              ) {
+                                                setPendingRemoveShift({
+                                                  dayId: day.id,
+                                                  shiftNumber: targetNum,
+                                                  roman: spec.roman as 'III' | 'IV',
+                                                });
+                                              } else {
+                                                executeRemoveDayShift(day.id, targetNum);
+                                              }
+                                            }}
+                                            className="w-6 h-6 rounded-full bg-slate-800/75 hover:bg-rose-950/80 border border-slate-500/50 hover:border-rose-500/65 text-slate-300 hover:text-rose-200 flex items-center justify-center active:scale-90 transition shrink-0"
+                                          >
+                                            <Minus className="w-3.5 h-3.5 stroke-[2.8]" />
+                                          </button>
+                                        ) : (
+                                          <span aria-hidden="true" className="w-6 h-6 shrink-0" />
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -1285,19 +1333,24 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           : undefined;
         const currentTime =
           shiftClockCtx && activeDay
-            ? activeDay.aircraftMaintenance?.[shiftClockCtx.sp]?.[shiftClockCtx.timeField] ?? ''
+            ? activeDay.maintenanceShifts?.[shiftClockCtx.timeField] ?? ''
             : '';
 
         return (
           <CompactClockPicker
             isOpen={Boolean(shiftClockCtx && activeDay)}
-            label={shiftClockCtx ? `SP ${shiftClockCtx.sp} • Zmiana ${shiftClockCtx.roman}` : ''}
+            label={
+              shiftClockCtx
+                ? totalDays > 1
+                  ? `${shiftClockCtx.dayLabel} • Zmiana ${shiftClockCtx.roman}`
+                  : `Zmiana ${shiftClockCtx.roman}`
+                : ''
+            }
             initialValue={currentTime}
             onConfirm={(formatted) => {
               if (shiftClockCtx) {
-                onUpdateAircraftMaintenance(
+                onUpdateDayMaintenanceShift(
                   shiftClockCtx.dayId,
-                  shiftClockCtx.sp,
                   shiftClockCtx.timeField,
                   formatted
                 );
@@ -1306,12 +1359,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
             }}
             onClear={() => {
               if (shiftClockCtx) {
-                onUpdateAircraftMaintenance(
-                  shiftClockCtx.dayId,
-                  shiftClockCtx.sp,
-                  shiftClockCtx.timeField,
-                  ''
-                );
+                onUpdateDayMaintenanceShift(shiftClockCtx.dayId, shiftClockCtx.timeField, '');
               }
               setShiftClockCtx(null);
             }}
@@ -1321,7 +1369,6 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
               if (ctx) {
                 setShiftManualCtx({
                   dayId: ctx.dayId,
-                  sp: ctx.sp,
                   shiftNumber: ctx.shiftNumber,
                   timeField: ctx.timeField,
                 });
@@ -1331,6 +1378,32 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           />
         );
       })()}
+
+      <ConfirmModal
+        isOpen={Boolean(pendingRemoveShift)}
+        title={
+          pendingRemoveShift ? `Usunąć zmianę ${pendingRemoveShift.roman}?` : 'Usunąć zmianę?'
+        }
+        description={
+          pendingRemoveShift ? (
+            <>
+              Dla zmiany{' '}
+              <span className="text-white font-bold">{pendingRemoveShift.roman}</span> zostały już
+              wpisane dane. Czy na pewno chcesz usunąć tę linię?
+            </>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Usuń zmianę"
+        onCancel={() => setPendingRemoveShift(null)}
+        onConfirm={() => {
+          if (!pendingRemoveShift) return;
+          const { dayId, shiftNumber } = pendingRemoveShift;
+          setPendingRemoveShift(null);
+          executeRemoveDayShift(dayId, shiftNumber);
+        }}
+      />
     </section>
   );
 };

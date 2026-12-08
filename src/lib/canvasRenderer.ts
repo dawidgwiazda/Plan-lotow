@@ -1063,96 +1063,75 @@ function drawMaintenanceSection(
         ctx.fillText(line, textX, ly);
       });
 
-      const primaryH = row.lines.length * b.rowLineH;
-      let shiftsH = 0;
+      rowY += row.lines.length * b.rowLineH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
+    });
 
-      if (row.shifts && row.shifts.length > 0) {
-        let shiftCursorY = rowY + primaryH;
-        let shiftAnchorX = textX;
-
-        if (primaryH === 0 && row.kind === 'flight' && row.spPrefix) {
-          const prefixToken = `${row.spPrefix} – `;
-          ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
-          ctx.fillStyle = '#7DD3FC';
-          ctx.textBaseline = 'top';
-          ctx.textAlign = 'left';
-          ctx.fillText(prefixToken, textX, shiftCursorY);
-          shiftAnchorX = textX + ctx.measureText(prefixToken).width;
-        }
-
-        row.shifts.forEach((sh, shIdx) => {
-          if (primaryH > 0 || shIdx > 0) {
-            shiftCursorY += b.shift2SubGap;
-            shiftsH += b.shift2SubGap;
-          }
-
-          const badge = sh.badge;
-          const startX = shiftAnchorX;
-
-          // Gear-sized crescent moon in identical sky-300 color, vertically centered just like the gear
-          const moonCenterY = shiftCursorY + Math.round(b.rowFontSize * 0.54);
-          drawCrescentMoonVector(
-            ctx,
-            startX,
-            moonCenterY - b.iconRadius,
-            badge.moonSize,
-            '#7DD3FC'
-          );
-
-          // Bold serif Roman numeral (II, III, IV) after the moon — unmistakably distinct from digits
-          const romanX = startX + badge.moonSize + badge.moonGap;
-          ctx.font = `700 ${b.rowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
-          ctx.fillStyle = '#BAE6FD';
-          ctx.textBaseline = 'top';
-          ctx.textAlign = 'left';
-          ctx.fillText(badge.roman, romanX, shiftCursorY);
-
-          let afterRomanX = romanX + badge.romanW;
-
-          // Crisp vertical hairline divider separating Roman numeral from clock time
-          if (badge.hasTime) {
-            const sepX = afterRomanX + badge.sepGapBefore + badge.sepW * 0.5;
-            const sepH = Math.round(b.rowFontSize * 0.68);
-            const sepTopY = moonCenterY - sepH * 0.5;
-            ctx.save();
-            ctx.strokeStyle = 'rgba(125, 211, 252, 0.5)';
-            ctx.lineWidth = badge.sepW;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(sepX, sepTopY);
-            ctx.lineTo(sepX, sepTopY + sepH);
-            ctx.stroke();
-            ctx.restore();
-            afterRomanX += badge.sepGapBefore + badge.sepW + badge.sepGapAfter;
-          }
-
-          // Bold time + dash ("14:00 – ") or dash (" – ") in identical typography & color as aircraft SP number
-          ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
-          ctx.fillStyle = '#7DD3FC';
-          ctx.textBaseline = 'top';
-          ctx.textAlign = 'left';
-          ctx.fillText(badge.prefixText, afterRomanX, shiftCursorY);
-
-          // Surnames in crisp white matching PRE/POST text
-          ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
-          ctx.fillStyle = '#F8FAFC';
-          ctx.textBaseline = 'top';
-          ctx.textAlign = 'left';
-
-          const namesFirstLineX = startX + badge.totalPrefixW;
-          sh.lines.forEach((sLine, sLineIdx) => {
-            const drawX = sLineIdx === 0 ? namesFirstLineX : shiftAnchorX;
-            ctx.fillText(sLine, drawX, shiftCursorY + sLineIdx * b.rowLineH);
-          });
-
-          const blockH = sh.lines.length * b.rowLineH;
-          shiftCursorY += blockH;
-          shiftsH += blockH;
-        });
+    if (sec.shifts.length > 0) {
+      if (sec.rows.length > 0) {
+        rowY += b.rowGap;
       }
 
-      rowY += primaryH + shiftsH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
-    });
+      sec.shifts.forEach((sh, shIdx) => {
+        const badge = sh.badge;
+
+        // Gear-sized crescent moon aligned directly in the left icon column (independent of aircraft)
+        const moonCenterY = rowY + Math.round(b.rowFontSize * 0.54);
+        drawCrescentMoonVector(
+          ctx,
+          x + 2,
+          moonCenterY - b.iconRadius,
+          badge.moonSize,
+          '#7DD3FC'
+        );
+
+        // Bold serif Roman numeral (II, III, IV) aligned with aircraft text column
+        ctx.font = `700 ${b.rowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
+        ctx.fillStyle = '#BAE6FD';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillText(badge.roman, textX, rowY);
+
+        let afterRomanX = textX + badge.romanW;
+
+        // Crisp vertical hairline divider separating Roman numeral from clock time
+        if (badge.hasTime) {
+          const sepX = afterRomanX + badge.sepGapBefore + badge.sepW * 0.5;
+          const sepH = Math.round(b.rowFontSize * 0.68);
+          const sepTopY = moonCenterY - sepH * 0.5;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.5)';
+          ctx.lineWidth = badge.sepW;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sepX, sepTopY);
+          ctx.lineTo(sepX, sepTopY + sepH);
+          ctx.stroke();
+          ctx.restore();
+          afterRomanX += badge.sepGapBefore + badge.sepW + badge.sepGapAfter;
+        }
+
+        // Bold time + dash ("14:00 – ") or dash (" – ") in identical typography & color as aircraft SP number
+        ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+        ctx.fillStyle = '#7DD3FC';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillText(badge.prefixText, afterRomanX, rowY);
+
+        // Surnames in crisp white matching PRE/POST text
+        ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+        ctx.fillStyle = '#F8FAFC';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+
+        const namesFirstLineX = textX + badge.totalPrefixW;
+        sh.lines.forEach((sLine, sLineIdx) => {
+          const drawX = sLineIdx === 0 ? namesFirstLineX : textX;
+          ctx.fillText(sLine, drawX, rowY + sLineIdx * b.rowLineH);
+        });
+
+        rowY += sh.lines.length * b.rowLineH + (shIdx < sec.shifts.length - 1 ? b.shiftRowGap : 0);
+      });
+    }
   });
 }
 

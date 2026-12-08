@@ -20,9 +20,11 @@ import {
 import { renderScheduleCanvas } from './lib/canvasRenderer';
 import {
   cloneAircraftMaintenance,
+  cloneDayMaintenanceShifts,
   hasAircraftMaintenanceContent,
   hasAnyDayMaintenanceData,
-  removeMaintenanceShiftSlot,
+  hasDayMaintenanceShiftsContent,
+  removeDayMaintenanceShiftSlot,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
   stripFlightService,
@@ -63,6 +65,7 @@ import {
   type AircraftMaintenanceField,
   type AppSettings,
   type ArchiveMap,
+  type DayMaintenanceShiftField,
   type Flight,
   type ScheduleDay,
   type ScheduleState,
@@ -463,6 +466,7 @@ export default function App() {
               ...d,
               flights: [],
               aircraftMaintenance: {},
+              maintenanceShifts: {},
               maintenanceNotes: [],
               hiddenMaintenanceAircraft: [],
             }
@@ -731,17 +735,35 @@ export default function App() {
     persistState({ ...state, days: nextDays }, true, true);
   };
 
-  const handleRemoveMaintenanceShift = (dayId: string, sp: string, shiftNumber: 3 | 4) => {
+  const handleUpdateDayMaintenanceShift = (
+    dayId: string,
+    field: DayMaintenanceShiftField,
+    value: string
+  ) => {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
-      const prevMap = cloneAircraftMaintenance(d.aircraftMaintenance);
-      const updated = removeMaintenanceShiftSlot(prevMap[sp], shiftNumber);
-      if (!updated) {
-        delete prevMap[sp];
+      const nextShifts = cloneDayMaintenanceShifts(d.maintenanceShifts);
+      if (value) {
+        nextShifts[field] = value;
       } else {
-        prevMap[sp] = updated;
+        delete nextShifts[field];
       }
-      return { ...d, aircraftMaintenance: prevMap };
+      return {
+        ...d,
+        maintenanceShifts: hasDayMaintenanceShiftsContent(nextShifts) ? nextShifts : {},
+      };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleRemoveDayMaintenanceShift = (dayId: string, shiftNumber: 3 | 4) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const updated = removeDayMaintenanceShiftSlot(d.maintenanceShifts, shiftNumber);
+      return {
+        ...d,
+        maintenanceShifts: hasDayMaintenanceShiftsContent(updated) ? updated : {},
+      };
     });
     persistState({ ...state, days: nextDays }, true, true);
   };
@@ -868,6 +890,7 @@ export default function App() {
         date: freeIso,
         flights: [],
         aircraftMaintenance: {},
+        maintenanceShifts: {},
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
       },
@@ -1047,6 +1070,9 @@ export default function App() {
           ? activeMatch.aircraftMaintenance
           : archive[importedDay.date]?.aircraftMaintenance
       );
+      const localShifts = cloneDayMaintenanceShifts(
+        activeMatch ? activeMatch.maintenanceShifts : archive[importedDay.date]?.maintenanceShifts
+      );
       const localNotes = sanitizeMaintenanceNotes(
         activeMatch ? activeMatch.maintenanceNotes : archive[importedDay.date]?.maintenanceNotes
       );
@@ -1058,6 +1084,7 @@ export default function App() {
       return {
         ...importedDay,
         aircraftMaintenance: localAircraftMaint,
+        maintenanceShifts: localShifts,
         maintenanceNotes: localNotes,
         hiddenMaintenanceAircraft: localHiddenAircraft,
       };
@@ -1233,7 +1260,8 @@ export default function App() {
             onMoveFlight={handleMoveFlight}
             onOpenMoveFlightModal={(dayId, flightId) => setMoveFlightCtx({ dayId, flightId })}
             onUpdateAircraftMaintenance={handleUpdateAircraftMaintenance}
-            onRemoveMaintenanceShift={handleRemoveMaintenanceShift}
+            onUpdateDayMaintenanceShift={handleUpdateDayMaintenanceShift}
+            onRemoveDayMaintenanceShift={handleRemoveDayMaintenanceShift}
             onDismissMaintenanceAircraft={handleRequestDismissMaintenanceAircraft}
             onRestoreMaintenanceAircraft={handleRestoreMaintenanceAircraft}
             onAddMaintenanceNote={handleAddMaintenanceNote}

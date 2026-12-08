@@ -36,6 +36,13 @@ export type MaintenanceShiftRoman = 'II' | 'III' | 'IV';
 export interface AircraftMaintenanceEntry {
   pre: string;
   post: string;
+}
+
+export type AircraftMaintenanceField = 'pre' | 'post';
+
+export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
+
+export interface DayMaintenanceShifts {
   shift2?: string;
   shift2Time?: string;
   shift3?: string;
@@ -44,23 +51,14 @@ export interface AircraftMaintenanceEntry {
   shift4Time?: string;
 }
 
-export type AircraftMaintenanceField =
-  | 'pre'
-  | 'post'
-  | 'shift2'
-  | 'shift2Time'
-  | 'shift3'
-  | 'shift3Time'
-  | 'shift4'
-  | 'shift4Time';
-
-export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
+export type DayMaintenanceShiftField = keyof DayMaintenanceShifts;
 
 export interface ScheduleDay {
   id: string;
   date: string; // YYYY-MM-DD
   flights: Flight[];
   aircraftMaintenance?: AircraftMaintenanceMap;
+  maintenanceShifts?: DayMaintenanceShifts;
   maintenanceNotes?: string[];
   hiddenMaintenanceAircraft?: string[];
 }
@@ -75,6 +73,7 @@ export interface ArchiveEntry {
   date: string;
   flights: Flight[];
   aircraftMaintenance?: AircraftMaintenanceMap;
+  maintenanceShifts?: DayMaintenanceShifts;
   maintenanceNotes?: string[];
   hiddenMaintenanceAircraft?: string[];
   updatedAt: number;

@@ -3,16 +3,21 @@ import assert from 'node:assert/strict';
 import {
   collectMaintenanceRowsForDay,
   collectMaintenanceSections,
+  collectMaintenanceShiftsForDay,
   collectScheduledAircraftForDay,
   compareAircraftNumbers,
   formatFlightServiceValue,
-  getRequiredShiftRowCount,
+  getRequiredDayShiftRowCount,
   hasAircraftMaintenanceContent,
   hasAnyDayMaintenanceData,
   hasAnyVisibleMaintenance,
+  hasDayMaintenanceShiftsContent,
   hasFlightService,
-  removeMaintenanceShiftSlot,
+  hasMaintenanceShiftSlotContent,
+  removeDayMaintenanceShiftSlot,
+  resolveDayMaintenanceShifts,
   sanitizeAircraftMaintenance,
+  sanitizeDayMaintenanceShifts,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
   stripFlightService,
@@ -201,125 +206,150 @@ test('collectMaintenanceRowsForDay omits dismissed aircraft even when aircraftMa
   );
 });
 
-test('sanitizeAircraftMaintenance preserves shifts II–IV and times even before names are entered', () => {
-  const cleaned = sanitizeAircraftMaintenance({
-    '012': {
-      pre: 'Grabi',
-      post: 'Nowak',
-      shift2: ' Perełka, Łach ',
-      shift2Time: ' 13:45 ',
-      shift3: ' Mazur ',
-      shift3Time: ' 20:00 ',
-      shift4: ' Zieliński ',
-      shift4Time: ' 02:00 ',
-    },
-    '015': { pre: '', post: '', shift2: '', shift2Time: '14:30', shift3Time: '21:15' },
-    '017': { pre: '', post: '', shift2: '   ', shift2Time: '  ', shift3: '', shift4: '' },
+test('sanitizeDayMaintenanceShifts preserves shifts II–IV and times even before names are entered', () => {
+  const cleaned = sanitizeDayMaintenanceShifts({
+    shift2: ' Perełka, Łach ',
+    shift2Time: ' 13:45 ',
+    shift3: ' Mazur ',
+    shift3Time: ' 20:00 ',
+    shift4: ' Zieliński ',
+    shift4Time: ' 02:00 ',
   });
 
   assert.deepEqual(cleaned, {
-    '012': {
-      pre: 'Grabi',
-      post: 'Nowak',
-      shift2: 'Perełka, Łach',
-      shift2Time: '13:45',
-      shift3: 'Mazur',
-      shift3Time: '20:00',
-      shift4: 'Zieliński',
-      shift4Time: '02:00',
-    },
-    '015': { pre: '', post: '', shift2Time: '14:30', shift3Time: '21:15' },
+    shift2: 'Perełka, Łach',
+    shift2Time: '13:45',
+    shift3: 'Mazur',
+    shift3Time: '20:00',
+    shift4: 'Zieliński',
+    shift4Time: '02:00',
   });
+
+  assert.deepEqual(
+    sanitizeDayMaintenanceShifts({ shift2: '', shift2Time: '14:30', shift3Time: '21:15', shift4: '   ' }),
+    { shift2Time: '14:30', shift3Time: '21:15' }
+  );
+  assert.deepEqual(sanitizeDayMaintenanceShifts({ shift2: '  ', shift2Time: ' ' }), {});
 });
 
-test('collectMaintenanceRowsForDay supports PRE/POST + shifts II–IV, shift-only, and hides time-only entries without names', () => {
-  const day: ScheduleDay = {
+test('resolveDayMaintenanceShifts migrates legacy per-aircraft shifts only when maintenanceShifts is missing', () => {
+  const legacyMap = {
+    '015': { pre: '', post: '', shift2: 'Kowalski', shift2Time: '15:00' },
+    '012': { pre: 'Grabi', post: '', shift2: 'Perełka', shift2Time: '14:00', shift3: 'Mazur', shift3Time: '20:00' },
+  };
+  const migrated = resolveDayMaintenanceShifts(undefined, legacyMap);
+  assert.deepEqual(migrated, {
+    shift2: 'Perełka, Kowalski',
+    shift2Time: '14:00',
+    shift3: 'Mazur',
+    shift3Time: '20:00',
+  });
+
+  // Explicit empty object means already migrated -> do not re-extract legacy fields
+  assert.deepEqual(resolveDayMaintenanceShifts({}, legacyMap), {});
+});
+
+test('collectMaintenanceShiftsForDay and collectMaintenanceSections keep combined shifts independent of flights and dismissed aircraft', () => {
+  const dayWithRowsAndShifts: ScheduleDay = {
     id: 'd1',
     date: '2026-12-07',
-    flights: [
-      makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' }),
-      makeFlight({ id: 'f2', sp: '017', reserveSp: 'Z 020' }),
-    ],
+    flights: [makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' })],
     aircraftMaintenance: {
-      '012': {
-        pre: 'Grabi',
-        post: 'Nowak',
-        shift2: 'Perełka, Łach',
-        shift2Time: '13:45',
-        shift3: 'Kowalski',
-        shift3Time: '20:00',
-        shift4: 'Zieliński',
-        shift4Time: '02:00',
-      },
-      '015': {
-        pre: '',
-        post: '',
-        shift2: 'Kowalski',
-        shift2Time: '15:30',
-        shift3: 'Mazur',
-        shift3Time: '22:00',
-      },
-      '017': { pre: '', post: '', shift2: '', shift2Time: '16:00', shift3: '', shift3Time: '22:00' },
-      '020': { pre: '', post: '', shift2: 'Krawczyk', shift2Time: '' },
+      '012': { pre: 'Grabi', post: 'Nowak' },
     },
-    hiddenMaintenanceAircraft: [],
+    maintenanceShifts: {
+      shift2: 'Perełka, Łach',
+      shift2Time: '13:45',
+      shift3: 'Kowalski',
+      shift3Time: '20:00',
+      shift4: 'Zieliński',
+      shift4Time: '',
+    },
+    hiddenMaintenanceAircraft: ['015'],
     maintenanceNotes: [],
   };
 
-  const rows = collectMaintenanceRowsForDay(day);
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows[0], {
-    kind: 'flight',
-    spPrefix: '012',
-    text: 'PRE: Grabi / POST: Nowak',
-    shifts: [
-      { shiftNumber: 2, roman: 'II', names: 'Perełka, Łach', time: '13:45' },
-      { shiftNumber: 3, roman: 'III', names: 'Kowalski', time: '20:00' },
-      { shiftNumber: 4, roman: 'IV', names: 'Zieliński', time: '02:00' },
-    ],
-    highlightColor: '',
-  });
-  assert.deepEqual(rows[1], {
-    kind: 'flight',
-    spPrefix: '015',
-    text: '',
-    shifts: [
-      { shiftNumber: 2, roman: 'II', names: 'Kowalski', time: '15:30' },
-      { shiftNumber: 3, roman: 'III', names: 'Mazur', time: '22:00' },
-    ],
-    highlightColor: '',
-  });
-  assert.deepEqual(rows[2], {
-    kind: 'flight',
-    spPrefix: '020',
-    text: '',
-    shifts: [{ shiftNumber: 2, roman: 'II', names: 'Krawczyk' }],
-    highlightColor: '',
-  });
+  const dayShiftsOnlyNoFlights: ScheduleDay = {
+    id: 'd2',
+    date: '2026-12-08',
+    flights: [],
+    aircraftMaintenance: {},
+    maintenanceShifts: {
+      shift2: 'Krawczyk',
+      shift2Time: '14:00',
+      shift3: '',
+      shift3Time: '22:00',
+    },
+    maintenanceNotes: [],
+  };
+
+  const dayTimeOnlyNoNames: ScheduleDay = {
+    id: 'd3',
+    date: '2026-12-09',
+    flights: [],
+    aircraftMaintenance: {},
+    maintenanceShifts: {
+      shift2: '',
+      shift2Time: '16:00',
+    },
+    maintenanceNotes: [],
+  };
+
+  const sections = collectMaintenanceSections([
+    dayWithRowsAndShifts,
+    dayShiftsOnlyNoFlights,
+    dayTimeOnlyNoNames,
+  ]);
+  assert.equal(sections.length, 2);
+
+  assert.equal(sections[0].rows.length, 1);
+  assert.equal(sections[0].rows[0].spPrefix, '012');
+  assert.deepEqual(sections[0].shifts, [
+    { shiftNumber: 2, roman: 'II', names: 'Perełka, Łach', time: '13:45' },
+    { shiftNumber: 3, roman: 'III', names: 'Kowalski', time: '20:00' },
+    { shiftNumber: 4, roman: 'IV', names: 'Zieliński' },
+  ]);
+
+  // Day 2 has 0 flights yet still shows day-wide combined shifts; time-only shift III is hidden
+  assert.equal(sections[1].date, '2026-12-08');
+  assert.equal(sections[1].rows.length, 0);
+  assert.deepEqual(sections[1].shifts, [
+    { shiftNumber: 2, roman: 'II', names: 'Krawczyk', time: '14:00' },
+  ]);
+
+  // Day 3 has time-only shift without names: persisted in storage (hasAnyDayMaintenanceData) but not visibly rendered
+  assert.deepEqual(collectMaintenanceShiftsForDay(dayTimeOnlyNoNames), []);
+  assert.equal(hasAnyDayMaintenanceData(dayTimeOnlyNoNames), true);
+  assert.equal(hasAnyVisibleMaintenance([dayTimeOnlyNoNames]), false);
 });
 
-test('hasAircraftMaintenanceContent detects even a single character across PRE, POST, and shifts II–IV', () => {
+test('hasAircraftMaintenanceContent checks PRE/POST and hasMaintenanceShiftSlotContent detects any character or time per shift', () => {
   assert.equal(hasAircraftMaintenanceContent(undefined), false);
   assert.equal(hasAircraftMaintenanceContent({ pre: '', post: '' }), false);
   assert.equal(hasAircraftMaintenanceContent({ pre: '   ', post: ' ' }), false);
   assert.equal(hasAircraftMaintenanceContent({ pre: 'A', post: '' }), true);
   assert.equal(hasAircraftMaintenanceContent({ pre: '', post: 'B' }), true);
-  assert.equal(hasAircraftMaintenanceContent({ pre: '', post: '', shift2: 'C' }), true);
-  assert.equal(hasAircraftMaintenanceContent({ pre: '', post: '', shift3: 'D' }), true);
-  assert.equal(hasAircraftMaintenanceContent({ pre: '', post: '', shift4: 'E' }), true);
-  assert.equal(hasAircraftMaintenanceContent({ pre: '', post: '', shift4Time: '02:00' }), true);
+
+  assert.equal(hasDayMaintenanceShiftsContent(undefined), false);
+  assert.equal(hasDayMaintenanceShiftsContent({}), false);
+  assert.equal(hasDayMaintenanceShiftsContent({ shift2: 'C' }), true);
+  assert.equal(hasDayMaintenanceShiftsContent({ shift4Time: '02:00' }), true);
+
+  const shifts = { shift2: 'A', shift3: '', shift3Time: '20:00', shift4: '  ' };
+  assert.equal(hasMaintenanceShiftSlotContent(shifts, 2), true);
+  assert.equal(hasMaintenanceShiftSlotContent(shifts, 3), true);
+  assert.equal(hasMaintenanceShiftSlotContent(shifts, 4), false);
+  assert.equal(hasMaintenanceShiftSlotContent({ shift4: 'Z' }, 4), true);
 });
 
-test('getRequiredShiftRowCount and removeMaintenanceShiftSlot keep shift slots sequential', () => {
-  assert.equal(getRequiredShiftRowCount(undefined), 1);
-  assert.equal(getRequiredShiftRowCount({ pre: 'A', post: '', shift2: 'B' }), 1);
-  assert.equal(getRequiredShiftRowCount({ pre: '', post: '', shift3: 'C' }), 2);
-  assert.equal(getRequiredShiftRowCount({ pre: '', post: '', shift4Time: '03:00' }), 3);
+test('getRequiredDayShiftRowCount and removeDayMaintenanceShiftSlot keep shift slots sequential', () => {
+  assert.equal(getRequiredDayShiftRowCount(undefined), 1);
+  assert.equal(getRequiredDayShiftRowCount({ shift2: 'B' }), 1);
+  assert.equal(getRequiredDayShiftRowCount({ shift3: 'C' }), 2);
+  assert.equal(getRequiredDayShiftRowCount({ shift4Time: '03:00' }), 3);
 
-  const promoted = removeMaintenanceShiftSlot(
+  const removed4 = removeDayMaintenanceShiftSlot(
     {
-      pre: 'Grabi',
-      post: '',
       shift2: 'Łach',
       shift2Time: '14:00',
       shift3: 'Nowak',
@@ -327,21 +357,23 @@ test('getRequiredShiftRowCount and removeMaintenanceShiftSlot keep shift slots s
       shift4: 'Zieliński',
       shift4Time: '02:00',
     },
-    3
+    4
   );
-  assert.deepEqual(promoted, {
-    pre: 'Grabi',
-    post: '',
+  assert.deepEqual(removed4, {
     shift2: 'Łach',
     shift2Time: '14:00',
-    shift3: 'Zieliński',
-    shift3Time: '02:00',
+    shift3: 'Nowak',
+    shift3Time: '20:00',
   });
 
-  const removed4 = removeMaintenanceShiftSlot(promoted, 4);
-  assert.deepEqual(removed4, promoted);
+  const removed3 = removeDayMaintenanceShiftSlot(removed4, 3);
+  assert.deepEqual(removed3, {
+    shift2: 'Łach',
+    shift2Time: '14:00',
+  });
 
-  const emptied = removeMaintenanceShiftSlot({ pre: '', post: '', shift3: 'Only3' }, 3);
-  assert.equal(emptied, undefined);
+  const emptied = removeDayMaintenanceShiftSlot({ shift3: 'Only3' }, 3);
+  assert.deepEqual(emptied, {});
 });
+
 

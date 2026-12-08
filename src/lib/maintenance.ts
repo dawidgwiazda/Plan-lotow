@@ -6,6 +6,7 @@ import {
 import type {
   AircraftMaintenanceEntry,
   AircraftMaintenanceMap,
+  DayMaintenanceShifts,
   Flight,
   HighlightColor,
   MaintenanceShiftNumber,
@@ -37,13 +38,13 @@ export interface MaintenanceRowItem {
   kind: 'flight' | 'note';
   spPrefix?: string;
   text: string;
-  shifts?: MaintenanceShiftItem[];
   highlightColor: HighlightColor;
 }
 
 export interface MaintenanceDaySection {
   date: string;
   rows: MaintenanceRowItem[];
+  shifts: MaintenanceShiftItem[];
 }
 
 export function normalizeServiceField(val: unknown): string {
@@ -56,28 +57,48 @@ export function hasAircraftMaintenanceContent(
   if (!entry || typeof entry !== 'object') return false;
   if (normalizeServiceField(entry.pre).length > 0) return true;
   if (normalizeServiceField(entry.post).length > 0) return true;
+  return false;
+}
+
+export function hasDayMaintenanceShiftsContent(
+  shifts?: DayMaintenanceShifts | null
+): boolean {
+  if (!shifts || typeof shifts !== 'object') return false;
   for (const spec of MAINTENANCE_SHIFT_SPECS) {
-    if (normalizeServiceField(entry[spec.namesField]).length > 0) return true;
-    if (normalizeServiceField(entry[spec.timeField]).length > 0) return true;
+    if (normalizeServiceField(shifts[spec.namesField]).length > 0) return true;
+    if (normalizeServiceField(shifts[spec.timeField]).length > 0) return true;
   }
   return false;
 }
 
+export function hasMaintenanceShiftSlotContent(
+  shifts: DayMaintenanceShifts | null | undefined,
+  shiftNumber: MaintenanceShiftNumber
+): boolean {
+  if (!shifts || typeof shifts !== 'object') return false;
+  const spec = MAINTENANCE_SHIFT_SPECS.find((s) => s.shiftNumber === shiftNumber);
+  if (!spec) return false;
+  return (
+    normalizeServiceField(shifts[spec.namesField]).length > 0 ||
+    normalizeServiceField(shifts[spec.timeField]).length > 0
+  );
+}
+
 /**
  * Returns the minimum number of moon-shift rows (1..3 corresponding to II, II–III, II–IV)
- * that must be displayed for an aircraft so no saved shift data is hidden.
+ * that must be displayed for a day so no saved shift data is hidden.
  */
-export function getRequiredShiftRowCount(entry?: AircraftMaintenanceEntry | null): 1 | 2 | 3 {
-  if (!entry || typeof entry !== 'object') return 1;
+export function getRequiredDayShiftRowCount(shifts?: DayMaintenanceShifts | null): 1 | 2 | 3 {
+  if (!shifts || typeof shifts !== 'object') return 1;
   if (
-    normalizeServiceField(entry.shift4).length > 0 ||
-    normalizeServiceField(entry.shift4Time).length > 0
+    normalizeServiceField(shifts.shift4).length > 0 ||
+    normalizeServiceField(shifts.shift4Time).length > 0
   ) {
     return 3;
   }
   if (
-    normalizeServiceField(entry.shift3).length > 0 ||
-    normalizeServiceField(entry.shift3Time).length > 0
+    normalizeServiceField(shifts.shift3).length > 0 ||
+    normalizeServiceField(shifts.shift3Time).length > 0
   ) {
     return 2;
   }
@@ -85,37 +106,123 @@ export function getRequiredShiftRowCount(entry?: AircraftMaintenanceEntry | null
 }
 
 /**
- * Removes an extra shift slot (III or IV) from an aircraft maintenance entry.
- * If Shift III is removed, any Shift IV data shifts up to Shift III so numbering stays sequential.
- * Returns undefined when the resulting entry has no remaining content.
+ * Removes an extra shift slot (III or IV) from a day's combined shifts.
+ * If Shift III is removed, any Shift IV data promotes to Shift III so numbering stays sequential.
  */
-export function removeMaintenanceShiftSlot(
-  entry: AircraftMaintenanceEntry | undefined,
+export function removeDayMaintenanceShiftSlot(
+  shifts: DayMaintenanceShifts | undefined,
   shiftNumber: 3 | 4
-): AircraftMaintenanceEntry | undefined {
-  if (!entry) return undefined;
-  const next: AircraftMaintenanceEntry = {
-    pre: String(entry.pre ?? ''),
-    post: String(entry.post ?? ''),
-  };
-  const shift2 = String(entry.shift2 ?? '');
-  const shift2Time = String(entry.shift2Time ?? '');
+): DayMaintenanceShifts {
+  if (!shifts) return {};
+  const next: DayMaintenanceShifts = {};
+  const shift2 = String(shifts.shift2 ?? '');
+  const shift2Time = String(shifts.shift2Time ?? '');
   if (shift2) next.shift2 = shift2;
   if (shift2Time) next.shift2Time = shift2Time;
 
   if (shiftNumber === 3) {
-    const promotedNames = String(entry.shift4 ?? '');
-    const promotedTime = String(entry.shift4Time ?? '');
+    const promotedNames = String(shifts.shift4 ?? '');
+    const promotedTime = String(shifts.shift4Time ?? '');
     if (promotedNames) next.shift3 = promotedNames;
     if (promotedTime) next.shift3Time = promotedTime;
   } else {
-    const shift3 = String(entry.shift3 ?? '');
-    const shift3Time = String(entry.shift3Time ?? '');
+    const shift3 = String(shifts.shift3 ?? '');
+    const shift3Time = String(shifts.shift3Time ?? '');
     if (shift3) next.shift3 = shift3;
     if (shift3Time) next.shift3Time = shift3Time;
   }
 
-  return hasAircraftMaintenanceContent(next) ? next : undefined;
+  return next;
+}
+
+export function sanitizeDayMaintenanceShifts(raw: unknown): DayMaintenanceShifts {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const result: DayMaintenanceShifts = {};
+  for (const spec of MAINTENANCE_SHIFT_SPECS) {
+    const names = normalizeServiceField(obj[spec.namesField]);
+    const time = normalizeServiceField(obj[spec.timeField]);
+    if (names) result[spec.namesField] = names;
+    if (time) result[spec.timeField] = time;
+  }
+  return result;
+}
+
+export function cloneDayMaintenanceShifts(raw?: DayMaintenanceShifts): DayMaintenanceShifts {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: DayMaintenanceShifts = {};
+  for (const spec of MAINTENANCE_SHIFT_SPECS) {
+    const names = String(raw[spec.namesField] ?? '');
+    const time = String(raw[spec.timeField] ?? '');
+    if (names) result[spec.namesField] = names;
+    if (time) result[spec.timeField] = time;
+  }
+  return result;
+}
+
+/**
+ * Seamlessly migrates any legacy per-aircraft shift fields (shift2..shift4) into
+ * day-wide combined shifts when loading older persisted storage without `maintenanceShifts`.
+ */
+export function extractLegacyShiftsFromAircraftMaintenance(raw: unknown): DayMaintenanceShifts {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: DayMaintenanceShifts = {};
+  const namesByShift: Record<MaintenanceShiftNumber, string[]> = { 2: [], 3: [], 4: [] };
+
+  const sortedKeys = Object.keys(raw as Record<string, unknown>).sort(compareAircraftNumbers);
+  for (const key of sortedKeys) {
+    const val = (raw as Record<string, unknown>)[key];
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const entry = val as Record<string, unknown>;
+    for (const spec of MAINTENANCE_SHIFT_SPECS) {
+      const names = normalizeServiceField(entry[spec.namesField]);
+      const time = normalizeServiceField(entry[spec.timeField]);
+      if (names && !namesByShift[spec.shiftNumber].includes(names)) {
+        namesByShift[spec.shiftNumber].push(names);
+      }
+      if (time && !result[spec.timeField]) {
+        result[spec.timeField] = time;
+      }
+    }
+  }
+
+  for (const spec of MAINTENANCE_SHIFT_SPECS) {
+    if (namesByShift[spec.shiftNumber].length > 0) {
+      result[spec.namesField] = namesByShift[spec.shiftNumber].join(', ');
+    }
+  }
+
+  return result;
+}
+
+export function resolveDayMaintenanceShifts(
+  rawShifts: unknown,
+  rawLegacyAircraftMaintenance?: unknown
+): DayMaintenanceShifts {
+  if (rawShifts !== undefined && rawShifts !== null) {
+    return sanitizeDayMaintenanceShifts(rawShifts);
+  }
+  return extractLegacyShiftsFromAircraftMaintenance(rawLegacyAircraftMaintenance);
+}
+
+export function mergeDayMaintenanceShifts(
+  existing?: DayMaintenanceShifts,
+  incoming?: DayMaintenanceShifts
+): DayMaintenanceShifts {
+  const a = sanitizeDayMaintenanceShifts(existing);
+  const b = sanitizeDayMaintenanceShifts(incoming);
+  const result: DayMaintenanceShifts = { ...a };
+  for (const spec of MAINTENANCE_SHIFT_SPECS) {
+    const incomingNames = b[spec.namesField];
+    const incomingTime = b[spec.timeField];
+    if (incomingNames) {
+      result[spec.namesField] = incomingNames;
+    }
+    if (incomingTime) {
+      result[spec.timeField] = incomingTime;
+    }
+  }
+  return result;
 }
 
 export function sanitizeMaintenanceNotes(raw: unknown): string[] {
@@ -156,12 +263,6 @@ export function sanitizeAircraftMaintenance(raw: unknown): AircraftMaintenanceMa
       pre: normalizeServiceField(entry.pre),
       post: normalizeServiceField(entry.post),
     };
-    for (const spec of MAINTENANCE_SHIFT_SPECS) {
-      const names = normalizeServiceField(entry[spec.namesField]);
-      const time = normalizeServiceField(entry[spec.timeField]);
-      if (names) normalized[spec.namesField] = names;
-      if (time) normalized[spec.timeField] = time;
-    }
     if (!hasAircraftMaintenanceContent(normalized)) continue;
     result[cleanedKey] = normalized;
   }
@@ -177,12 +278,6 @@ export function cloneAircraftMaintenance(raw?: AircraftMaintenanceMap): Aircraft
       pre: String(val.pre ?? ''),
       post: String(val.post ?? ''),
     };
-    for (const spec of MAINTENANCE_SHIFT_SPECS) {
-      const names = String(val[spec.namesField] ?? '');
-      const time = String(val[spec.timeField] ?? '');
-      if (names) cloned[spec.namesField] = names;
-      if (time) cloned[spec.timeField] = time;
-    }
     if (!hasAircraftMaintenanceContent(cloned)) continue;
     result[key] = cloned;
   }
@@ -190,10 +285,13 @@ export function cloneAircraftMaintenance(raw?: AircraftMaintenanceMap): Aircraft
 }
 
 export function hasAnyDayMaintenanceData(
-  day?: Pick<ScheduleDay, 'aircraftMaintenance' | 'maintenanceNotes'> | null
+  day?: Pick<ScheduleDay, 'aircraftMaintenance' | 'maintenanceShifts' | 'maintenanceNotes'> | null
 ): boolean {
   if (!day) return false;
   if (sanitizeMaintenanceNotes(day.maintenanceNotes).length > 0) return true;
+  if (hasDayMaintenanceShiftsContent(sanitizeDayMaintenanceShifts(day.maintenanceShifts))) {
+    return true;
+  }
   return Object.keys(sanitizeAircraftMaintenance(day.aircraftMaintenance)).length > 0;
 }
 
@@ -292,10 +390,35 @@ export function stripFlightService(flight: Flight): { flight: Flight; hadService
 }
 
 /**
- * Collects all maintenance rows for a single day from the bottom Obsługi panel only
- * (never pulling legacy per-flight service fields):
- * 1) Scheduled aircraft (unique, without "Z", sorted C295 asc -> M28 asc) that have PRE/POST and/or Shift II–IV names filled.
- * 2) Followed by day-scoped extra manual notes (e.g. "Servicing 027", "2 zmiana: Perełka, Łach").
+ * Collects day-wide combined shifts (II, III, IV) independent of flights/aircraft numbers.
+ * Shifts appear only once surnames are filled (time-only entries are preserved in storage
+ * but omitted from rendered output until names are entered).
+ */
+export function collectMaintenanceShiftsForDay(
+  day: Pick<ScheduleDay, 'maintenanceShifts'>
+): MaintenanceShiftItem[] {
+  const source = day.maintenanceShifts;
+  if (!source || typeof source !== 'object') return [];
+  const shifts: MaintenanceShiftItem[] = [];
+  for (const spec of MAINTENANCE_SHIFT_SPECS) {
+    const names = normalizeServiceField(source[spec.namesField]);
+    if (!names) continue;
+    const time = normalizeServiceField(source[spec.timeField]);
+    const item: MaintenanceShiftItem = {
+      shiftNumber: spec.shiftNumber,
+      roman: spec.roman,
+      names,
+    };
+    if (time) item.time = time;
+    shifts.push(item);
+  }
+  return shifts;
+}
+
+/**
+ * Collects per-aircraft PRE/POST rows and day-scoped manual notes from the bottom Obsługi panel:
+ * 1) Scheduled aircraft (unique, without "Z", sorted C295 asc -> M28 asc) with PRE and/or POST filled.
+ * 2) Followed by day-scoped extra manual notes.
  */
 export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowItem[] {
   const rows: MaintenanceRowItem[] = [];
@@ -308,30 +431,13 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
     const entry = maintMap[spNum];
     if (!entry) continue;
     const value = formatFlightServiceValue(entry.pre, entry.post);
-    const shifts: MaintenanceShiftItem[] = [];
-    for (const spec of MAINTENANCE_SHIFT_SPECS) {
-      const names = normalizeServiceField(entry[spec.namesField]);
-      if (!names) continue;
-      const time = normalizeServiceField(entry[spec.timeField]);
-      const item: MaintenanceShiftItem = {
-        shiftNumber: spec.shiftNumber,
-        roman: spec.roman,
-        names,
-      };
-      if (time) item.time = time;
-      shifts.push(item);
-    }
-    if (!value && shifts.length === 0) continue;
-    const row: MaintenanceRowItem = {
+    if (!value) continue;
+    rows.push({
       kind: 'flight',
       spPrefix: spNum,
       text: value,
       highlightColor: '',
-    };
-    if (shifts.length > 0) {
-      row.shifts = shifts;
-    }
-    rows.push(row);
+    });
   }
 
   for (const note of sanitizeMaintenanceNotes(day.maintenanceNotes)) {
@@ -347,19 +453,24 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
 
 /**
  * Aggregates maintenance sections across all open days on the schedule.
- * Days with no filled aircraft maintenance and no extra maintenance notes are omitted.
+ * Days with no filled aircraft PRE/POST, no manual notes, and no combined shifts are omitted.
  */
 export function collectMaintenanceSections(days: ScheduleDay[]): MaintenanceDaySection[] {
   const sections: MaintenanceDaySection[] = [];
   for (const day of days) {
     const rows = collectMaintenanceRowsForDay(day);
-    if (rows.length > 0) {
-      sections.push({ date: day.date, rows });
+    const shifts = collectMaintenanceShiftsForDay(day);
+    if (rows.length > 0 || shifts.length > 0) {
+      sections.push({ date: day.date, rows, shifts });
     }
   }
   return sections;
 }
 
 export function hasAnyVisibleMaintenance(days: ScheduleDay[]): boolean {
-  return days.some((day) => collectMaintenanceRowsForDay(day).length > 0);
+  return days.some(
+    (day) =>
+      collectMaintenanceRowsForDay(day).length > 0 ||
+      collectMaintenanceShiftsForDay(day).length > 0
+  );
 }

@@ -371,7 +371,7 @@ test('computeLayout omits dangling dayHeader blocks on multi-day views when a da
   }
 });
 
-test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with aligned columns and time dividers', () => {
+test('computeLayout renders day-wide combined shifts (II, III, IV) at the bottom of OBSŁUGI with aligned columns', () => {
   const m = createMockMeasurer();
   const state: ScheduleState = {
     showSingleDayHeader: false,
@@ -379,28 +379,30 @@ test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with ali
       {
         id: 'd1',
         date: '2026-12-07',
-        flights: [
-          makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' }),
-        ],
+        flights: [makeFlight({ id: 'f1', sp: '012', reserveSp: 'Z 015' })],
         aircraftMaintenance: {
-          '012': {
-            pre: 'Grabi, Krygier',
-            post: 'Nowak',
-            shift2: 'Perełka, Łach, Kowalski, Wiśniewski, Zieliński, Lewandowski, Kamiński',
-            shift2Time: '13:45',
-            shift3: 'Krawczyk',
-            shift3Time: '20:00',
-            shift4: 'Wójcik',
-            shift4Time: '',
-          },
-          '015': {
-            pre: '',
-            post: '',
-            shift2: 'Krawczyk, Mazur',
-            shift2Time: '15:30',
-            shift3: 'Bąk',
-            shift3Time: '22:00',
-          },
+          '012': { pre: 'Grabi, Krygier', post: 'Nowak' },
+        },
+        maintenanceShifts: {
+          shift2: 'Perełka, Łach, Kowalski, Wiśniewski, Zieliński, Lewandowski, Kamiński',
+          shift2Time: '13:45',
+          shift3: 'Krawczyk',
+          shift3Time: '20:00',
+          shift4: 'Wójcik',
+          shift4Time: '',
+        },
+        maintenanceNotes: [],
+      },
+      {
+        id: 'd2',
+        date: '2026-12-08',
+        flights: [],
+        aircraftMaintenance: {},
+        maintenanceShifts: {
+          shift2: 'Krawczyk, Mazur',
+          shift2Time: '15:30',
+          shift3: 'Bąk',
+          shift3Time: '22:00',
         },
         maintenanceNotes: [],
       },
@@ -408,18 +410,20 @@ test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with ali
     statuses: [],
   };
 
-  const layout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0);
+  const layout = computeLayout(m, state, CANVAS_CONTENT_W, true, 1.0, 1.0);
   const maintBlock = layout.blocks.find((b) => b.type === 'maintenance');
   assert.ok(maintBlock && maintBlock.type === 'maintenance');
   if (maintBlock && maintBlock.type === 'maintenance') {
-    const rows = maintBlock.sections[0].rows;
-    assert.equal(rows.length, 2);
+    assert.equal(maintBlock.sections.length, 2);
 
-    // 012 has PRE/POST + shifts II, III, IV with aligned romanW
-    assert.equal(rows[0].spPrefix, '012');
-    assert.equal(rows[0].lines.length, 1);
-    assert.ok(rows[0].shifts && rows[0].shifts.length === 3);
-    const [s2, s3, s4] = rows[0].shifts;
+    // Day 1 has PRE/POST row for 012 + combined shifts II, III, IV at section bottom
+    const sec1 = maintBlock.sections[0];
+    assert.equal(sec1.rows.length, 1);
+    assert.equal(sec1.rows[0].spPrefix, '012');
+    assert.equal(sec1.rows[0].lines.length, 1);
+    assert.equal(sec1.shifts.length, 3);
+
+    const [s2, s3, s4] = sec1.shifts;
     assert.equal(s2.roman, 'II');
     assert.equal(s2.time, '13:45');
     assert.equal(s2.badge.moonSize, maintBlock.iconRadius * 2);
@@ -438,16 +442,16 @@ test('computeLayout computes wrapped Roman-numeral shifts (II, III, IV) with ali
     assert.equal(s4.badge.prefixText, ' – ');
     assert.deepEqual(s4.lines, ['Wójcik']);
 
-    // 015 has shifts II & III without PRE/POST
-    assert.equal(rows[1].spPrefix, '015');
-    assert.equal(rows[1].lines.length, 0);
-    assert.ok(rows[1].shifts && rows[1].shifts.length === 2);
-    assert.equal(rows[1].shifts[0].roman, 'II');
-    assert.equal(rows[1].shifts[0].badge.prefixText, '15:30 – ');
-    assert.deepEqual(rows[1].shifts[0].lines, ['Krawczyk, Mazur']);
-    assert.equal(rows[1].shifts[1].roman, 'III');
-    assert.equal(rows[1].shifts[1].badge.prefixText, '22:00 – ');
-    assert.deepEqual(rows[1].shifts[1].lines, ['Bąk']);
+    // Day 2 has 0 flights / 0 PRE-POST rows yet still renders combined shifts II & III
+    const sec2 = maintBlock.sections[1];
+    assert.equal(sec2.rows.length, 0);
+    assert.equal(sec2.shifts.length, 2);
+    assert.equal(sec2.shifts[0].roman, 'II');
+    assert.equal(sec2.shifts[0].badge.prefixText, '15:30 – ');
+    assert.deepEqual(sec2.shifts[0].lines, ['Krawczyk, Mazur']);
+    assert.equal(sec2.shifts[1].roman, 'III');
+    assert.equal(sec2.shifts[1].badge.prefixText, '22:00 – ');
+    assert.deepEqual(sec2.shifts[1].lines, ['Bąk']);
   }
 });
 

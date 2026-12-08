@@ -153,12 +153,16 @@ test('filterScheduleState and filterScheduleDays filter preview non-destructivel
   assert.equal(emptyView.days[0].maintenanceNotes?.length ?? 0, 0);
   assert.equal(emptyView.statuses.length, 0);
 
-  // showMaintenance: false -> hides maintenance while keeping flights
+  // showMaintenance: false -> hides maintenance (including day-wide shifts) while keeping flights
   const stateWithMaint: ScheduleState = {
     ...state,
     days: state.days.map((d, idx) =>
       idx === 0
-        ? { ...d, aircraftMaintenance: { '012': { pre: 'Grabarczyk', post: 'Krygier' } } }
+        ? {
+            ...d,
+            aircraftMaintenance: { '012': { pre: 'Grabarczyk', post: 'Krygier' } },
+            maintenanceShifts: { shift2: 'Perełka, Łach', shift2Time: '14:00' },
+          }
         : d
     ),
   };
@@ -169,9 +173,28 @@ test('filterScheduleState and filterScheduleDays filter preview non-destructivel
   });
   assert.equal(noMaintView.days[0].flights.length, 3);
   assert.deepEqual(noMaintView.days[0].aircraftMaintenance, {});
+  assert.deepEqual(noMaintView.days[0].maintenanceShifts, {});
   assert.deepEqual(noMaintView.days[0].maintenanceNotes, []);
+  // Fleet filter with showMaintenance: true preserves combined day-wide shifts
+  const c295WithMaintView = filterScheduleState(stateWithMaint, {
+    showC295: true,
+    showM28: false,
+    showMaintenance: true,
+  });
+  assert.deepEqual(c295WithMaintView.days[0].maintenanceShifts, {
+    shift2: 'Perełka, Łach',
+    shift2Time: '14:00',
+  });
+  // Both fleets OFF clears combined shifts as well
+  const bothOffMaintView = filterScheduleState(stateWithMaint, {
+    showC295: false,
+    showM28: false,
+    showMaintenance: true,
+  });
+  assert.deepEqual(bothOffMaintView.days[0].maintenanceShifts, {});
   // Original state keeps its maintenance untouched
   assert.equal(stateWithMaint.days[0].aircraftMaintenance?.['012']?.pre, 'Grabarczyk');
+  assert.equal(stateWithMaint.days[0].maintenanceShifts?.shift2, 'Perełka, Łach');
 
   // Original state is untouched
   assert.equal(state.days[0].flights.length, 3);
