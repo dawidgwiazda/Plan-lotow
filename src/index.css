@@ -21,6 +21,10 @@ textarea {
   touch-action: manipulation;
 }
 
+textarea {
+  resize: none;
+}
+
 input:focus,
 select:focus,
 textarea:focus {

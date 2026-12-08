@@ -208,7 +208,7 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
             value={pastedText}
             onChange={(e) => setPastedText(e.target.value)}
             placeholder="Wklej tutaj skopiowaną wiadomość z planem lotów..."
-            className="w-full bg-[#0A121D] border border-slate-600 rounded-xl p-3 text-white placeholder-slate-400 text-sm focus:outline-none focus:border-sky-400"
+            className="w-full resize-none bg-[#0A121D] border border-slate-600 rounded-xl p-3 text-white placeholder-slate-400 text-sm focus:outline-none focus:border-sky-400"
           />
           <button
             type="button"
