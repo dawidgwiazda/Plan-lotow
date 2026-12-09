@@ -142,18 +142,24 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     shiftNumber: 3 | 4;
     roman: 'III' | 'IV';
   } | null>(null);
+  const [pendingRemoveNote, setPendingRemoveNote] = useState<{
+    dayId: string;
+    idx: number;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
-    if (!pendingRemoveShift) return;
+    if (!pendingRemoveShift && !pendingRemoveNote) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setPendingRemoveShift(null);
+        if (pendingRemoveNote) setPendingRemoveNote(null);
+        else if (pendingRemoveShift) setPendingRemoveShift(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingRemoveShift]);
+  }, [pendingRemoveShift, pendingRemoveNote]);
 
   const executeRemoveDayShift = (dayId: string, shiftNumber: 3 | 4) => {
     if (shiftClockCtx?.dayId === dayId && shiftClockCtx.shiftNumber === shiftNumber) {
@@ -209,6 +215,14 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
       }
     }
     onDeleteMaintenanceNote(dayId, idx);
+  };
+
+  const handleRequestRemoveDayMaintenance = (dayId: string, idx: number, noteText: string) => {
+    if (noteText.trim().length > 0) {
+      setPendingRemoveNote({ dayId, idx, text: noteText });
+      return;
+    }
+    handleRemoveDayMaintenance(dayId, idx);
   };
 
   const totalDays = days.length;
@@ -973,11 +987,14 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                     </button>
                                     <button
                                       type="button"
+                                      title="Usuń wpis obsługi"
                                       aria-label={`Usuń wpis obsługi: ${note}`}
-                                      onClick={() => handleRemoveDayMaintenance(day.id, nIdx)}
-                                      className="min-h-[40px] min-w-[40px] rounded-xl bg-rose-950/75 hover:bg-rose-900/80 border border-rose-700/50 text-rose-200 text-sm font-bold flex items-center justify-center active:scale-95 transition"
+                                      onClick={() =>
+                                        handleRequestRemoveDayMaintenance(day.id, nIdx, note)
+                                      }
+                                      className="w-9 h-9 rounded-full bg-teal-900/55 hover:bg-teal-800/75 active:scale-90 border border-teal-500/45 hover:border-teal-400/75 text-teal-300/90 hover:text-white flex items-center justify-center shadow-sm shadow-teal-950/50 transition shrink-0"
                                     >
-                                      ✕
+                                      <X className="w-4 h-4 stroke-[2.5]" />
                                     </button>
                                   </div>
                                 </div>
@@ -1456,6 +1473,36 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           const { dayId, shiftNumber } = pendingRemoveShift;
           setPendingRemoveShift(null);
           executeRemoveDayShift(dayId, shiftNumber);
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(pendingRemoveNote)}
+        title="Usunąć uwagę obsługi?"
+        description={
+          pendingRemoveNote ? (
+            <>
+              Czy na pewno chcesz usunąć wpis{' '}
+              <span className="text-white font-bold">
+                „
+                {pendingRemoveNote.text.length > 60
+                  ? `${pendingRemoveNote.text.slice(0, 60)}…`
+                  : pendingRemoveNote.text}
+                ”
+              </span>{' '}
+              z dodatkowych uwag obsługi?
+            </>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Usuń wpis"
+        onCancel={() => setPendingRemoveNote(null)}
+        onConfirm={() => {
+          if (!pendingRemoveNote) return;
+          const { dayId, idx } = pendingRemoveNote;
+          setPendingRemoveNote(null);
+          handleRemoveDayMaintenance(dayId, idx);
         }}
       />
     </section>
