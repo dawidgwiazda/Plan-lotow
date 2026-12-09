@@ -172,15 +172,15 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       aria-labelledby="flightModalTitle"
       className="fixed inset-0 z-50 bg-[#09101A] flex flex-col animate-slide-up"
     >
-      <div className="sticky top-0 z-10 bg-[#0E1826]/98 backdrop-blur-md border-b border-slate-700/90 px-4 pb-3.5 pt-safe flex items-center justify-between">
-        <h2 id="flightModalTitle" className="text-lg font-extrabold text-white">
+      <div className="sticky top-0 z-10 bg-[#0D1624]/98 backdrop-blur-md border-b border-slate-700/80 px-3.5 pb-2.5 pt-safe flex items-center justify-between gap-2">
+        <h2 id="flightModalTitle" className="text-base font-extrabold tracking-tight text-white truncate">
           {editingFlight ? `Edycja lotu ${editingFlight.sp}` : 'Dodaj nowy lot'}
         </h2>
         <button
           type="button"
           aria-label="Zamknij formularz lotu"
           onClick={onClose}
-          className="min-h-[46px] min-w-[46px] rounded-xl bg-slate-800 border border-slate-700 text-slate-100 flex items-center justify-center font-bold text-lg active:scale-95"
+          className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 text-slate-100 flex items-center justify-center font-bold text-base active:scale-95 transition shrink-0"
         >
           ✕
         </button>
@@ -189,59 +189,68 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
         <div
           data-scroll-container
-          className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 max-w-xl w-full mx-auto"
+          className="flex-1 overflow-y-auto px-2.5 py-2 space-y-2 max-w-xl w-full mx-auto"
         >
           {days.length > 1 && (
-            <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-2">
-              <label
-                htmlFor="fDaySelect"
-                className="block text-xs font-extrabold uppercase tracking-wider text-sky-300"
-              >
-                Dzień harmonogramu
-              </label>
-              <select
-                id="fDaySelect"
-                value={targetDayId}
-                onChange={(e) => setTargetDayId(e.target.value)}
-                className="w-full min-h-[52px] bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 text-white font-bold focus:outline-none focus:border-sky-400"
-              >
-                {days.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {formatDayHeaderLabel(d.date)}
-                  </option>
-                ))}
-              </select>
+            <div className="bg-[#111D2D] border border-slate-700/75 rounded-xl px-2.5 pt-2.5 pb-2">
+              <div className="relative">
+                <label
+                  htmlFor="fDaySelect"
+                  className="absolute -top-[7px] left-2.5 z-10 px-1 bg-[#111D2D] text-[10px] font-extrabold uppercase tracking-wider text-sky-300 leading-none rounded"
+                >
+                  Dzień harmonogramu
+                </label>
+                <select
+                  id="fDaySelect"
+                  value={targetDayId}
+                  onChange={(e) => setTargetDayId(e.target.value)}
+                  className="w-full min-h-[42px] bg-[#09111C] border border-slate-600/85 rounded-lg px-3 text-sm text-white font-bold focus:outline-none focus:border-sky-400 transition-colors"
+                >
+                  {days.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {formatDayHeaderLabel(d.date)}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
 
           {/* 1. Statki powietrzne */}
-          <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
+          <div className="bg-[#111D2D] border border-slate-700/75 rounded-xl px-2.5 pt-2 pb-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-700/50 pb-1.5">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
                 1. Statki powietrzne (SP)
               </span>
-              <span className="text-[11px] text-slate-400">Zapas automatycznie z „Z”</span>
+              <span className="text-[10.5px] text-slate-400 shrink-0">
+                Zapas automatycznie z „Z”
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label htmlFor="fSpSelect" className="block text-sm font-bold text-slate-200">
-                  Nr samolotu
-                </label>
-                <select
-                  id="fSpSelect"
-                  value={spSelect}
-                  onChange={(e) => setSpSelect(e.target.value)}
-                  className="w-full min-h-[52px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-bold focus:outline-none focus:border-sky-400"
-                >
-                  <option value="">-- Wybierz SP --</option>
-                  {AIRCRAFT_LIST.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                  <option value="__custom__">Inny / kilka SP...</option>
-                </select>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5 min-w-0">
+                <div className="relative">
+                  <label
+                    htmlFor="fSpSelect"
+                    className="absolute -top-[7px] left-2 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-16px)] truncate cursor-pointer"
+                  >
+                    Nr samolotu
+                  </label>
+                  <select
+                    id="fSpSelect"
+                    value={spSelect}
+                    onChange={(e) => setSpSelect(e.target.value)}
+                    className="w-full min-h-[42px] bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-2.5 text-sm text-white font-bold tabular-nums focus:outline-none focus:border-sky-400 transition-colors"
+                  >
+                    <option value="">-- Wybierz SP --</option>
+                    {AIRCRAFT_LIST.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                    <option value="__custom__">Inny / kilka SP...</option>
+                  </select>
+                </div>
                 {spSelect === '__custom__' && (
                   <input
                     id="fSpCustom"
@@ -250,32 +259,34 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                     value={spCustom}
                     onChange={(e) => setSpCustom(e.target.value)}
                     placeholder="np. 016, 018, 027"
-                    className="w-full min-h-[52px] bg-[#0A121D] border border-sky-400 rounded-xl px-3.5 text-white font-bold placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                    className="w-full min-h-[40px] bg-[#09111C] border border-sky-400 rounded-lg px-2.5 text-sm text-white font-bold placeholder-slate-400 focus:outline-none focus:border-sky-300"
                   />
                 )}
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="fReserveSpSelect"
-                  className="block text-sm font-bold text-slate-200"
-                >
-                  Nr zapasu
-                </label>
-                <select
-                  id="fReserveSpSelect"
-                  value={resSelect}
-                  onChange={(e) => setResSelect(e.target.value)}
-                  className="w-full min-h-[52px] bg-[#0A121D] border border-slate-600 rounded-xl px-3 text-white font-bold focus:outline-none focus:border-sky-400"
-                >
-                  <option value="">Brak zapasu</option>
-                  {AIRCRAFT_LIST.map((n) => (
-                    <option key={n} value={n}>
-                      Z {n}
-                    </option>
-                  ))}
-                  <option value="__custom__">Inny / kilka zapasów...</option>
-                </select>
+              <div className="space-y-1.5 min-w-0">
+                <div className="relative">
+                  <label
+                    htmlFor="fReserveSpSelect"
+                    className="absolute -top-[7px] left-2 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-16px)] truncate cursor-pointer"
+                  >
+                    Nr zapasu
+                  </label>
+                  <select
+                    id="fReserveSpSelect"
+                    value={resSelect}
+                    onChange={(e) => setResSelect(e.target.value)}
+                    className="w-full min-h-[42px] bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-2.5 text-sm text-white font-bold tabular-nums focus:outline-none focus:border-sky-400 transition-colors"
+                  >
+                    <option value="">Brak zapasu</option>
+                    {AIRCRAFT_LIST.map((n) => (
+                      <option key={n} value={n}>
+                        Z {n}
+                      </option>
+                    ))}
+                    <option value="__custom__">Inny / kilka zapasów...</option>
+                  </select>
+                </div>
                 {resSelect === '__custom__' && (
                   <input
                     id="fReserveSpCustom"
@@ -284,7 +295,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                     value={resCustom}
                     onChange={(e) => setResCustom(e.target.value)}
                     placeholder="np. 015, 026"
-                    className="w-full min-h-[52px] bg-[#0A121D] border border-sky-400 rounded-xl px-3.5 text-white font-bold placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                    className="w-full min-h-[40px] bg-[#09111C] border border-sky-400 rounded-lg px-2.5 text-sm text-white font-bold placeholder-slate-400 focus:outline-none focus:border-sky-300"
                   />
                 )}
               </div>
@@ -292,21 +303,24 @@ export const FlightModal: React.FC<FlightModalProps> = ({
           </div>
 
           {/* 2. Godziny lotu */}
-          <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
+          <div className="bg-[#111D2D] border border-slate-700/75 rounded-xl px-2.5 pt-2 pb-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-700/50 pb-1.5">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
                 2. Godziny lotu
               </span>
-              <span className="text-[11px] text-slate-400">Zegarek lub wpis ręczny</span>
+              <span className="text-[10.5px] text-slate-400 shrink-0">
+                Zegarek lub wpis ręczny
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <div className="relative min-w-0">
                 <label
                   htmlFor="fStartTime"
-                  className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-200"
+                  className="absolute -top-[8px] left-2 z-10 px-1 bg-[#111D2D] inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-200 leading-none rounded max-w-[calc(100%-16px)] cursor-pointer"
                 >
                   <FlightDirectionIcon direction="takeoff" size="xs" decorative />
-                  <span>Start</span>
+                  <span className="truncate">Start</span>
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -329,10 +343,10 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                       if (manualField === 'start') setManualField(null);
                     }}
                     placeholder="np. 08:20"
-                    className={`w-full min-h-[52px] bg-[#0A121D] border rounded-xl pl-3.5 pr-11 text-white font-semibold tabular-nums placeholder-slate-400 focus:outline-none focus:border-sky-400 ${
+                    className={`w-full min-h-[42px] bg-[#09111C] border rounded-lg pl-2.5 pr-10 text-sm text-white font-semibold tabular-nums placeholder-slate-400/85 focus:outline-none focus:border-sky-400 transition-colors ${
                       manualField === 'start'
                         ? 'border-sky-400'
-                        : 'border-slate-600 cursor-pointer'
+                        : 'border-slate-600/85 hover:border-slate-500 cursor-pointer'
                     }`}
                   />
                   <button
@@ -342,19 +356,20 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                       setManualField(null);
                       setClockField('start');
                     }}
-                    className="absolute right-1 min-h-[44px] min-w-[40px] rounded-lg text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
+                    className="absolute right-0.5 min-h-[40px] min-w-[38px] rounded-lg text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
                   >
                     <Clock className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <div className="space-y-1.5">
+
+              <div className="relative min-w-0">
                 <label
                   htmlFor="fEndTime"
-                  className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-200"
+                  className="absolute -top-[8px] left-2 z-10 px-1 bg-[#111D2D] inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-200 leading-none rounded max-w-[calc(100%-16px)] cursor-pointer"
                 >
                   <FlightDirectionIcon direction="landing" size="xs" decorative />
-                  <span>Lądowanie / powrót</span>
+                  <span className="truncate">Lądowanie / powrót</span>
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -377,10 +392,10 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                       if (manualField === 'end') setManualField(null);
                     }}
                     placeholder="np. 16:40"
-                    className={`w-full min-h-[52px] bg-[#0A121D] border rounded-xl pl-3.5 pr-11 text-white font-semibold tabular-nums placeholder-slate-400 focus:outline-none focus:border-sky-400 ${
+                    className={`w-full min-h-[42px] bg-[#09111C] border rounded-lg pl-2.5 pr-10 text-sm text-white font-semibold tabular-nums placeholder-slate-400/85 focus:outline-none focus:border-sky-400 transition-colors ${
                       manualField === 'end'
                         ? 'border-sky-400'
-                        : 'border-slate-600 cursor-pointer'
+                        : 'border-slate-600/85 hover:border-slate-500 cursor-pointer'
                     }`}
                   />
                   <button
@@ -390,7 +405,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                       setManualField(null);
                       setClockField('end');
                     }}
-                    className="absolute right-1 min-h-[44px] min-w-[40px] rounded-lg text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
+                    className="absolute right-0.5 min-h-[40px] min-w-[38px] rounded-lg text-slate-400 hover:text-sky-300 flex items-center justify-center transition-colors"
                   >
                     <Clock className="w-4 h-4" />
                   </button>
@@ -400,70 +415,79 @@ export const FlightModal: React.FC<FlightModalProps> = ({
           </div>
 
           {/* 3. Obsługa wielu linii */}
-          <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl p-4 space-y-4">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300 shrink-0">
+          <div className="bg-[#111D2D] border border-slate-700/75 rounded-xl px-2.5 pt-2 pb-2.5 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-700/50 pb-1.5">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300 shrink-0">
                 3.
               </span>
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">
+              <span className="text-[10.5px] text-slate-400 whitespace-nowrap">
                 Obsługa wielu linii (Enter)
               </span>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="fRoute" className="block text-sm font-bold text-slate-200">
+            <div className="relative">
+              <label
+                htmlFor="fRoute"
+                className="absolute -top-[7px] left-2.5 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-20px)] truncate cursor-pointer"
+              >
                 Trasa przelotu
               </label>
               <AutoResizeTextarea
                 id="fRoute"
-                minHeightPx={52}
+                minHeightPx={42}
                 value={route}
                 onChange={(e) => setRoute(e.target.value)}
                 placeholder="np. Kraków – Warszawa – Kraków"
-                className="bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                className="bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-3 pt-2.5 pb-2 text-sm leading-[1.35] text-white placeholder-slate-400/80 focus:outline-none focus:border-sky-400 transition-colors"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="fCrew" className="block text-sm font-bold text-slate-200">
+            <div className="relative">
+              <label
+                htmlFor="fCrew"
+                className="absolute -top-[7px] left-2.5 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-20px)] truncate cursor-pointer"
+              >
                 Skład załogi (po przecinku lub w liniach)
               </label>
               <AutoResizeTextarea
                 id="fCrew"
-                minHeightPx={52}
+                minHeightPx={42}
                 value={crew}
                 onChange={(e) => setCrew(e.target.value)}
                 placeholder="np. Kowalski, Nowak, Wiśniewski"
-                className="bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                className="bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-3 pt-2.5 pb-2 text-sm leading-[1.35] text-white placeholder-slate-400/80 focus:outline-none focus:border-sky-400 transition-colors"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="fTask" className="block text-sm font-bold text-slate-200">
+            <div className="relative">
+              <label
+                htmlFor="fTask"
+                className="absolute -top-[7px] left-2.5 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-20px)] truncate cursor-pointer"
+              >
                 Dodatkowe informacje / zadanie{' '}
-                <span className="text-xs font-normal text-slate-400">(osobny wiersz INFO)</span>
+                <span className="font-normal text-slate-400">(osobny wiersz INFO)</span>
               </label>
               <AutoResizeTextarea
                 id="fTask"
-                minHeightPx={52}
+                minHeightPx={42}
                 value={task}
                 onChange={(e) => setTask(e.target.value)}
                 placeholder="np. Lot szkolny, przebazowanie (puste = ukryte)"
-                className="bg-[#0A121D] border border-slate-600 rounded-xl px-3.5 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+                className="bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-3 pt-2.5 pb-2 text-sm leading-[1.35] text-white placeholder-slate-400/80 focus:outline-none focus:border-sky-400 transition-colors"
               />
             </div>
           </div>
 
           {/* 4. Oznaczenie zmian kolorem (rozwijana lista — domyślnie zwinięta) */}
-          <div className="bg-[#131F30] border border-slate-700/80 rounded-2xl overflow-hidden">
+          <div className="bg-[#111D2D] border border-slate-700/75 rounded-xl overflow-hidden">
             <button
               type="button"
               aria-expanded={highlightOpen}
               onClick={() => setHighlightOpen((v) => !v)}
-              className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-2 text-left active:bg-slate-800/40 transition"
+              className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left active:bg-slate-800/40 transition"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
                   4. Oznaczenie zmian kolorem
                 </span>
                 {hlColor && (
@@ -475,15 +499,15 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                 )}
               </div>
               <ChevronDown
-                className={`w-5 h-5 text-sky-300 transition-transform shrink-0 ${
+                className={`w-4 h-4 text-sky-300 transition-transform shrink-0 ${
                   highlightOpen ? 'rotate-180' : ''
                 }`}
               />
             </button>
 
             {highlightOpen && (
-              <div className="px-4 pb-4 pt-3 border-t border-slate-700/60 space-y-3.5">
-                <div className="grid grid-cols-3 gap-2">
+              <div className="px-2.5 pb-2.5 pt-2 border-t border-slate-700/55 space-y-2.5">
+                <div className="grid grid-cols-[minmax(0,0.72fr)_minmax(0,1.3fr)_minmax(0,0.98fr)] gap-1.5">
                   {HIGHLIGHT_COLORS.map((c) => {
                     const isSelected = hlColor === c.hex;
                     if (!c.hex) {
@@ -492,10 +516,10 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                           key="none"
                           type="button"
                           onClick={() => handleSelectColor('')}
-                          className={`min-h-[52px] px-3 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-2 transition ${
+                          className={`min-h-[42px] px-2 rounded-lg border-2 text-xs font-bold flex items-center justify-center gap-1 transition ${
                             isSelected
                               ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                              : 'bg-[#0A121D] border-slate-700 text-slate-300'
+                              : 'bg-[#09111C] border-slate-700 text-slate-300'
                           }`}
                         >
                           <span>Brak</span>
@@ -516,26 +540,26 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                               }
                             : undefined
                         }
-                        className={`min-h-[52px] px-2 rounded-xl border-2 text-sm font-bold flex items-center justify-center gap-1.5 transition ${
-                          isSelected ? '' : 'bg-[#0A121D] border-slate-700 text-slate-200'
+                        className={`min-h-[42px] px-1.5 rounded-lg border-2 text-xs font-bold flex items-center justify-center gap-1 transition whitespace-nowrap ${
+                          isSelected ? '' : 'bg-[#09111C] border-slate-700 text-slate-200'
                         }`}
                       >
                         <span
-                          className="w-3.5 h-3.5 rounded-full shrink-0"
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: c.hex }}
                         />
-                        <span className="truncate">{c.label}</span>
+                        <span>{c.label}</span>
                       </button>
                     );
                   })}
                 </div>
 
                 {hlColor && (
-                  <div className="pt-3 border-t border-slate-700/70 space-y-2.5">
-                    <p className="text-xs font-bold text-slate-200">
+                  <div className="pt-2 border-t border-slate-700/60 space-y-2">
+                    <p className="text-[11px] font-bold text-slate-300">
                       Zaznacz zmienione pola do podświetlenia:
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {HIGHLIGHT_TARGETS.map((t) => {
                         const active = Boolean(hlTargets[t.key]);
                         return (
@@ -553,8 +577,8 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                                   }
                                 : undefined
                             }
-                            className={`min-h-[48px] px-4 rounded-xl border-2 text-sm font-bold transition ${
-                              active ? '' : 'bg-[#0A121D] border-slate-700 text-slate-300'
+                            className={`min-h-[38px] px-3 rounded-lg border-2 text-xs font-bold transition ${
+                              active ? '' : 'bg-[#09111C] border-slate-700 text-slate-300'
                             }`}
                           >
                             {active ? '✓ ' : ''}
@@ -569,16 +593,16 @@ export const FlightModal: React.FC<FlightModalProps> = ({
             )}
           </div>
 
-          <div className="h-4" />
+          <div className="h-1" />
         </div>
 
-        <div className="sticky bottom-0 z-10 bg-[#0E1826]/98 backdrop-blur-md border-t border-slate-700/90 px-4 py-3 pb-safe">
-          <div className="max-w-xl mx-auto flex items-center gap-2.5">
+        <div className="sticky bottom-0 z-10 bg-[#0D1624]/98 backdrop-blur-md border-t border-slate-700/80 px-3 py-2 pb-safe">
+          <div className="max-w-xl mx-auto flex items-center gap-2">
             {editingFlight && (
               <button
                 type="button"
                 onClick={() => onDelete(initialDayId, editingFlight.id)}
-                className="min-h-[54px] px-4 rounded-2xl bg-rose-950/75 hover:bg-rose-900/80 border border-rose-700/70 text-rose-200 font-bold text-sm active:scale-95 transition"
+                className="min-h-[46px] px-3.5 rounded-xl bg-rose-950/75 hover:bg-rose-900/80 border border-rose-700/70 text-rose-200 font-bold text-sm active:scale-95 transition"
               >
                 Usuń
               </button>
@@ -586,13 +610,13 @@ export const FlightModal: React.FC<FlightModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[54px] px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-sm active:scale-95 transition"
+              className="min-h-[46px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-sm active:scale-95 transition"
             >
               Anuluj
             </button>
             <button
               type="submit"
-              className="flex-1 min-h-[54px] px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-base shadow-lg shadow-sky-500/25 transition"
+              className="flex-1 min-h-[46px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/25 transition"
             >
               Zapisz lot
             </button>
