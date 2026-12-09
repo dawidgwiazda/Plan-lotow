@@ -26,12 +26,14 @@ import { hasAnyVisibleMaintenance } from './maintenance';
 import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
 import { computeScheduleSubtitle } from './schedule';
 import { CRESCENT_MOON_PATH } from '../components/CrescentMoonIcon';
+import { HEART_SVG_PATH } from '../components/HeartIcon';
 import type { HighlightColor, PngFormatMode, ScheduleState } from './types';
 
 let dotTileCanvas: HTMLCanvasElement | null = null;
 let cachedAirplanePath: Path2D | null = null;
 let cachedPilotWingsPath: Path2D | null = null;
 let cachedCrescentMoonPath: Path2D | null = null;
+let cachedHeartPath: Path2D | null = null;
 const AIRPLANE_SVG_PATH =
   'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
 const PILOT_WINGS_SVG_PATH =
@@ -1155,6 +1157,26 @@ function drawMaintenanceSection(
         rowY += sh.lines.length * b.rowLineH + (shIdx < sec.shifts.length - 1 ? b.shiftRowGap : 0);
       });
     }
+
+    if (sec.heartLines && sec.heartLines.length > 0) {
+      if (sec.rows.length > 0 || sec.shifts.length > 0) {
+        rowY += b.rowGap;
+      }
+
+      const heartCenterY = rowY + Math.round(b.rowFontSize * 0.54);
+      drawHeartVector(ctx, x + 2, heartCenterY - b.iconRadius, iconSize, '#7DD3FC');
+
+      ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+
+      sec.heartLines.forEach((hLine, hLineIdx) => {
+        ctx.fillText(hLine, textX, rowY + hLineIdx * b.rowLineH);
+      });
+
+      rowY += sec.heartLines.length * b.rowLineH;
+    }
   });
 }
 
@@ -1174,6 +1196,25 @@ function drawCrescentMoonVector(
     cachedCrescentMoonPath = new Path2D(CRESCENT_MOON_PATH);
   }
   ctx.fill(cachedCrescentMoonPath);
+  ctx.restore();
+}
+
+function drawHeartVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = size / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
+  if (!cachedHeartPath) {
+    cachedHeartPath = new Path2D(HEART_SVG_PATH);
+  }
+  ctx.fill(cachedHeartPath);
   ctx.restore();
 }
 

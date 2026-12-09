@@ -26,6 +26,7 @@ import {
   hasDayMaintenanceShiftsContent,
   removeDayMaintenanceShiftSlot,
   sanitizeHiddenMaintenanceAircraft,
+  sanitizeMaintenanceHeart,
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './lib/maintenance';
@@ -482,6 +483,7 @@ export default function App() {
               flights: [],
               aircraftMaintenance: {},
               maintenanceShifts: {},
+              maintenanceHeart: '',
               maintenanceNotes: [],
               hiddenMaintenanceAircraft: [],
             }
@@ -783,6 +785,13 @@ export default function App() {
     persistState({ ...state, days: nextDays }, true, true);
   };
 
+  const handleUpdateDayMaintenanceHeart = (dayId: string, value: string) => {
+    const nextDays = state.days.map((d) =>
+      d.id === dayId ? { ...d, maintenanceHeart: value } : d
+    );
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
   const executeDismissMaintenanceAircraft = (dayId: string, sp: string) => {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
@@ -906,6 +915,7 @@ export default function App() {
         flights: [],
         aircraftMaintenance: {},
         maintenanceShifts: {},
+        maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
       },
@@ -1091,6 +1101,9 @@ export default function App() {
       const localShifts = cloneDayMaintenanceShifts(
         activeMatch ? activeMatch.maintenanceShifts : archive[importedDay.date]?.maintenanceShifts
       );
+      const localHeart = sanitizeMaintenanceHeart(
+        activeMatch ? activeMatch.maintenanceHeart : archive[importedDay.date]?.maintenanceHeart
+      );
       const localNotes = sanitizeMaintenanceNotes(
         activeMatch ? activeMatch.maintenanceNotes : archive[importedDay.date]?.maintenanceNotes
       );
@@ -1103,6 +1116,7 @@ export default function App() {
         ...importedDay,
         aircraftMaintenance: localAircraftMaint,
         maintenanceShifts: localShifts,
+        maintenanceHeart: localHeart,
         maintenanceNotes: localNotes,
         hiddenMaintenanceAircraft: localHiddenAircraft,
       };
@@ -1280,6 +1294,7 @@ export default function App() {
             onUpdateAircraftMaintenance={handleUpdateAircraftMaintenance}
             onUpdateDayMaintenanceShift={handleUpdateDayMaintenanceShift}
             onRemoveDayMaintenanceShift={handleRemoveDayMaintenanceShift}
+            onUpdateDayMaintenanceHeart={handleUpdateDayMaintenanceHeart}
             onDismissMaintenanceAircraft={handleRequestDismissMaintenanceAircraft}
             onRestoreMaintenanceAircraft={handleRestoreMaintenanceAircraft}
             onAddMaintenanceNote={handleAddMaintenanceNote}

@@ -454,5 +454,26 @@ test('sanitizeArchiveMap and mergeDaysByDate seamlessly migrate legacy pre-updat
   });
 });
 
+test('archive persistence preserves maintenanceHeart even on a day without flights', () => {
+  const entry = buildArchiveEntryFromDay({
+    date: '2026-12-10',
+    flights: [],
+    aircraftMaintenance: {},
+    maintenanceShifts: {},
+    maintenanceHeart: '  Kowalski, Nowak  ',
+    maintenanceNotes: [],
+    hiddenMaintenanceAircraft: [],
+  });
+  assert.ok(entry);
+  assert.equal(entry.maintenanceHeart, 'Kowalski, Nowak');
+
+  const sanitized = sanitizeArchiveMap({ '2026-12-10': entry });
+  assert.equal(sanitized['2026-12-10']?.maintenanceHeart, 'Kowalski, Nowak');
+
+  const reopened = createScheduleDayFromArchive('2026-12-10', sanitized);
+  assert.equal(reopened.maintenanceHeart, 'Kowalski, Nowak');
+});
+
+
 
 

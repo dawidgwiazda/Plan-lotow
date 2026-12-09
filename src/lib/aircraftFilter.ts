@@ -136,6 +136,7 @@ export function filterScheduleDays(
       flights: [],
       aircraftMaintenance: {},
       maintenanceShifts: {},
+      maintenanceHeart: '',
       maintenanceNotes: [],
       hiddenMaintenanceAircraft: [],
     }));
@@ -146,6 +147,7 @@ export function filterScheduleDays(
     flights: filterFlights(d.flights, settings),
     aircraftMaintenance: showMaintenance ? d.aircraftMaintenance : {},
     maintenanceShifts: showMaintenance ? d.maintenanceShifts : {},
+    maintenanceHeart: showMaintenance ? d.maintenanceHeart : '',
     maintenanceNotes: showMaintenance ? d.maintenanceNotes : [],
     hiddenMaintenanceAircraft: showMaintenance ? d.hiddenMaintenanceAircraft : [],
   }));
@@ -164,6 +166,7 @@ export function filterScheduleState(
         flights: [],
         aircraftMaintenance: {},
         maintenanceShifts: {},
+        maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
       })),

@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Upload,
+  User,
   Wrench,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { CompactClockPicker } from './CompactClockPicker';
 import { ConfirmModal } from './ConfirmModal';
 import { CrescentMoonIcon } from './CrescentMoonIcon';
 import { FlightDirectionIcon } from './FlightDirectionIcon';
+import { HeartIcon } from './HeartIcon';
 import {
   MAINTENANCE_SHIFT_SPECS,
   collectMaintenanceRowsForDay,
@@ -26,6 +28,7 @@ import {
   getRequiredDayShiftRowCount,
   hasAircraftMaintenanceContent,
   hasDayMaintenanceShiftsContent,
+  hasMaintenanceHeartContent,
   hasMaintenanceShiftSlotContent,
   sanitizeHiddenMaintenanceAircraft,
   sanitizeMaintenanceNotes,
@@ -74,6 +77,7 @@ interface FlightsTabProps {
     value: string
   ) => void;
   onRemoveDayMaintenanceShift: (dayId: string, shiftNumber: 3 | 4) => void;
+  onUpdateDayMaintenanceHeart: (dayId: string, value: string) => void;
   onDismissMaintenanceAircraft: (dayId: string, sp: string) => void;
   onRestoreMaintenanceAircraft: (dayId: string, sp: string) => void;
   onAddMaintenanceNote: (dayId: string, text: string) => void;
@@ -99,6 +103,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onUpdateAircraftMaintenance,
   onUpdateDayMaintenanceShift,
   onRemoveDayMaintenanceShift,
+  onUpdateDayMaintenanceHeart,
   onDismissMaintenanceAircraft,
   onRestoreMaintenanceAircraft,
   onAddMaintenanceNote,
@@ -644,7 +649,10 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
         (() => {
           const totalMaintCount = days.reduce(
             (sum, d) =>
-              sum + collectMaintenanceRowsForDay(d).length + collectMaintenanceShiftsForDay(d).length,
+              sum +
+              collectMaintenanceRowsForDay(d).length +
+              collectMaintenanceShiftsForDay(d).length +
+              (hasMaintenanceHeartContent(d.maintenanceHeart) ? 1 : 0),
             0
           );
 
@@ -682,7 +690,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
               </button>
 
               {maintenanceOpen && (
-                <div className="px-3 pb-3.5 pt-3 border-t border-teal-500/30 bg-[#0A151E]/90 space-y-4">
+                <div className="px-2.5 pb-3 pt-2.5 border-t border-teal-500/30 bg-[#0A151E]/90 space-y-3">
                   {days.map((day, dIdx) => {
                     const dayAccent = getAutoDayColor(dIdx, totalDays);
                     const dayTitleShort = formatDayHeaderLabel(day.date);
@@ -701,8 +709,8 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                         key={`maint-day-${day.id}`}
                         className={
                           dIdx > 0
-                            ? 'pt-3.5 border-t border-teal-500/25 space-y-2.5'
-                            : 'space-y-2.5'
+                            ? 'pt-3 border-t border-teal-500/25 space-y-2'
+                            : 'space-y-2'
                         }
                       >
                         {totalDays > 1 && (
@@ -727,95 +735,96 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                               const preVal = entry?.pre ?? '';
                               const postVal = entry?.post ?? '';
                               const hasEntry = hasAircraftMaintenanceContent(entry);
+                              const rowBgClass = hasEntry
+                                ? 'bg-[#102433] border-teal-400/50'
+                                : 'bg-[#0D1A26] border-teal-500/25';
+                              const labelBgClass = hasEntry ? 'bg-[#102433]' : 'bg-[#0D1A26]';
 
                               return (
                                 <div
                                   key={`maint-sp-${day.id}-${spNum}`}
                                   data-testid={`maint-aircraft-${spNum}`}
-                                  className={`rounded-xl border px-2.5 py-2 space-y-1.5 transition ${
-                                    hasEntry
-                                      ? 'bg-[#102433] border-teal-400/50'
-                                      : 'bg-[#0D1A26] border-teal-500/25'
-                                  }`}
+                                  className={`rounded-xl border px-2 pt-2 pb-1.5 flex items-center gap-1.5 transition ${rowBgClass}`}
                                 >
-                                  <div className="grid grid-cols-2 gap-2 items-center">
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      <div className="inline-flex items-center gap-1 shrink-0">
-                                        <AirplaneIcon className="w-3.5 h-3.5 shrink-0 rotate-45 text-teal-300" />
-                                        <span
-                                          data-testid="maint-aircraft-number"
-                                          className="text-sm font-extrabold tracking-wide text-teal-100 leading-none"
-                                        >
-                                          {spNum}
-                                        </span>
-                                      </div>
-                                      <span
-                                        aria-hidden="true"
-                                        className="text-teal-500/50 text-xs leading-none"
-                                      >
-                                        •
-                                      </span>
+                                  <div className="w-[50px] shrink-0 inline-flex items-center gap-1">
+                                    <AirplaneIcon className="w-3.5 h-3.5 shrink-0 rotate-45 text-teal-300" />
+                                    <span
+                                      data-testid="maint-aircraft-number"
+                                      className="text-[12.5px] font-extrabold tabular-nums tracking-tight text-teal-100 leading-none truncate"
+                                    >
+                                      {spNum}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex-1 min-w-0 grid grid-cols-2 gap-1.5 items-start">
+                                    <div className="relative min-w-0">
                                       <label
                                         htmlFor={`maint-pre-${day.id}-${spNum}`}
-                                        className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-200 leading-none cursor-pointer shrink-0"
+                                        className={`absolute -top-[6px] left-1.5 z-10 px-1 text-[9px] font-extrabold uppercase tracking-wider text-teal-300/95 leading-none rounded cursor-pointer ${labelBgClass}`}
                                       >
                                         PRE
                                       </label>
+                                      <User
+                                        aria-hidden="true"
+                                        className="w-3 h-3 text-slate-400/80 absolute left-1.5 top-[10px] pointer-events-none"
+                                      />
+                                      <AutoResizeTextarea
+                                        id={`maint-pre-${day.id}-${spNum}`}
+                                        minHeightPx={32}
+                                        aria-label={`Obsługa przedlotowa SP ${spNum}`}
+                                        value={preVal}
+                                        onChange={(e) =>
+                                          onUpdateAircraftMaintenance(
+                                            day.id,
+                                            spNum,
+                                            'pre',
+                                            e.target.value
+                                          )
+                                        }
+                                        placeholder="Przedlotowa"
+                                        className="bg-[#070E18] border border-teal-400/35 rounded-lg pl-5 pr-1.5 py-1.5 text-[12.5px] leading-[1.3] text-teal-50 placeholder-slate-400/80 focus:outline-none focus:border-teal-400"
+                                      />
                                     </div>
 
-                                    <div className="flex items-center justify-between gap-2 min-w-0">
+                                    <div className="relative min-w-0">
                                       <label
                                         htmlFor={`maint-post-${day.id}-${spNum}`}
-                                        className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-200 leading-none cursor-pointer shrink-0"
+                                        className={`absolute -top-[6px] left-1.5 z-10 px-1 text-[9px] font-extrabold uppercase tracking-wider text-teal-300/95 leading-none rounded cursor-pointer ${labelBgClass}`}
                                       >
                                         POST
                                       </label>
-                                      <button
-                                        type="button"
-                                        title={`Usuń ${spNum} z listy obsług`}
-                                        aria-label={`Usuń samolot ${spNum} z listy obsług`}
-                                        onClick={() => onDismissMaintenanceAircraft(day.id, spNum)}
-                                        className="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 active:scale-90 border border-rose-400/80 text-white flex items-center justify-center shadow-sm shadow-rose-950/60 transition shrink-0"
-                                      >
-                                        <X className="w-3.5 h-3.5 stroke-[2.8]" />
-                                      </button>
+                                      <User
+                                        aria-hidden="true"
+                                        className="w-3 h-3 text-slate-400/80 absolute left-1.5 top-[10px] pointer-events-none"
+                                      />
+                                      <AutoResizeTextarea
+                                        id={`maint-post-${day.id}-${spNum}`}
+                                        minHeightPx={32}
+                                        aria-label={`Obsługa polotowa SP ${spNum}`}
+                                        value={postVal}
+                                        onChange={(e) =>
+                                          onUpdateAircraftMaintenance(
+                                            day.id,
+                                            spNum,
+                                            'post',
+                                            e.target.value
+                                          )
+                                        }
+                                        placeholder="Polotowa"
+                                        className="bg-[#070E18] border border-teal-400/35 rounded-lg pl-5 pr-1.5 py-1.5 text-[12.5px] leading-[1.3] text-teal-50 placeholder-slate-400/80 focus:outline-none focus:border-teal-400"
+                                      />
                                     </div>
                                   </div>
 
-                                  <div className="grid grid-cols-2 gap-2 items-start">
-                                    <AutoResizeTextarea
-                                      id={`maint-pre-${day.id}-${spNum}`}
-                                      minHeightPx={42}
-                                      aria-label={`Obsługa przedlotowa SP ${spNum}`}
-                                      value={preVal}
-                                      onChange={(e) =>
-                                        onUpdateAircraftMaintenance(
-                                          day.id,
-                                          spNum,
-                                          'pre',
-                                          e.target.value
-                                        )
-                                      }
-                                      placeholder="Przedlotowa"
-                                      className="bg-[#070E18] border border-teal-400/35 rounded-xl px-2.5 py-2 text-sm text-teal-50 placeholder-slate-500 focus:outline-none focus:border-teal-400"
-                                    />
-                                    <AutoResizeTextarea
-                                      id={`maint-post-${day.id}-${spNum}`}
-                                      minHeightPx={42}
-                                      aria-label={`Obsługa polotowa SP ${spNum}`}
-                                      value={postVal}
-                                      onChange={(e) =>
-                                        onUpdateAircraftMaintenance(
-                                          day.id,
-                                          spNum,
-                                          'post',
-                                          e.target.value
-                                        )
-                                      }
-                                      placeholder="Polotowa"
-                                      className="bg-[#070E18] border border-teal-400/35 rounded-xl px-2.5 py-2 text-sm text-teal-50 placeholder-slate-500 focus:outline-none focus:border-teal-400"
-                                    />
-                                  </div>
+                                  <button
+                                    type="button"
+                                    title={`Usuń ${spNum} z listy obsług`}
+                                    aria-label={`Usuń samolot ${spNum} z listy obsług`}
+                                    onClick={() => onDismissMaintenanceAircraft(day.id, spNum)}
+                                    className="w-6 h-6 rounded-full bg-teal-900/55 hover:bg-teal-800/75 active:scale-90 border border-teal-500/45 hover:border-teal-400/75 text-teal-300/90 hover:text-white flex items-center justify-center shadow-sm shadow-teal-950/50 transition shrink-0"
+                                  >
+                                    <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  </button>
                                 </div>
                               );
                             })}
@@ -831,7 +840,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                         {dismissedAircraft.length > 0 && (
                           <div
                             data-testid="maint-dismissed-bar"
-                            className="flex flex-wrap items-center gap-1.5 pt-1"
+                            className="flex flex-wrap items-center gap-1.5 pt-0.5"
                           >
                             <span className="text-[11px] font-bold text-slate-400 mr-0.5">
                               Ukryte:
@@ -842,7 +851,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                 type="button"
                                 aria-label={`Przywróć samolot ${spNum} do listy obsług`}
                                 onClick={() => onRestoreMaintenanceAircraft(day.id, spNum)}
-                                className="min-h-[28px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-teal-200 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition"
+                                className="min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-teal-200 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition"
                               >
                                 <Plus className="w-3 h-3 shrink-0" />
                                 <span>{spNum}</span>
@@ -851,9 +860,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           </div>
                         )}
 
-                        <div className="space-y-2 pt-2 border-t border-teal-500/20">
+                        <div className="space-y-1.5 pt-2 border-t border-teal-500/20">
                           <AutoResizeTextarea
-                            minHeightPx={48}
+                            minHeightPx={40}
                             aria-label={`Dodaj wpis obsługi dla ${dayTitleShort}`}
                             placeholder="Dodatkowe uwagi obsługi (opcjonalnie)"
                             value={draftVal}
@@ -863,13 +872,13 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                 [day.id]: e.target.value,
                               }))
                             }
-                            className="bg-[#070E18] border border-teal-400/40 rounded-xl px-3.5 py-2.5 text-sm text-teal-50 placeholder-slate-500 focus:outline-none focus:border-teal-400"
+                            className="bg-[#070E18] border border-teal-400/40 rounded-xl px-3 py-2 text-sm text-teal-50 placeholder-slate-500 focus:outline-none focus:border-teal-400"
                           />
                           <button
                             type="button"
                             disabled={!draftVal.trim()}
                             onClick={() => handleAddDayMaintenance(day.id)}
-                            className="w-full min-h-[46px] px-4 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-40 active:scale-[0.99] text-slate-950 font-extrabold text-sm transition"
+                            className="w-full min-h-[42px] px-4 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:opacity-40 active:scale-[0.99] text-slate-950 font-extrabold text-sm transition"
                           >
                             Dodaj
                           </button>
@@ -1170,6 +1179,51 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                     </div>
                                   );
                                 })}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {(() => {
+                          const heartVal = day.maintenanceHeart ?? '';
+                          const hasHeartData = hasMaintenanceHeartContent(heartVal);
+
+                          return (
+                            <div
+                              data-testid="maint-day-heart"
+                              className="pt-2.5 border-t border-teal-500/20"
+                            >
+                              <div
+                                className={`rounded-xl border px-2.5 py-2 transition ${
+                                  hasHeartData
+                                    ? 'bg-[#102433] border-teal-400/50'
+                                    : 'bg-[#0D1A26] border-teal-500/25'
+                                }`}
+                              >
+                                <div className="flex items-start gap-1.5">
+                                  <div
+                                    aria-hidden="true"
+                                    className={`min-h-[40px] w-[42px] rounded-xl border inline-flex items-center justify-center shrink-0 transition ${
+                                      hasHeartData
+                                        ? 'bg-slate-300/15 border-slate-300/45 text-sky-300'
+                                        : 'bg-slate-400/10 border-slate-400/30 text-sky-300'
+                                    }`}
+                                  >
+                                    <HeartIcon className="w-4 h-4 shrink-0" />
+                                  </div>
+
+                                  <AutoResizeTextarea
+                                    id={`maint-day-heart-${day.id}`}
+                                    minHeightPx={40}
+                                    aria-label="Obsługa — serce (nazwiska)"
+                                    value={heartVal}
+                                    onChange={(e) =>
+                                      onUpdateDayMaintenanceHeart(day.id, e.target.value)
+                                    }
+                                    placeholder="Nazwiska..."
+                                    className="flex-1 bg-[#070E18] border border-slate-400/35 rounded-xl px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-slate-300/75"
+                                  />
+                                </div>
                               </div>
                             </div>
                           );

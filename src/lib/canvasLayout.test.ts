@@ -604,5 +604,83 @@ test('computeLongScrollLayout keeps 30 flights + Obsługi + Statusy at 100% scal
   assert.ok(eightyH <= CANVAS_MAX_LONG_HEIGHT);
 });
 
+test('computeLayout includes heartLines below shifts in OBSŁUGI with matching text column width and exact height accounting', () => {
+  const m = createMockMeasurer();
+  const baseDay = {
+    id: 'd1',
+    date: '2026-12-10',
+    flights: [makeFlight({ id: 'f1', sp: '012' })],
+    aircraftMaintenance: { '012': { pre: 'Grabarczyk', post: 'Krygier' } },
+    maintenanceShifts: { shift2: 'Krycie', shift2Time: '15:00' },
+    maintenanceNotes: [],
+  };
+
+  const withoutHeart = computeLayout(
+    m,
+    { showSingleDayHeader: false, days: [baseDay], statuses: [] },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0
+  );
+  const withHeart = computeLayout(
+    m,
+    {
+      showSingleDayHeader: false,
+      days: [{ ...baseDay, maintenanceHeart: 'Kowalski, Zieliński' }],
+      statuses: [],
+    },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0
+  );
+
+  const maintWithout = withoutHeart.blocks.find((b) => b.type === 'maintenance');
+  const maintWith = withHeart.blocks.find((b) => b.type === 'maintenance');
+  assert.ok(maintWithout && maintWithout.type === 'maintenance');
+  assert.ok(maintWith && maintWith.type === 'maintenance');
+  if (maintWithout && maintWithout.type === 'maintenance' && maintWith && maintWith.type === 'maintenance') {
+    assert.equal(maintWithout.sections[0].heartLines, undefined);
+    assert.deepEqual(maintWith.sections[0].heartLines, ['Kowalski, Zieliński']);
+    assert.equal(
+      maintWith.height - maintWithout.height,
+      maintWith.rowGap + maintWith.rowLineH,
+      'Heart row must add exactly rowGap + rowLineH when following shifts'
+    );
+  }
+
+  // Heart-only day (no flights, no shifts) still produces a clean OBSŁUGI block
+  const heartOnly = computeLayout(
+    m,
+    {
+      showSingleDayHeader: false,
+      days: [
+        {
+          id: 'd2',
+          date: '2026-12-11',
+          flights: [],
+          maintenanceHeart: 'Nowak\nMazur',
+        },
+      ],
+      statuses: [],
+    },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0
+  );
+  const heartOnlyBlock = heartOnly.blocks.find((b) => b.type === 'maintenance');
+  assert.ok(heartOnlyBlock && heartOnlyBlock.type === 'maintenance');
+  if (heartOnlyBlock && heartOnlyBlock.type === 'maintenance') {
+    assert.deepEqual(heartOnlyBlock.sections[0].heartLines, ['Nowak', 'Mazur']);
+    assert.equal(
+      heartOnlyBlock.height,
+      heartOnlyBlock.headerHeight + 2 * heartOnlyBlock.rowLineH
+    );
+  }
+});
+
+
 
 

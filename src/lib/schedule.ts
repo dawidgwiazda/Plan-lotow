@@ -9,6 +9,7 @@ import {
   sanitizeAircraftMaintenance,
   sanitizeDayMaintenanceShifts,
   sanitizeHiddenMaintenanceAircraft,
+  sanitizeMaintenanceHeart,
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './maintenance';
@@ -231,6 +232,7 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       flights?: unknown;
       aircraftMaintenance?: unknown;
       maintenanceShifts?: unknown;
+      maintenanceHeart?: unknown;
       maintenanceNotes?: unknown;
       hiddenMaintenanceAircraft?: unknown;
       updatedAt?: unknown;
@@ -241,6 +243,7 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       candidate.maintenanceShifts,
       candidate.aircraftMaintenance
     );
+    const maintenanceHeart = sanitizeMaintenanceHeart(candidate.maintenanceHeart);
     const maintenanceNotes = sanitizeMaintenanceNotes(candidate.maintenanceNotes);
     const hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft(
       candidate.hiddenMaintenanceAircraft
@@ -248,6 +251,7 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
     if (
       flights.length === 0 &&
       maintenanceNotes.length === 0 &&
+      !maintenanceHeart &&
       !hasDayMaintenanceShiftsContent(maintenanceShifts) &&
       Object.keys(aircraftMaintenance).length === 0
     ) {
@@ -258,6 +262,7 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       flights,
       aircraftMaintenance,
       maintenanceShifts,
+      maintenanceHeart,
       maintenanceNotes,
       hiddenMaintenanceAircraft,
       updatedAt:
@@ -289,6 +294,7 @@ export function createScheduleDayFromArchive(isoDate: string, archive: ArchiveMa
     flights: cloneFlights(entry?.flights),
     aircraftMaintenance: cloneAircraftMaintenance(entry?.aircraftMaintenance),
     maintenanceShifts: cloneDayMaintenanceShifts(entry?.maintenanceShifts),
+    maintenanceHeart: sanitizeMaintenanceHeart(entry?.maintenanceHeart),
     maintenanceNotes: sanitizeMaintenanceNotes(entry?.maintenanceNotes),
     hiddenMaintenanceAircraft: sanitizeHiddenMaintenanceAircraft(entry?.hiddenMaintenanceAircraft),
   };
@@ -301,6 +307,7 @@ export function buildArchiveEntryFromDay(
     | 'flights'
     | 'aircraftMaintenance'
     | 'maintenanceShifts'
+    | 'maintenanceHeart'
     | 'maintenanceNotes'
     | 'hiddenMaintenanceAircraft'
   >,
@@ -310,6 +317,7 @@ export function buildArchiveEntryFromDay(
   const flights = cloneFlights(day.flights);
   const aircraftMaintenance = sanitizeAircraftMaintenance(day.aircraftMaintenance);
   const maintenanceShifts = sanitizeDayMaintenanceShifts(day.maintenanceShifts);
+  const maintenanceHeart = sanitizeMaintenanceHeart(day.maintenanceHeart);
   const maintenanceNotes = sanitizeMaintenanceNotes(day.maintenanceNotes);
   const hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft(
     day.hiddenMaintenanceAircraft
@@ -317,6 +325,7 @@ export function buildArchiveEntryFromDay(
   if (
     flights.length === 0 &&
     maintenanceNotes.length === 0 &&
+    !maintenanceHeart &&
     !hasDayMaintenanceShiftsContent(maintenanceShifts) &&
     Object.keys(aircraftMaintenance).length === 0
   ) {
@@ -327,6 +336,7 @@ export function buildArchiveEntryFromDay(
     flights,
     aircraftMaintenance,
     maintenanceShifts,
+    maintenanceHeart,
     maintenanceNotes,
     hiddenMaintenanceAircraft,
     updatedAt: now,
@@ -341,6 +351,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
     const notes = sanitizeMaintenanceNotes(day.maintenanceNotes);
     const aircraftMaint = sanitizeAircraftMaintenance(day.aircraftMaintenance);
     const shifts = resolveDayMaintenanceShifts(day.maintenanceShifts, day.aircraftMaintenance);
+    const heart = sanitizeMaintenanceHeart(day.maintenanceHeart);
     const hiddenAircraft = sanitizeHiddenMaintenanceAircraft(day.hiddenMaintenanceAircraft);
     const existing = byDate.get(iso);
     if (existing) {
@@ -356,6 +367,11 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         ...aircraftMaint,
       };
       existing.maintenanceShifts = mergeDayMaintenanceShifts(existing.maintenanceShifts, shifts);
+      const existingHeart = sanitizeMaintenanceHeart(existing.maintenanceHeart);
+      existing.maintenanceHeart =
+        existingHeart && heart && existingHeart !== heart
+          ? `${existingHeart}, ${heart}`
+          : existingHeart || heart;
       existing.hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft([
         ...(existing.hiddenMaintenanceAircraft || []),
         ...hiddenAircraft,
@@ -367,6 +383,7 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         flights: cloneFlights(day.flights),
         aircraftMaintenance: aircraftMaint,
         maintenanceShifts: shifts,
+        maintenanceHeart: heart,
         maintenanceNotes: notes,
         hiddenMaintenanceAircraft: hiddenAircraft,
       });
@@ -385,6 +402,7 @@ export function getInitialEmptyState(referenceDate: Date = new Date()): Schedule
         flights: [],
         aircraftMaintenance: {},
         maintenanceShifts: {},
+        maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
       },
@@ -485,6 +503,7 @@ export function moveFlightBetweenDays(
         flights: [...existingArchived, movedFlight],
         aircraftMaintenance: existingEntry?.aircraftMaintenance,
         maintenanceShifts: existingEntry?.maintenanceShifts,
+        maintenanceHeart: existingEntry?.maintenanceHeart,
         maintenanceNotes: existingEntry?.maintenanceNotes,
         hiddenMaintenanceAircraft: existingEntry?.hiddenMaintenanceAircraft,
       },

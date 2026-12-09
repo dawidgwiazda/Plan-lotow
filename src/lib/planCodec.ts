@@ -124,6 +124,7 @@ export function parseAndValidateImportedPlan(
         date: isValidIsoDate(d.date) ? d.date : toIsoDate(new Date()),
         aircraftMaintenance: {},
         maintenanceShifts: {},
+        maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
         flights: Array.isArray(d.flights)

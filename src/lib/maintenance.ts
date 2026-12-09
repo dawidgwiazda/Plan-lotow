@@ -45,6 +45,7 @@ export interface MaintenanceDaySection {
   date: string;
   rows: MaintenanceRowItem[];
   shifts: MaintenanceShiftItem[];
+  heart?: string;
 }
 
 export function normalizeServiceField(val: unknown): string {
@@ -232,6 +233,14 @@ export function sanitizeMaintenanceNotes(raw: unknown): string[] {
     .filter((item) => item.length > 0);
 }
 
+export function sanitizeMaintenanceHeart(raw: unknown): string {
+  return normalizeServiceField(raw);
+}
+
+export function hasMaintenanceHeartContent(raw?: string | null): boolean {
+  return sanitizeMaintenanceHeart(raw).length > 0;
+}
+
 export function sanitizeHiddenMaintenanceAircraft(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const unique = new Set<string>();
@@ -285,11 +294,17 @@ export function cloneAircraftMaintenance(raw?: AircraftMaintenanceMap): Aircraft
 }
 
 export function hasAnyDayMaintenanceData(
-  day?: Pick<ScheduleDay, 'aircraftMaintenance' | 'maintenanceShifts' | 'maintenanceNotes'> | null
+  day?: Pick<
+    ScheduleDay,
+    'aircraftMaintenance' | 'maintenanceShifts' | 'maintenanceHeart' | 'maintenanceNotes'
+  > | null
 ): boolean {
   if (!day) return false;
   if (sanitizeMaintenanceNotes(day.maintenanceNotes).length > 0) return true;
   if (hasDayMaintenanceShiftsContent(sanitizeDayMaintenanceShifts(day.maintenanceShifts))) {
+    return true;
+  }
+  if (hasMaintenanceHeartContent(day.maintenanceHeart)) {
     return true;
   }
   return Object.keys(sanitizeAircraftMaintenance(day.aircraftMaintenance)).length > 0;
@@ -453,15 +468,18 @@ export function collectMaintenanceRowsForDay(day: ScheduleDay): MaintenanceRowIt
 
 /**
  * Aggregates maintenance sections across all open days on the schedule.
- * Days with no filled aircraft PRE/POST, no manual notes, and no combined shifts are omitted.
+ * Days with no filled aircraft PRE/POST, no manual notes, no combined shifts, and no heart entry are omitted.
  */
 export function collectMaintenanceSections(days: ScheduleDay[]): MaintenanceDaySection[] {
   const sections: MaintenanceDaySection[] = [];
   for (const day of days) {
     const rows = collectMaintenanceRowsForDay(day);
     const shifts = collectMaintenanceShiftsForDay(day);
-    if (rows.length > 0 || shifts.length > 0) {
-      sections.push({ date: day.date, rows, shifts });
+    const heart = sanitizeMaintenanceHeart(day.maintenanceHeart);
+    if (rows.length > 0 || shifts.length > 0 || heart.length > 0) {
+      const section: MaintenanceDaySection = { date: day.date, rows, shifts };
+      if (heart) section.heart = heart;
+      sections.push(section);
     }
   }
   return sections;
@@ -471,6 +489,7 @@ export function hasAnyVisibleMaintenance(days: ScheduleDay[]): boolean {
   return days.some(
     (day) =>
       collectMaintenanceRowsForDay(day).length > 0 ||
-      collectMaintenanceShiftsForDay(day).length > 0
+      collectMaintenanceShiftsForDay(day).length > 0 ||
+      hasMaintenanceHeartContent(day.maintenanceHeart)
   );
 }

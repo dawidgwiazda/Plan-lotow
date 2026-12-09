@@ -154,6 +154,7 @@ export interface MaintenanceWrappedSection {
   dayColor: string;
   rows: MaintenanceWrappedRow[];
   shifts: MaintenanceWrappedShift[];
+  heartLines?: string[];
 }
 
 export interface MaintenanceLayoutBlock {
@@ -969,11 +970,22 @@ export function computeLayout(
         });
       }
 
+      let wrappedHeartLines: string[] | undefined;
+      if (sec.heart) {
+        if (wrappedRows.length > 0 || wrappedShifts.length > 0) {
+          bodyH += mRowGap;
+        }
+        measurer.font = `600 ${mRowFontSize}px ${CANVAS_FONT_STACK}`;
+        wrappedHeartLines = wrapCanvasText(measurer, sec.heart, mTextMaxW, '');
+        bodyH += wrappedHeartLines.length * mRowLineH;
+      }
+
       wrappedSections.push({
         dayLabel: showDayLabels ? formatDayHeaderLabel(sec.date) : undefined,
         dayColor,
         rows: wrappedRows,
         shifts: wrappedShifts,
+        heartLines: wrappedHeartLines,
       });
     });
 

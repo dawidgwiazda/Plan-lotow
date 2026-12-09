@@ -13,12 +13,14 @@ import {
   hasAnyVisibleMaintenance,
   hasDayMaintenanceShiftsContent,
   hasFlightService,
+  hasMaintenanceHeartContent,
   hasMaintenanceShiftSlotContent,
   removeDayMaintenanceShiftSlot,
   resolveDayMaintenanceShifts,
   sanitizeAircraftMaintenance,
   sanitizeDayMaintenanceShifts,
   sanitizeHiddenMaintenanceAircraft,
+  sanitizeMaintenanceHeart,
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './maintenance';
@@ -375,5 +377,34 @@ test('getRequiredDayShiftRowCount and removeDayMaintenanceShiftSlot keep shift s
   const emptied = removeDayMaintenanceShiftSlot({ shift3: 'Only3' }, 3);
   assert.deepEqual(emptied, {});
 });
+
+test('maintenanceHeart sanitizes, detects content, and appears in OBSŁUGI sections independently of flights and shifts', () => {
+  assert.equal(sanitizeMaintenanceHeart('  Kowalski, Nowak  '), 'Kowalski, Nowak');
+  assert.equal(sanitizeMaintenanceHeart('   '), '');
+  assert.equal(hasMaintenanceHeartContent('Kowalski'), true);
+  assert.equal(hasMaintenanceHeartContent('   '), false);
+  assert.equal(hasMaintenanceHeartContent(undefined), false);
+
+  const heartOnlyDay: ScheduleDay = {
+    id: 'd_heart',
+    date: '2026-12-10',
+    flights: [],
+    aircraftMaintenance: {},
+    maintenanceShifts: {},
+    maintenanceHeart: '  Zieliński, Mazur  ',
+    maintenanceNotes: [],
+  };
+
+  assert.equal(hasAnyDayMaintenanceData(heartOnlyDay), true);
+  assert.equal(hasAnyVisibleMaintenance([heartOnlyDay]), true);
+
+  const sections = collectMaintenanceSections([heartOnlyDay]);
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].date, '2026-12-10');
+  assert.equal(sections[0].rows.length, 0);
+  assert.equal(sections[0].shifts.length, 0);
+  assert.equal(sections[0].heart, 'Zieliński, Mazur');
+});
+
 
 
