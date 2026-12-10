@@ -91,12 +91,14 @@ export type BooleanSettingKey =
   | 'showC295'
   | 'showM28'
   | 'showMaintenance'
+  | 'showAvionicsMaintenance'
   | 'swapHeaderOrder';
 
 export interface AppSettings {
   showC295: boolean;
   showM28: boolean;
   showMaintenance: boolean;
+  showAvionicsMaintenance: boolean;
   swapHeaderOrder: boolean;
   pngFormatMode: PngFormatMode;
 }

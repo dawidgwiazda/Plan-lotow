@@ -4,6 +4,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showC295: true,
   showM28: true,
   showMaintenance: true,
+  showAvionicsMaintenance: false,
   swapHeaderOrder: false,
   pngFormatMode: 'fit9x16',
 };
@@ -50,6 +51,10 @@ export function sanitizeAppSettings(raw: unknown): AppSettings {
       typeof obj.showMaintenance === 'boolean'
         ? obj.showMaintenance
         : DEFAULT_APP_SETTINGS.showMaintenance,
+    showAvionicsMaintenance:
+      typeof obj.showAvionicsMaintenance === 'boolean'
+        ? obj.showAvionicsMaintenance
+        : DEFAULT_APP_SETTINGS.showAvionicsMaintenance,
     swapHeaderOrder:
       typeof obj.swapHeaderOrder === 'boolean'
         ? obj.swapHeaderOrder

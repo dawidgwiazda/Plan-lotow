@@ -1419,6 +1419,7 @@ export default function App() {
             statuses={state.statuses}
             swapHeaderOrder={settings.swapHeaderOrder}
             showMaintenance={settings.showMaintenance}
+            showAvionicsMaintenance={settings.showAvionicsMaintenance}
             onAddNextDay={handleAddNextDay}
             onOpenFlightModal={(dayId, flightId = null) => {
               const resolvedDayId = dayId || state.days[0]?.id;

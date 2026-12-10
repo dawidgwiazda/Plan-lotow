@@ -43,7 +43,14 @@ const TOGGLE_ROWS: ToggleRowConfig[] = [
   },
   {
     key: 'showMaintenance',
-    label: 'Obsługi',
+    label: 'Obsługi PiS',
+    subtitle: 'Sekcja obsług na dole planu',
+    icon: <Wrench className="w-5 h-5" />,
+    accent: 'teal',
+  },
+  {
+    key: 'showAvionicsMaintenance',
+    label: 'Obsługi Awionika',
     subtitle: 'Sekcja obsług na dole planu',
     icon: <Wrench className="w-5 h-5" />,
     accent: 'teal',

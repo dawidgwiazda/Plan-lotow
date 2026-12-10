@@ -58,6 +58,7 @@ interface FlightsTabProps {
   statuses: string[];
   swapHeaderOrder: boolean;
   showMaintenance: boolean;
+  showAvionicsMaintenance: boolean;
   onAddNextDay: () => void;
   onOpenFlightModal: (dayId: string | null, flightId?: string | null) => void;
   onOpenImportPlanModal: () => void;
@@ -93,6 +94,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   statuses,
   swapHeaderOrder,
   showMaintenance,
+  showAvionicsMaintenance,
   onAddNextDay,
   onOpenFlightModal,
   onOpenImportPlanModal,
@@ -118,6 +120,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   const [editingStatusIdx, setEditingStatusIdx] = useState<number | null>(null);
   const [editingStatusText, setEditingStatusText] = useState('');
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const [avionicsMaintenanceOpen, setAvionicsMaintenanceOpen] = useState(false);
   const [newMaintenanceByDay, setNewMaintenanceByDay] = useState<Record<string, string>>({});
   const [editingMaintenance, setEditingMaintenance] = useState<{
     dayId: string;
@@ -687,7 +690,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                   </span>
                   <div className="min-w-0 flex items-center gap-1.5">
                     <h2 className="text-sm font-extrabold tracking-wide text-teal-100 truncate">
-                      Obsługi
+                      Obsługi PiS
                     </h2>
                     {totalMaintCount > 0 && (
                       <span className="text-xs font-bold text-teal-300 shrink-0">
@@ -1253,6 +1256,41 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
             </div>
           );
         })()}
+
+      {/* Rozwijany panel: Obsługi Awionika (puste okno gotowe na rozbudowę) */}
+      {showAvionicsMaintenance && (
+        <div
+          data-testid="avionics-maintenance-panel-bottom"
+          className="bg-gradient-to-br from-[#0F242C] to-[#0B1922] border-2 border-teal-500/55 rounded-2xl overflow-hidden shadow-xl shadow-teal-950/35"
+        >
+          <button
+            type="button"
+            aria-expanded={avionicsMaintenanceOpen}
+            onClick={() => setAvionicsMaintenanceOpen((v) => !v)}
+            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between text-left active:bg-teal-500/15 transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/50 flex items-center justify-center text-teal-300 shrink-0">
+                <Wrench className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 flex items-center gap-1.5">
+                <h2 className="text-sm font-extrabold tracking-wide text-teal-100 truncate">
+                  Obsługi Awionika
+                </h2>
+              </div>
+            </div>
+            <ChevronDown
+              className={`w-6 h-6 text-teal-300 transition-transform shrink-0 ${
+                avionicsMaintenanceOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {avionicsMaintenanceOpen && (
+            <div className="px-2.5 pb-4 pt-3 border-t border-teal-500/30 bg-[#0A151E]/90 min-h-[72px]" />
+          )}
+        </div>
+      )}
 
       {/* Rozwijany niebieski panel: Statusy SP / Informacje */}
       <div className="bg-gradient-to-br from-[#10203E] to-[#0C172E] border-2 border-blue-500/60 rounded-2xl overflow-hidden shadow-xl shadow-blue-950/35">

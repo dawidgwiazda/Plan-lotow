@@ -219,6 +219,7 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
     showC295: false,
     showM28: true,
     showMaintenance: true,
+    showAvionicsMaintenance: false,
     swapHeaderOrder: false,
     pngFormatMode: 'fit9x16',
   });
@@ -227,6 +228,7 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showC295: false,
       showM28: false,
       showMaintenance: false,
+      showAvionicsMaintenance: true,
       swapHeaderOrder: true,
       pngFormatMode: 'longScroll',
     }),
@@ -234,6 +236,7 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showC295: false,
       showM28: false,
       showMaintenance: false,
+      showAvionicsMaintenance: true,
       swapHeaderOrder: true,
       pngFormatMode: 'longScroll',
     }
