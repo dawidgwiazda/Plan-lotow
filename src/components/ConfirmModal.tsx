@@ -6,6 +6,7 @@ interface ConfirmModalProps {
   title: string;
   description: React.ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -15,6 +16,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   title,
   description,
   confirmLabel,
+  cancelLabel = 'Anuluj',
   onCancel,
   onConfirm,
 }) => {
@@ -48,7 +50,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             onClick={onCancel}
             className="min-h-[48px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition"
           >
-            Anuluj
+            {cancelLabel}
           </button>
           <button
             type="button"

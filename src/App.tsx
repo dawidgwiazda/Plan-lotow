@@ -17,6 +17,13 @@ import {
   filterScheduleState,
   sanitizeAppSettings,
 } from './lib/aircraftFilter';
+import {
+  BACK_GUARD_ACTIVE,
+  BACK_GUARD_BASE,
+  isGuardHistoryState,
+  resolveBackNavigation,
+  type BackNavSnapshot,
+} from './lib/backNavigation';
 import { renderScheduleCanvas } from './lib/canvasRenderer';
 import {
   cloneAircraftMaintenance,
@@ -258,12 +265,15 @@ export default function App() {
   } | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
 
   // Toast
   const [toast, setToast] = useState<{ msg: string; type: 'info' | 'success' | 'error' } | null>(
     null
   );
   const toastTimerRef = useRef<number | null>(null);
+  const exitFallbackTimerRef = useRef<number | null>(null);
+  const exitingRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const showToast = useCallback((msg: string, type: 'info' | 'success' | 'error' = 'info') => {
@@ -275,8 +285,52 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (exitFallbackTimerRef.current) window.clearTimeout(exitFallbackTimerRef.current);
     };
   }, []);
+
+  const ensureBackGuard = useCallback(() => {
+    if (typeof window === 'undefined' || !window.history) return;
+    exitingRef.current = false;
+    if (exitFallbackTimerRef.current) {
+      window.clearTimeout(exitFallbackTimerRef.current);
+      exitFallbackTimerRef.current = null;
+    }
+    try {
+      if (!isGuardHistoryState(window.history.state)) {
+        window.history.replaceState({ __hlNav: BACK_GUARD_BASE }, '', window.location.href);
+        window.history.pushState({ __hlNav: BACK_GUARD_ACTIVE }, '', window.location.href);
+      }
+    } catch {
+      // Ignore restricted history environments
+    }
+  }, []);
+
+  const handleCancelExit = useCallback(() => {
+    setConfirmExitOpen(false);
+    ensureBackGuard();
+  }, [ensureBackGuard]);
+
+  const handleConfirmExit = useCallback(() => {
+    exitingRef.current = true;
+    setConfirmExitOpen(false);
+    try {
+      window.close();
+    } catch {
+      // Ignore if script close is blocked
+    }
+    try {
+      window.history.back();
+    } catch {
+      // Ignore history errors
+    }
+    if (exitFallbackTimerRef.current) window.clearTimeout(exitFallbackTimerRef.current);
+    exitFallbackTimerRef.current = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') {
+        showToast('Naciśnij jeszcze raz Wstecz, aby zamknąć aplikację.', 'info');
+      }
+    }, 350);
+  }, [showToast]);
 
   const persistState = useCallback(
     (nextState: ScheduleState, syncArchive = true, allowEmptyRemoval = false) => {
@@ -312,7 +366,8 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (pendingDismissAircraft) setPendingDismissAircraft(null);
+      if (confirmExitOpen) handleCancelExit();
+      else if (pendingDismissAircraft) setPendingDismissAircraft(null);
       else if (pendingDeleteFlight) setPendingDeleteFlight(null);
       else if (moveFlightCtx) setMoveFlightCtx(null);
       else if (flightModalCtx) setFlightModalCtx(null);
@@ -324,6 +379,8 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    confirmExitOpen,
+    handleCancelExit,
     pendingDismissAircraft,
     pendingDeleteFlight,
     moveFlightCtx,
@@ -333,6 +390,88 @@ export default function App() {
     confirmClearOpen,
     pendingDeleteArchiveDate,
   ]);
+
+  const backSnapshotRef = useRef<BackNavSnapshot>({
+    activeTab: 'calendar',
+    confirmExitOpen: false,
+    hasPendingDismissAircraft: false,
+    hasPendingDeleteFlight: false,
+    hasMoveFlightModal: false,
+    hasFlightModal: false,
+    hasShareModal: false,
+    hasImportModal: false,
+    hasConfirmClearModal: false,
+    hasPendingDeleteArchiveModal: false,
+  });
+
+  backSnapshotRef.current = {
+    activeTab,
+    confirmExitOpen,
+    hasPendingDismissAircraft: Boolean(pendingDismissAircraft),
+    hasPendingDeleteFlight: Boolean(pendingDeleteFlight),
+    hasMoveFlightModal: Boolean(moveFlightCtx),
+    hasFlightModal: Boolean(flightModalCtx),
+    hasShareModal: shareModalOpen,
+    hasImportModal: importModalOpen,
+    hasConfirmClearModal: confirmClearOpen,
+    hasPendingDeleteArchiveModal: Boolean(pendingDeleteArchiveDate),
+  };
+
+  // Android hardware Back button / edge-swipe gesture handler
+  useEffect(() => {
+    ensureBackGuard();
+
+    const onPopState = (e: PopStateEvent) => {
+      if (exitingRef.current) return;
+      if (isGuardHistoryState(e.state)) return;
+
+      const action = resolveBackNavigation(backSnapshotRef.current);
+      if (action.type === 'close-modal') {
+        switch (action.modal) {
+          case 'pendingDismissAircraft':
+            setPendingDismissAircraft(null);
+            break;
+          case 'pendingDeleteFlight':
+            setPendingDeleteFlight(null);
+            break;
+          case 'moveFlight':
+            setMoveFlightCtx(null);
+            break;
+          case 'flight':
+            setFlightModalCtx(null);
+            break;
+          case 'share':
+            setShareModalOpen(false);
+            break;
+          case 'import':
+            setImportModalOpen(false);
+            break;
+          case 'confirmClear':
+            setConfirmClearOpen(false);
+            break;
+          case 'pendingDeleteArchive':
+            setPendingDeleteArchiveDate(null);
+            break;
+        }
+        ensureBackGuard();
+        return;
+      }
+
+      if (action.type === 'go-calendar') {
+        setActiveTab('calendar');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        ensureBackGuard();
+        return;
+      }
+
+      if (action.type === 'confirm-exit') {
+        setConfirmExitOpen(true);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [ensureBackGuard]);
 
   const applyPendingCalendarSelection = useCallback(() => {
     if (!calSelectionPending) return;
@@ -366,13 +505,14 @@ export default function App() {
 
   const switchTab = useCallback(
     (tab: TabId) => {
+      ensureBackGuard();
       if (activeTab === 'calendar' && (tab === 'flights' || tab === 'preview')) {
         applyPendingCalendarSelection();
       }
       setActiveTab(tab);
       window.scrollTo({ top: 0, behavior: 'instant' });
     },
-    [activeTab, applyPendingCalendarSelection]
+    [activeTab, applyPendingCalendarSelection, ensureBackGuard]
   );
 
   // Calendar handlers
@@ -1481,6 +1621,16 @@ export default function App() {
         onImportSuccess={handleImportSuccess}
         onJumpToDates={handleJumpToMismatchedDates}
         onShowToast={showToast}
+      />
+
+      <ConfirmModal
+        isOpen={confirmExitOpen}
+        title="Opuścić aplikację?"
+        description="Czy na pewno chcesz opuścić aplikację Harmonogram Lotów? Wszystkie wprowadzone dane są automatycznie zapisane."
+        cancelLabel="Zostań"
+        confirmLabel="Opuść aplikację"
+        onCancel={handleCancelExit}
+        onConfirm={handleConfirmExit}
       />
     </div>
   );
