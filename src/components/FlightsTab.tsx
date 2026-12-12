@@ -23,6 +23,7 @@ import { FlightDirectionIcon } from './FlightDirectionIcon';
 import { HeartIcon } from './HeartIcon';
 import {
   buildAircraftColorMap,
+  getAircraftColorMapForDay,
   tokenizeSpDisplayForColors,
 } from '../lib/avionics';
 import {
@@ -328,6 +329,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           const parsedDayDate = parseIsoDate(day.date);
           const dayYear = parsedDayDate.getFullYear();
           const flightCount = day.flights.length;
+          const dayAircraftColorMap = getAircraftColorMapForDay(day, aircraftColorMap);
 
           return (
             <div
@@ -432,9 +434,12 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const timeDisplay = formatFlightTimeDisplay(f);
                     const timeMode = getFlightTimeMode(f);
                     const spColorSegments =
-                      !spHl && aircraftColorMap && aircraftColorMap.size > 0
-                        ? tokenizeSpDisplayForColors(spDisplay, aircraftColorMap)
+                      !spHl && dayAircraftColorMap && dayAircraftColorMap.size > 0
+                        ? tokenizeSpDisplayForColors(spDisplay, dayAircraftColorMap)
                         : null;
+                    const hasColoredSpSegment = Boolean(
+                      spColorSegments?.some((seg) => seg.color !== null)
+                    );
                     const firstColoredHex =
                       spColorSegments?.find((seg) => seg.color)?.color || '';
 
@@ -453,7 +458,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             color: spHl ? hlTextColor : '#7DD3FC',
                           }}
                         />
-                        {spColorSegments ? (
+                        {spColorSegments && hasColoredSpSegment ? (
                           <span>
                             {spColorSegments.map((seg, segIdx) => (
                               <span
@@ -463,7 +468,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                     ? { color: seg.color }
                                     : seg.isSeparator
                                       ? { color: '#94A3B8' }
-                                      : { color: '#E2E8F0' }
+                                      : seg.isReservePrefix
+                                        ? { color: '#E2E8F0' }
+                                        : { color: '#FFFFFF' }
                                 }
                               >
                                 {seg.text}

@@ -8,6 +8,7 @@ import {
   MAX_AVIONICS_SHIFT_COUNT,
   collectAvionicsRowsForDay,
   collectAvionicsShiftsForDay,
+  getAircraftColorMapForDay,
   hasAvionicsShiftSlotRawContent,
   sanitizeHiddenAvionicsAircraft,
   toAvionicsShiftRoman,
@@ -124,6 +125,7 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
               const visibleAircraft = scheduledAircraft.filter((sp) => !hiddenSet.has(sp));
               const dismissedAircraft = scheduledAircraft.filter((sp) => hiddenSet.has(sp));
               const avionicsMap = day.avionicsMaintenance || {};
+              const dayColorMap = getAircraftColorMapForDay(day, aircraftColorMap);
 
               return (
                 <div
@@ -252,7 +254,7 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                         {visibleAircraft.map((spNum) => {
                           const descVal = avionicsMap[spNum] ?? '';
                           const hasDesc = descVal.trim().length > 0;
-                          const colorStyle = aircraftColorMap?.get(spNum) ?? null;
+                          const colorStyle = dayColorMap?.get(spNum) ?? null;
 
                           return (
                             <div
@@ -324,23 +326,18 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                         className="flex flex-wrap items-center gap-1.5 pt-0.5"
                       >
                         <span className="text-[11px] font-bold text-slate-400 mr-0.5">Ukryte:</span>
-                        {dismissedAircraft.map((spNum) => {
-                          const chipColor = aircraftColorMap?.get(spNum) ?? null;
-                          return (
-                            <button
-                              key={`restore-avionics-sp-${day.id}-${spNum}`}
-                              type="button"
-                              aria-label={`Przywróć samolot ${spNum} do listy obsługi awioniki`}
-                              onClick={() => onRestoreAvionicsAircraft(day.id, spNum)}
-                              className="min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-xs font-bold text-teal-200 inline-flex items-center gap-1 active:scale-95 transition"
-                            >
-                              <Plus className="w-3 h-3 shrink-0" />
-                              <span style={chipColor ? { color: chipColor.hex } : undefined}>
-                                {spNum}
-                              </span>
-                            </button>
-                          );
-                        })}
+                        {dismissedAircraft.map((spNum) => (
+                          <button
+                            key={`restore-avionics-sp-${day.id}-${spNum}`}
+                            type="button"
+                            aria-label={`Przywróć samolot ${spNum} do listy obsługi awioniki`}
+                            onClick={() => onRestoreAvionicsAircraft(day.id, spNum)}
+                            className="min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-xs font-bold text-white inline-flex items-center gap-1 active:scale-95 transition"
+                          >
+                            <Plus className="w-3 h-3 shrink-0 text-teal-300" />
+                            <span>{spNum}</span>
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>

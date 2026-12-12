@@ -19,6 +19,7 @@ import {
 } from './canvasLayout';
 import {
   buildAircraftColorMap,
+  getAircraftColorMapForDay,
   hasAnyVisibleAvionics,
   tokenizeSpDisplayForColors,
   type AircraftColorMap,
@@ -117,6 +118,7 @@ function drawCanvasBackground(ctx: CanvasRenderingContext2D, W: number, H: numbe
 export interface RenderCanvasOptions {
   swapHeaderOrder?: boolean;
   pngFormatMode?: PngFormatMode;
+  showAvionicsMaintenance?: boolean;
   colorAircraftNumbers?: boolean;
 }
 
@@ -126,7 +128,8 @@ export function renderScheduleCanvas(
   options: RenderCanvasOptions = {}
 ): { scalePercent: number; totalHeight: number; width: number; height: number } {
   const swapHeaderOrder = Boolean(options.swapHeaderOrder);
-  const colorAircraftNumbers = Boolean(options.colorAircraftNumbers);
+  const showAvionicsMaintenance = Boolean(options.showAvionicsMaintenance);
+  const colorAircraftNumbers = showAvionicsMaintenance && Boolean(options.colorAircraftNumbers);
   const pngFormatMode: PngFormatMode = options.pngFormatMode === 'longScroll' ? 'longScroll' : 'fit9x16';
   const maxCanvasHeight = pngFormatMode === 'longScroll' ? CANVAS_MAX_LONG_HEIGHT : CANVAS_HEIGHT;
   const W = CANVAS_WIDTH;
@@ -144,7 +147,7 @@ export function renderScheduleCanvas(
   const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
   const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
   const hasVisibleMaintenance = hasAnyVisibleMaintenance(appState.days);
-  const hasVisibleAvionics = hasAnyVisibleAvionics(appState.days);
+  const hasVisibleAvionics = showAvionicsMaintenance && hasAnyVisibleAvionics(appState.days);
   const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
   const isEmpty =
     totalFlights === 0 && !hasVisibleMaintenance && !hasVisibleAvionics && !hasVisibleStatuses;
@@ -161,7 +164,7 @@ export function renderScheduleCanvas(
   let targetHeight = computeFittedCanvasHeight(0, 1.0, headerLayout.contentTopY, maxCanvasHeight);
 
   if (!isEmpty) {
-    const layoutOptions = { colorAircraftNumbers };
+    const layoutOptions = { showAvionicsMaintenance, colorAircraftNumbers };
     const fitted =
       pngFormatMode === 'longScroll'
         ? computeLongScrollLayout(
@@ -382,7 +385,9 @@ function drawFlightCard(
   const h = b.header;
   const spHl = Boolean(palette && t.sp);
   const timeHl = Boolean(palette && t.time);
-  const activeSpColorMap = !spHl ? aircraftColorMap : null;
+  const activeSpColorMap = !spHl
+    ? getAircraftColorMapForDay({ hiddenAvionicsAircraft: b.hiddenAvionicsAircraft }, aircraftColorMap)
+    : null;
 
   const spColor = spHl && palette ? palette.text : '#FFFFFF';
   const spIconColor = spHl && palette ? palette.text : '#7DD3FC';
@@ -396,9 +401,15 @@ function drawFlightCard(
       return;
     }
     const segments = tokenizeSpDisplayForColors(line, activeSpColorMap);
+    if (!segments.some((seg) => seg.color !== null)) {
+      ctx.fillStyle = spColor;
+      ctx.fillText(line, startX, midY);
+      return;
+    }
     let cursorX = startX;
     for (const seg of segments) {
-      ctx.fillStyle = seg.color ?? (seg.isSeparator ? '#94A3B8' : '#E2E8F0');
+      ctx.fillStyle =
+        seg.color ?? (seg.isSeparator ? '#94A3B8' : seg.isReservePrefix ? '#E2E8F0' : '#FFFFFF');
       ctx.fillText(seg.text, cursorX, midY);
       cursorX += ctx.measureText(seg.text).width;
     }
@@ -1318,6 +1329,10 @@ function drawAvionicsSection(
           ctx.font = `${colorStyle ? '700' : '600'} ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
           ctx.fillStyle = colorStyle ? colorStyle.hex : '#F8FAFC';
           ctx.fillText(rest, textX + prefixW, ly);
+        } else if (lIdx === 0 && line === row.spPrefix) {
+          ctx.font = `800 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = colorStyle ? colorStyle.hex : '#7DD3FC';
+          ctx.fillText(line, textX, ly);
         } else {
           ctx.font = `${colorStyle ? '700' : '600'} ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
           ctx.fillStyle = colorStyle ? colorStyle.hex : '#F8FAFC';

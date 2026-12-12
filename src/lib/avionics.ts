@@ -28,8 +28,9 @@ export interface AircraftColorStyle {
  * Curated high-contrast, maximally distinct dark-mode palette for per-aircraft identification
  * in Obsługi Awionika and flight cards.
  * Ordered so consecutive aircraft jump across distant hue families (no neighboring shades).
- * Strictly excludes Amber (#F59E0B) and Red (#EF4444), which remain reserved for manual
- * schedule-change highlights.
+ * Strictly excludes:
+ * - White (#FFFFFF / #F8FAFC): reserved as the native color for aircraft closed (X) in Obsługi Awionika
+ * - Amber (#F59E0B) and Red (#EF4444): reserved for manual schedule-change highlights
  */
 export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
   // 1. Emerald Leaf Green (Zielony) — H=142°
@@ -40,18 +41,18 @@ export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
   { hex: '#F472B6', bg: 'rgba(244, 114, 182, 0.16)', border: 'rgba(244, 114, 182, 0.58)' },
   // 4. Lemon Yellow (Żółty cytrynowy) — H=53° (bright cool yellow, distinct from orange-amber #F59E0B)
   { hex: '#FDE047', bg: 'rgba(253, 224, 71, 0.15)', border: 'rgba(253, 224, 71, 0.56)' },
-  // 5. Violet Purple (Fioletowy) — H=270°
-  { hex: '#C084FC', bg: 'rgba(192, 132, 252, 0.16)', border: 'rgba(192, 132, 252, 0.58)' },
+  // 5. Violet Lavender (Fioletowy) — H=255°
+  { hex: '#A78BFA', bg: 'rgba(167, 139, 250, 0.16)', border: 'rgba(167, 139, 250, 0.58)' },
   // 6. Acid Lime (Limonkowy) — H=83°
   { hex: '#A3E635', bg: 'rgba(163, 230, 53, 0.16)', border: 'rgba(163, 230, 53, 0.58)' },
-  // 7. Crisp White-Silver (Biało-srebrny) — Neutral
-  { hex: '#F8FAFC', bg: 'rgba(248, 250, 252, 0.14)', border: 'rgba(248, 250, 252, 0.54)' },
-  // 8. Royal Blue (Niebieski) — H=213°
+  // 7. Royal Blue (Niebieski) — H=213°
   { hex: '#60A5FA', bg: 'rgba(96, 165, 250, 0.17)', border: 'rgba(96, 165, 250, 0.60)' },
-  // 9. Warm Sand / Tan (Piaskowy / Beżowy) — Earthy warm neutral
-  { hex: '#D6BFA0', bg: 'rgba(214, 191, 160, 0.16)', border: 'rgba(214, 191, 160, 0.56)' },
-  // 10. Deep Sea Teal (Morski ciemny) — H=173°, high separation from Cyan #22D3EE and Green #4ADE80
+  // 8. Warm Sand / Khaki-Tan (Piaskowy / Beżowy) — earthy warm tone, clearly distinct from white & amber
+  { hex: '#C8A878', bg: 'rgba(200, 168, 120, 0.16)', border: 'rgba(200, 168, 120, 0.56)' },
+  // 9. Deep Sea Teal (Morski ciemny) — H=173°, high separation from Cyan #22D3EE and Green #4ADE80
   { hex: '#14B8A6', bg: 'rgba(20, 184, 166, 0.18)', border: 'rgba(20, 184, 166, 0.62)' },
+  // 10. Vivid Magenta (Fuksja / Purpura) — H=292°
+  { hex: '#D946EF', bg: 'rgba(217, 70, 239, 0.16)', border: 'rgba(217, 70, 239, 0.58)' },
   // 11. Pastel Coral-Rose (Łososiowy pastelowy) — H=351°, L=82%
   { hex: '#FDA4AF', bg: 'rgba(253, 164, 175, 0.16)', border: 'rgba(253, 164, 175, 0.56)' },
   // 12. Periwinkle Indigo (Indygo) — H=234°
@@ -61,29 +62,81 @@ export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
 export type AircraftColorMap = Map<string, AircraftColorStyle>;
 
 /**
- * Builds a deterministic, collision-free (up to 10 aircraft) mapping from aircraft number
- * to a distinct color across all open days so the same aircraft always shares the exact
- * same color between flight plan cards and Obsługi Awionika.
+ * Builds a deterministic, collision-free (up to 12 visible aircraft) color mapping ONLY for
+ * aircraft that are currently active (not closed with X) in Obsługi Awionika.
+ * Closing an aircraft with X removes it from the color map so it reverts to native white,
+ * while remaining open aircraft keep stable colors without jarring shifts.
  */
-export function buildAircraftColorMap(days: ReadonlyArray<Pick<ScheduleDay, 'flights' | 'avionicsMaintenance'>>): AircraftColorMap {
-  const unique = new Set<string>();
+export function buildAircraftColorMap(
+  days: ReadonlyArray<
+    Pick<ScheduleDay, 'flights' | 'avionicsMaintenance' | 'hiddenAvionicsAircraft'>
+  >
+): AircraftColorMap {
+  const allUnique = new Set<string>();
+  const visibleUnique = new Set<string>();
+
   for (const day of days) {
+    const hiddenSet = new Set(sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft));
     for (const num of collectScheduledAircraftForDay(day)) {
-      unique.add(num);
+      allUnique.add(num);
+      if (!hiddenSet.has(num)) {
+        visibleUnique.add(num);
+      }
     }
     if (day.avionicsMaintenance && typeof day.avionicsMaintenance === 'object') {
       for (const rawKey of Object.keys(day.avionicsMaintenance)) {
         const cleaned = rawKey.trim().replace(/^z\s*/i, '').trim();
-        if (cleaned) unique.add(cleaned);
+        if (!cleaned) continue;
+        allUnique.add(cleaned);
+        if (!hiddenSet.has(cleaned)) {
+          visibleUnique.add(cleaned);
+        }
       }
     }
   }
-  const sorted = Array.from(unique).sort(compareAircraftNumbers);
+
+  const sortedAll = Array.from(allUnique).sort(compareAircraftNumbers);
   const map: AircraftColorMap = new Map();
-  sorted.forEach((num, idx) => {
-    map.set(num, AIRCRAFT_COLOR_PALETTE[idx % AIRCRAFT_COLOR_PALETTE.length]);
+  const usedPaletteIdx = new Set<number>();
+  const paletteLen = AIRCRAFT_COLOR_PALETTE.length;
+
+  sortedAll.forEach((num, idx) => {
+    if (!visibleUnique.has(num)) return;
+    let colorIdx = idx % paletteLen;
+    if (usedPaletteIdx.has(colorIdx) && usedPaletteIdx.size < paletteLen) {
+      for (let probe = 0; probe < paletteLen; probe++) {
+        if (!usedPaletteIdx.has(probe)) {
+          colorIdx = probe;
+          break;
+        }
+      }
+    }
+    usedPaletteIdx.add(colorIdx);
+    map.set(num, AIRCRAFT_COLOR_PALETTE[colorIdx]);
   });
+
   return map;
+}
+
+/**
+ * Filters the global aircraft color map for a specific day so an aircraft closed (X)
+ * on that day renders in native white even if it remains active on another open day.
+ */
+export function getAircraftColorMapForDay(
+  day: Pick<ScheduleDay, 'hiddenAvionicsAircraft'>,
+  globalColorMap?: AircraftColorMap | null
+): AircraftColorMap | null {
+  if (!globalColorMap || globalColorMap.size === 0) return null;
+  const hidden = sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft);
+  if (hidden.length === 0) return globalColorMap;
+  const hiddenSet = new Set(hidden);
+  const filtered: AircraftColorMap = new Map();
+  for (const [num, style] of globalColorMap.entries()) {
+    if (!hiddenSet.has(num)) {
+      filtered.set(num, style);
+    }
+  }
+  return filtered;
 }
 
 export function getPrimaryAircraftColor(
@@ -120,13 +173,15 @@ export interface ColoredSpSegment {
   text: string;
   color: string | null;
   isSeparator?: boolean;
+  isReservePrefix?: boolean;
 }
 
 /**
  * Splits any SP header string (single aircraft, primary + reserve, or multi-aircraft formation
  * like "012, 015, 020 / Z 027, 014", "012.015", "Z0218") into styled segments so that ONLY
- * each aircraft's digits receive its assigned color from `colorMap`, while separators
- * ("/", ",", ".", "+") and the "Z" reserve prefix remain uncolored.
+ * active aircraft digits receive their assigned color from `colorMap`, while closed/uncolored
+ * aircraft stay native white, separators ("/", ",", ".", "+") stay muted, and the "Z" reserve
+ * prefix stays neutral.
  */
 export function tokenizeSpDisplayForColors(
   text: string,
@@ -135,7 +190,7 @@ export function tokenizeSpDisplayForColors(
   const raw = String(text ?? '');
   if (!raw) return [];
   if (!colorMap || colorMap.size === 0) {
-    return [{ text: raw, color: null, isSeparator: false }];
+    return [{ text: raw, color: null, isSeparator: false, isReservePrefix: false }];
   }
 
   const segments: ColoredSpSegment[] = [];
@@ -148,7 +203,8 @@ export function tokenizeSpDisplayForColors(
     if (
       prev &&
       prev.color === seg.color &&
-      Boolean(prev.isSeparator) === Boolean(seg.isSeparator)
+      Boolean(prev.isSeparator) === Boolean(seg.isSeparator) &&
+      Boolean(prev.isReservePrefix) === Boolean(seg.isReservePrefix)
     ) {
       prev.text += seg.text;
     } else {
@@ -160,23 +216,37 @@ export function tokenizeSpDisplayForColors(
     if (!part) continue;
     if (sepSplitter.test(part)) {
       const hasDivider = /[,.;/|+\-():]/.test(part);
-      pushSeg({ text: part, color: null, isSeparator: hasDivider });
+      pushSeg({ text: part, color: null, isSeparator: hasDivider, isReservePrefix: false });
+      continue;
+    }
+    if (/^[zZ]$/.test(part)) {
+      pushSeg({ text: part, color: null, isSeparator: false, isReservePrefix: true });
       continue;
     }
     const attachedZ = /^([zZ])(\d+)$/.exec(part);
     if (attachedZ) {
       const [, zPrefix, digits] = attachedZ;
       const found = colorMap.get(digits);
-      pushSeg({ text: zPrefix, color: null, isSeparator: false });
-      pushSeg({ text: digits, color: found ? found.hex : null, isSeparator: false });
+      pushSeg({ text: zPrefix, color: null, isSeparator: false, isReservePrefix: true });
+      pushSeg({
+        text: digits,
+        color: found ? found.hex : null,
+        isSeparator: false,
+        isReservePrefix: false,
+      });
       continue;
     }
     if (/^\d+$/.test(part)) {
       const found = colorMap.get(part);
-      pushSeg({ text: part, color: found ? found.hex : null, isSeparator: false });
+      pushSeg({
+        text: part,
+        color: found ? found.hex : null,
+        isSeparator: false,
+        isReservePrefix: false,
+      });
       continue;
     }
-    pushSeg({ text: part, color: null, isSeparator: false });
+    pushSeg({ text: part, color: null, isSeparator: false, isReservePrefix: false });
   }
 
   return segments;
@@ -321,7 +391,6 @@ export function collectAvionicsRowsForDay(day: ScheduleDay): AvionicsAircraftRen
   for (const spNum of collectScheduledAircraftForDay(day)) {
     if (hiddenSet.has(spNum)) continue;
     const text = String(map[spNum] ?? '').trim();
-    if (!text) continue;
     rows.push({ spPrefix: spNum, text });
   }
   return rows;

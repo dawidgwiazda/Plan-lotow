@@ -6,6 +6,7 @@ import {
   collectAvionicsRowsForDay,
   collectAvionicsSections,
   collectAvionicsShiftsForDay,
+  getAircraftColorMapForDay,
   getEditableAvionicsShifts,
   getPrimaryAircraftColor,
   getReserveAircraftColor,
@@ -36,21 +37,29 @@ function makeFlight(overrides: Partial<Flight> = {}): Flight {
   };
 }
 
-test('AIRCRAFT_COLOR_PALETTE has 12 unique, well-separated colors including green and excludes amber and red alerts', () => {
+test('AIRCRAFT_COLOR_PALETTE has 12 unique, well-separated non-white colors and excludes amber and red alerts', () => {
   const hexes = AIRCRAFT_COLOR_PALETTE.map((c) => c.hex.toUpperCase());
   assert.ok(hexes.length >= 12, 'Palette should cover at least 12 distinct aircraft');
   assert.equal(new Set(hexes).size, hexes.length, 'All palette colors must be unique');
-  for (const forbidden of ['#F59E0B', '#EF4444', '#FB923C', '#DC2626', '#EA580C']) {
-    assert.ok(!hexes.includes(forbidden), `Forbidden amber/red alert color ${forbidden} must not be used`);
+  for (const forbidden of ['#FFFFFF', '#F8FAFC', '#F1F5F9', '#F59E0B', '#EF4444', '#FB923C', '#DC2626', '#EA580C']) {
+    assert.ok(!hexes.includes(forbidden), `Forbidden white/amber/red color ${forbidden} must not be used`);
   }
   // Confirm green family is included for wide visual diversity across 10+ aircraft
   assert.ok(hexes.includes('#4ADE80'), 'Green (#4ADE80) should be included in the palette');
-  // Verify first 10 colors have strong pairwise RGB separation (no near-duplicate violet/pink pairs)
+  // Verify every color is clearly distinguishable from native white (#FFFFFF) and first 10 have strong pairwise separation
   const toRgb = (hex: string): [number, number, number] => [
     parseInt(hex.slice(1, 3), 16),
     parseInt(hex.slice(3, 5), 16),
     parseInt(hex.slice(5, 7), 16),
   ];
+  for (const hex of hexes) {
+    const [r, g, b] = toRgb(hex);
+    const distFromWhite = Math.hypot(255 - r, 255 - g, 255 - b);
+    assert.ok(
+      distFromWhite >= 100,
+      `Palette color ${hex} is too close to native white (dist=${distFromWhite.toFixed(1)})`
+    );
+  }
   for (let i = 0; i < 10; i++) {
     const a = toRgb(hexes[i]);
     for (let j = i + 1; j < 10; j++) {
@@ -119,19 +128,60 @@ test('avionics shift helpers format Roman numerals, preserve indices, and detect
   assert.deepEqual(removeAvionicsShiftAt(['A', 'B'], 0), ['A', 'B']);
 });
 
-test('collectAvionicsSections respects hiddenAvionicsAircraft independently and collects shifts + descriptions', () => {
+test('buildAircraftColorMap removes color when aircraft is closed (X) while keeping open aircraft colors stable, and supports per-day filtering', () => {
+  const baseDay: ScheduleDay = {
+    id: 'd1',
+    date: '2026-12-12',
+    flights: [
+      makeFlight({ id: 'f1', sp: '012' }),
+      makeFlight({ id: 'f2', sp: '014', reserveSp: '013' }),
+      makeFlight({ id: 'f3', sp: '015' }),
+    ],
+    hiddenAvionicsAircraft: [],
+  };
+
+  const fullMap = buildAircraftColorMap([baseDay]);
+  assert.equal(fullMap.size, 4);
+  const color015Before = fullMap.get('015')?.hex;
+  const color013Before = fullMap.get('013')?.hex;
+
+  const afterClosingDay: ScheduleDay = {
+    ...baseDay,
+    hiddenAvionicsAircraft: ['012', '014'],
+  };
+  const partialMap = buildAircraftColorMap([afterClosingDay]);
+  assert.equal(partialMap.has('012'), false, 'Closed 012 must lose its color');
+  assert.equal(partialMap.has('014'), false, 'Closed 014 must lose its color');
+  assert.equal(partialMap.get('015')?.hex, color015Before, 'Active 015 keeps its stable color');
+  assert.equal(partialMap.get('013')?.hex, color013Before, 'Active 013 keeps its stable color');
+
+  // Multi-day: 012 open on day 1, closed on day 2
+  const day2: ScheduleDay = {
+    id: 'd2',
+    date: '2026-12-13',
+    flights: [makeFlight({ id: 'f4', sp: '012' })],
+    hiddenAvionicsAircraft: ['012'],
+  };
+  const multiMap = buildAircraftColorMap([baseDay, day2]);
+  assert.ok(getAircraftColorMapForDay(baseDay, multiMap)?.has('012'), '012 colored on day 1');
+  assert.equal(getAircraftColorMapForDay(day2, multiMap)?.has('012'), false, '012 native white on day 2');
+});
+
+test('collectAvionicsSections includes active aircraft even without descriptions and omits only closed (X) aircraft', () => {
   const day: ScheduleDay = {
     id: 'd1',
     date: '2026-12-12',
     flights: [
       makeFlight({ id: 'f1', sp: '012' }),
       makeFlight({ id: 'f2', sp: '015' }),
-      makeFlight({ id: 'f3', sp: '0218' }),
+      makeFlight({ id: 'f3', sp: '020' }),
+      makeFlight({ id: 'f4', sp: '0218' }),
     ],
     avionicsShifts: ['Kowalski, Nowak', '', 'Zieliński'],
     avionicsMaintenance: {
       '012': 'Sprawdzić radiostację VHF',
       '015': 'Test transpondery IFF',
+      // 020 intentionally left empty -> must still be displayed for basic maintenance!
       '0218': 'Kalibracja busoli',
     },
     hiddenAvionicsAircraft: ['015'],
@@ -145,13 +195,23 @@ test('collectAvionicsSections respects hiddenAvionicsAircraft independently and 
   ]);
   assert.deepEqual(collectAvionicsRowsForDay(day), [
     { spPrefix: '012', text: 'Sprawdzić radiostację VHF' },
+    { spPrefix: '020', text: '' },
     { spPrefix: '0218', text: 'Kalibracja busoli' },
   ]);
 
   const sections = collectAvionicsSections([day]);
   assert.equal(sections.length, 1);
   assert.equal(sections[0].shifts.length, 2);
-  assert.equal(sections[0].rows.length, 2);
+  assert.equal(sections[0].rows.length, 3);
+
+  // Closing every aircraft with no shifts yields zero sections
+  const allClosedDay: ScheduleDay = {
+    ...day,
+    avionicsShifts: [],
+    hiddenAvionicsAircraft: ['012', '015', '020', '0218'],
+  };
+  assert.deepEqual(collectAvionicsRowsForDay(allClosedDay), []);
+  assert.deepEqual(collectAvionicsSections([allClosedDay]), []);
 
   assert.deepEqual(
     sanitizeAvionicsMaintenance({ 'Z 015': '  Sprawdzić GPS  ', '012': '   ' }),

@@ -99,6 +99,7 @@ export interface CardLayoutBlock {
   type: 'card';
   flight: Flight;
   dayColor: string;
+  hiddenAvionicsAircraft?: string[];
   height: number;
   gapAfter: number;
   padX: number;
@@ -785,6 +786,7 @@ export function computeCardHeaderMetrics(
 }
 
 export interface ComputeLayoutOptions {
+  showAvionicsMaintenance?: boolean;
   colorAircraftNumbers?: boolean;
 }
 
@@ -799,9 +801,11 @@ export function computeLayout(
 ): ComputedLayout {
   const blocks: LayoutBlock[] = [];
   let totalHeight = 0;
-  const aircraftColorMap = options.colorAircraftNumbers
-    ? buildAircraftColorMap(appState.days)
-    : null;
+  const showAvionics = options.showAvionicsMaintenance === true;
+  const aircraftColorMap =
+    showAvionics && options.colorAircraftNumbers
+      ? buildAircraftColorMap(appState.days)
+      : null;
 
   const cardGap = Math.max(6, Math.round(22 * scale * spacingScale));
   const dayGapTop = Math.max(8, Math.round(26 * scale * spacingScale));
@@ -900,6 +904,7 @@ export function computeLayout(
         type: 'card',
         flight: f,
         dayColor: dayAccent,
+        hiddenAvionicsAircraft: day.hiddenAvionicsAircraft,
         height: cardH,
         gapAfter,
         padX,
@@ -931,7 +936,7 @@ export function computeLayout(
   });
 
   const maintenanceSections = collectMaintenanceSections(appState.days);
-  const avionicsSections = collectAvionicsSections(appState.days);
+  const avionicsSections = showAvionics ? collectAvionicsSections(appState.days) : [];
   if (maintenanceSections.length > 0) {
     const topGap = blocks.length > 0 ? Math.max(12, Math.round(28 * scale * spacingScale)) : 0;
     const mHeaderFontSize = Math.max(15, Math.round(33 * scale));
@@ -1147,9 +1152,9 @@ export function computeLayout(
           bodyH += aRowGap;
         }
         sec.rows.forEach((row, rIdx) => {
-          const fullText = `${row.spPrefix} – ${row.text}`;
+          const fullText = row.text ? `${row.spPrefix} – ${row.text}` : row.spPrefix;
           measurer.font = `600 ${aRowFontSize}px ${CANVAS_FONT_STACK}`;
-          const lines = wrapCanvasText(measurer, fullText, aTextMaxW, '');
+          const lines = wrapCanvasText(measurer, fullText, aTextMaxW, row.spPrefix);
           wrappedRows.push({
             spPrefix: row.spPrefix,
             lines,

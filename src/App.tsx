@@ -1190,6 +1190,7 @@ export default function App() {
     renderScheduleCanvas(canvas, previewState, {
       swapHeaderOrder: settings.swapHeaderOrder,
       pngFormatMode: settings.pngFormatMode,
+      showAvionicsMaintenance: settings.showAvionicsMaintenance,
       colorAircraftNumbers: avionicsColorsActive,
     });
     return canvas;
@@ -1578,6 +1579,7 @@ export default function App() {
             state={previewState}
             swapHeaderOrder={settings.swapHeaderOrder}
             pngFormatMode={settings.pngFormatMode}
+            showAvionicsMaintenance={settings.showAvionicsMaintenance}
             colorAircraftNumbers={avionicsColorsActive}
             canvasRef={canvasRef}
             onDownloadPng={handleDownloadPng}

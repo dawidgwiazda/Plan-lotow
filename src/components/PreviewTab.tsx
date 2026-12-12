@@ -8,6 +8,7 @@ interface PreviewTabProps {
   state: ScheduleState;
   swapHeaderOrder: boolean;
   pngFormatMode: PngFormatMode;
+  showAvionicsMaintenance: boolean;
   colorAircraftNumbers: boolean;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   onDownloadPng: () => void;
@@ -19,6 +20,7 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
   state,
   swapHeaderOrder,
   pngFormatMode,
+  showAvionicsMaintenance,
   colorAircraftNumbers,
   canvasRef,
   onDownloadPng,
@@ -37,11 +39,12 @@ export const PreviewTab: React.FC<PreviewTabProps> = ({
     const { scalePercent: pct, width, height } = renderScheduleCanvas(canvas, state, {
       swapHeaderOrder,
       pngFormatMode,
+      showAvionicsMaintenance,
       colorAircraftNumbers,
     });
     setScalePercent(pct);
     setCanvasDims({ width, height });
-  }, [state, swapHeaderOrder, pngFormatMode, colorAircraftNumbers, canvasRef]);
+  }, [state, swapHeaderOrder, pngFormatMode, showAvionicsMaintenance, colorAircraftNumbers, canvasRef]);
 
   const isMultiDay = state.days.length > 1;
   const visibleFlightCount = state.days.reduce((sum, d) => sum + d.flights.length, 0);

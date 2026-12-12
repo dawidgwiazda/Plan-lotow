@@ -748,7 +748,7 @@ test('OBSŁUGI and STATUSY SP / INFORMACJE use enlarged body typography matching
   }
 });
 
-test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, colored rows, and OBSŁUGI PiS title when paired', () => {
+test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, active empty-description rows, hides closed aircraft, and omits block when disabled', () => {
   const m = createMockMeasurer();
   const state: ScheduleState = {
     showSingleDayHeader: false,
@@ -759,19 +759,36 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, colored
         flights: [
           makeFlight({ id: 'f1', sp: '012', reserveSp: '' }),
           makeFlight({ id: 'f2', sp: '015', reserveSp: 'Z 020' }),
+          makeFlight({ id: 'f3', sp: '027', reserveSp: '' }),
         ],
         aircraftMaintenance: { '012': { pre: 'Gwiazda', post: 'Polniak' } },
         avionicsShifts: ['Kowalski', 'Nowak', 'Zieliński'],
         avionicsMaintenance: {
           '012': 'Sprawdzić instalację radiową VHF1 i zaktualizować bazę GPS',
           '015': 'Test radaru pogodowego przed wylotem',
+          // 020 left empty on purpose -> must still render cleanly as "020"
         },
+        hiddenAvionicsAircraft: ['027'], // closed with X -> omitted from OBSŁUGI AWIONIKA
       },
     ],
     statuses: ['015 Niemcy do piątku'],
   };
 
+  // When showAvionicsMaintenance is false, OBSŁUGI AWIONIKA must NOT appear
+  const disabledLayout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
+    showAvionicsMaintenance: false,
+    colorAircraftNumbers: false,
+  });
+  assert.equal(
+    disabledLayout.blocks.some((b) => b.type === 'avionics'),
+    false,
+    'Avionics block must be omitted when showAvionicsMaintenance is false'
+  );
+  const pisOnlyMaint = disabledLayout.blocks.find((b) => b.type === 'maintenance');
+  assert.equal(pisOnlyMaint?.type === 'maintenance' ? pisOnlyMaint.title : '', 'OBSŁUGI');
+
   const layout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
+    showAvionicsMaintenance: true,
     colorAircraftNumbers: true,
   });
 
@@ -796,9 +813,12 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, colored
     assert.equal(sec.shifts[1].roman, 'II');
     assert.equal(sec.shifts[2].roman, 'III');
     assert.equal(sec.shifts[0].romanW, sec.shifts[2].romanW, 'Shift Roman column must align');
-    assert.equal(sec.rows.length, 2);
+    // 012 (with text), 015 (with text), 020 (empty description -> still shown!), 027 (closed -> omitted!)
+    assert.equal(sec.rows.length, 3);
     assert.equal(sec.rows[0].spPrefix, '012');
     assert.equal(sec.rows[1].spPrefix, '015');
+    assert.equal(sec.rows[2].spPrefix, '020');
+    assert.deepEqual(sec.rows[2].lines, ['020']);
     assert.ok(sec.rows[0].lines.length >= 1);
   }
 
