@@ -804,8 +804,21 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, colored
 
   const plainMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0, false);
   const autoColorMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0, true);
+  const manualHlMetrics = computeCardHeaderMetrics(
+    m,
+    makeFlight({
+      sp: '012',
+      reserveSp: '',
+      highlightColor: '#F59E0B',
+      highlightTargets: emptyHighlightTargets({ sp: true }),
+    }),
+    900,
+    1.0,
+    true
+  );
   assert.equal(plainMetrics.spPadX, 0);
-  assert.ok(autoColorMetrics.spPadX > 0, 'Auto-colored SP badge must reserve horizontal pill padding');
+  assert.equal(autoColorMetrics.spPadX, 0, 'Auto-colored SP digits must not reserve a pill frame');
+  assert.ok(manualHlMetrics.spPadX > 0, 'Manual Amber/Red SP highlight must still reserve pill padding');
 });
 
 

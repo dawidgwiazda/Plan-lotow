@@ -15,6 +15,7 @@ import {
   sanitizeAvionicsMaintenance,
   sanitizeAvionicsShifts,
   toAvionicsShiftRoman,
+  tokenizeSpDisplayForColors,
 } from './avionics';
 import { emptyHighlightTargets } from './schedule';
 import type { Flight, ScheduleDay } from './types';
@@ -156,4 +157,64 @@ test('collectAvionicsSections respects hiddenAvionicsAircraft independently and 
     sanitizeAvionicsMaintenance({ 'Z 015': '  Sprawdzić GPS  ', '012': '   ' }),
     { '015': 'Sprawdzić GPS' }
   );
+});
+
+test('tokenizeSpDisplayForColors colors every aircraft digit individually in formation flights and custom entries while leaving Z and separators uncolored', () => {
+  const days: ScheduleDay[] = [
+    {
+      id: 'd1',
+      date: '2026-12-12',
+      flights: [
+        makeFlight({
+          id: 'f_form',
+          sp: '012, 015, 020',
+          reserveSp: '027, 014',
+        }),
+        makeFlight({
+          id: 'f_custom',
+          sp: '031.032',
+          reserveSp: 'Z0218',
+        }),
+      ],
+    },
+  ];
+
+  const colorMap = buildAircraftColorMap(days);
+  // All 8 aircraft (5 in formation + 3 custom/reserve) receive distinct colors
+  assert.equal(colorMap.size, 8);
+  const allColors = ['012', '014', '015', '020', '027', '031', '032', '0218'].map(
+    (n) => colorMap.get(n)?.hex
+  );
+  assert.equal(new Set(allColors).size, 8);
+
+  const formTokens = tokenizeSpDisplayForColors('012, 015, 020 / Z 027, 014', colorMap);
+  const coloredNums = formTokens.filter((t) => t.color !== null);
+  assert.deepEqual(
+    coloredNums.map((t) => [t.text, t.color]),
+    [
+      ['012', colorMap.get('012')?.hex],
+      ['015', colorMap.get('015')?.hex],
+      ['020', colorMap.get('020')?.hex],
+      ['027', colorMap.get('027')?.hex],
+      ['014', colorMap.get('014')?.hex],
+    ]
+  );
+  // Separators and "Z" must stay uncolored
+  const uncolored = formTokens.filter((t) => t.color === null);
+  assert.ok(uncolored.some((t) => t.text === 'Z' || t.text.includes('Z')));
+  assert.ok(uncolored.every((t) => !/\d/.test(t.text)));
+
+  // Attached Z prefix (Z0218) and dot-separated formation (031.032) color only digits
+  const attachedTokens = tokenizeSpDisplayForColors('031.032 / Z0218', colorMap);
+  assert.deepEqual(
+    attachedTokens.filter((t) => t.color !== null).map((t) => [t.text, t.color]),
+    [
+      ['031', colorMap.get('031')?.hex],
+      ['032', colorMap.get('032')?.hex],
+      ['0218', colorMap.get('0218')?.hex],
+    ]
+  );
+  // Exact text reconstruction preserves every character
+  assert.equal(formTokens.map((t) => t.text).join(''), '012, 015, 020 / Z 027, 014');
+  assert.equal(attachedTokens.map((t) => t.text).join(''), '031.032 / Z0218');
 });

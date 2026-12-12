@@ -637,12 +637,13 @@ export function computeCardHeaderMetrics(
   flight: Flight,
   innerW: number,
   scale: number,
-  hasAutoSpColor = false
+  _hasAutoSpColor = false
 ): CardHeaderMetrics {
+  void _hasAutoSpColor;
   const hlColor = flight.highlightColor || '';
   const t = flight.highlightTargets || ({} as Flight['highlightTargets']);
   const hasSpHl = Boolean(hlColor && t.sp);
-  const hasSpPill = hasSpHl || hasAutoSpColor;
+  const hasSpPill = hasSpHl;
   const hasTimeHl = Boolean(hlColor && t.time);
 
   const spFullText = formatSpDisplay(flight.sp, flight.reserveSp);

@@ -23,8 +23,7 @@ import { FlightDirectionIcon } from './FlightDirectionIcon';
 import { HeartIcon } from './HeartIcon';
 import {
   buildAircraftColorMap,
-  getPrimaryAircraftColor,
-  getReserveAircraftColor,
+  tokenizeSpDisplayForColors,
 } from '../lib/avionics';
 import {
   MAINTENANCE_SHIFT_SPECS,
@@ -40,7 +39,6 @@ import {
   sanitizeMaintenanceNotes,
 } from '../lib/maintenance';
 import {
-  cleanBackupSp,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
   formatFlightTaskOnly,
@@ -433,51 +431,44 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const timeHl = Boolean(hlColor && t.time);
                     const timeDisplay = formatFlightTimeDisplay(f);
                     const timeMode = getFlightTimeMode(f);
-                    const autoSpColor = !spHl ? getPrimaryAircraftColor(f, aircraftColorMap) : null;
-                    const autoReserveColor = !spHl
-                      ? getReserveAircraftColor(f, aircraftColorMap)
-                      : null;
-                    const cleanedReserveSp = cleanBackupSp(f.reserveSp);
-
-                    const spHeaderStyle: React.CSSProperties | undefined = spHl
-                      ? badgeStyle(true)
-                      : autoSpColor
-                        ? {
-                            backgroundColor: autoSpColor.bg,
-                            borderColor: autoSpColor.border,
-                            color: autoSpColor.hex,
-                          }
-                        : undefined;
+                    const spColorSegments =
+                      !spHl && aircraftColorMap && aircraftColorMap.size > 0
+                        ? tokenizeSpDisplayForColors(spDisplay, aircraftColorMap)
+                        : null;
+                    const firstColoredHex =
+                      spColorSegments?.find((seg) => seg.color)?.color || '';
 
                     const spHeaderEl = (
                       <div
                         data-testid="flight-header-sp"
-                        data-aircraft-color={autoSpColor?.hex || ''}
-                        style={spHeaderStyle}
+                        data-aircraft-color={firstColoredHex}
+                        style={badgeStyle(spHl)}
                         className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
-                          spHl || autoSpColor ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
+                          spHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
                         }`}
                       >
                         <AirplaneIcon
                           className="w-4 h-4 shrink-0 rotate-45"
                           style={{
-                            color: spHl
-                              ? hlTextColor
-                              : autoSpColor
-                                ? autoSpColor.hex
-                                : '#7DD3FC',
+                            color: spHl ? hlTextColor : '#7DD3FC',
                           }}
                         />
-                        {autoSpColor &&
-                        cleanedReserveSp &&
-                        autoReserveColor &&
-                        autoReserveColor.hex !== autoSpColor.hex ? (
+                        {spColorSegments ? (
                           <span>
-                            <span style={{ color: autoSpColor.hex }}>{f.sp.trim() || '---'}</span>
-                            <span className="text-slate-400"> / </span>
-                            <span style={{ color: autoReserveColor.hex }}>
-                              Z {cleanedReserveSp}
-                            </span>
+                            {spColorSegments.map((seg, segIdx) => (
+                              <span
+                                key={segIdx}
+                                style={
+                                  seg.color
+                                    ? { color: seg.color }
+                                    : seg.isSeparator
+                                      ? { color: '#94A3B8' }
+                                      : { color: '#E2E8F0' }
+                                }
+                              >
+                                {seg.text}
+                              </span>
+                            ))}
                           </span>
                         ) : (
                           <span>{spDisplay}</span>

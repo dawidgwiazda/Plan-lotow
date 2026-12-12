@@ -259,26 +259,15 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                               key={`avionics-sp-${day.id}-${spNum}`}
                               data-testid={`avionics-aircraft-${spNum}`}
                               data-aircraft-color={colorStyle?.hex || ''}
-                              style={
-                                colorStyle
-                                  ? {
-                                      borderColor: hasDesc ? colorStyle.border : `${colorStyle.hex}44`,
-                                      backgroundColor: hasDesc ? colorStyle.bg : '#0D1A26',
-                                    }
-                                  : undefined
-                              }
                               className={`rounded-xl border px-2 py-1.5 flex items-center gap-1.5 transition ${
-                                colorStyle
-                                  ? ''
-                                  : hasDesc
-                                    ? 'bg-[#102433] border-teal-400/50'
-                                    : 'bg-[#0D1A26] border-teal-500/25'
+                                hasDesc
+                                  ? 'bg-[#102433] border-teal-400/50'
+                                  : 'bg-[#0D1A26] border-teal-500/25'
                               }`}
                             >
                               <div className="w-[50px] shrink-0 inline-flex items-center gap-1">
                                 <AirplaneIcon
-                                  className="w-3.5 h-3.5 shrink-0 rotate-45"
-                                  style={{ color: colorStyle ? colorStyle.hex : '#5EEAD4' }}
+                                  className="w-3.5 h-3.5 shrink-0 rotate-45 text-teal-300"
                                 />
                                 <span
                                   data-testid="avionics-aircraft-number"
@@ -301,20 +290,9 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                                     onUpdateAvionicsAircraft(day.id, spNum, e.target.value)
                                   }
                                   placeholder="Opis prac awioniki na samolocie..."
-                                  style={
-                                    colorStyle
-                                      ? {
-                                          color: colorStyle.hex,
-                                          borderColor: hasDesc
-                                            ? colorStyle.border
-                                            : `${colorStyle.hex}44`,
-                                        }
-                                      : undefined
-                                  }
-                                  className={`bg-[#070E18] border rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold leading-[1.35] placeholder-slate-400/80 focus:outline-none ${
-                                    colorStyle
-                                      ? ''
-                                      : 'border-teal-400/35 text-teal-50 focus:border-teal-400'
+                                  style={colorStyle ? { color: colorStyle.hex } : undefined}
+                                  className={`bg-[#070E18] border border-teal-400/35 focus:border-teal-400 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold leading-[1.35] placeholder-slate-400/80 focus:outline-none ${
+                                    colorStyle ? '' : 'text-teal-50'
                                   }`}
                                 />
                               </div>
@@ -354,17 +332,12 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                               type="button"
                               aria-label={`Przywróć samolot ${spNum} do listy obsługi awioniki`}
                               onClick={() => onRestoreAvionicsAircraft(day.id, spNum)}
-                              style={
-                                chipColor
-                                  ? { borderColor: chipColor.border, color: chipColor.hex }
-                                  : undefined
-                              }
-                              className={`min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition ${
-                                chipColor ? '' : 'border-teal-500/35 text-teal-200'
-                              }`}
+                              className="min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-xs font-bold text-teal-200 inline-flex items-center gap-1 active:scale-95 transition"
                             >
                               <Plus className="w-3 h-3 shrink-0" />
-                              <span>{spNum}</span>
+                              <span style={chipColor ? { color: chipColor.hex } : undefined}>
+                                {spNum}
+                              </span>
                             </button>
                           );
                         })}

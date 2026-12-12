@@ -116,6 +116,72 @@ export function getReserveAircraftColor(
   return null;
 }
 
+export interface ColoredSpSegment {
+  text: string;
+  color: string | null;
+  isSeparator?: boolean;
+}
+
+/**
+ * Splits any SP header string (single aircraft, primary + reserve, or multi-aircraft formation
+ * like "012, 015, 020 / Z 027, 014", "012.015", "Z0218") into styled segments so that ONLY
+ * each aircraft's digits receive its assigned color from `colorMap`, while separators
+ * ("/", ",", ".", "+") and the "Z" reserve prefix remain uncolored.
+ */
+export function tokenizeSpDisplayForColors(
+  text: string,
+  colorMap?: AircraftColorMap | null
+): ColoredSpSegment[] {
+  const raw = String(text ?? '');
+  if (!raw) return [];
+  if (!colorMap || colorMap.size === 0) {
+    return [{ text: raw, color: null, isSeparator: false }];
+  }
+
+  const segments: ColoredSpSegment[] = [];
+  const sepSplitter = /([\s,.;/|+\-():]+)/;
+  const parts = raw.split(sepSplitter);
+
+  const pushSeg = (seg: ColoredSpSegment) => {
+    if (!seg.text) return;
+    const prev = segments[segments.length - 1];
+    if (
+      prev &&
+      prev.color === seg.color &&
+      Boolean(prev.isSeparator) === Boolean(seg.isSeparator)
+    ) {
+      prev.text += seg.text;
+    } else {
+      segments.push(seg);
+    }
+  };
+
+  for (const part of parts) {
+    if (!part) continue;
+    if (sepSplitter.test(part)) {
+      const hasDivider = /[,.;/|+\-():]/.test(part);
+      pushSeg({ text: part, color: null, isSeparator: hasDivider });
+      continue;
+    }
+    const attachedZ = /^([zZ])(\d+)$/.exec(part);
+    if (attachedZ) {
+      const [, zPrefix, digits] = attachedZ;
+      const found = colorMap.get(digits);
+      pushSeg({ text: zPrefix, color: null, isSeparator: false });
+      pushSeg({ text: digits, color: found ? found.hex : null, isSeparator: false });
+      continue;
+    }
+    if (/^\d+$/.test(part)) {
+      const found = colorMap.get(part);
+      pushSeg({ text: part, color: found ? found.hex : null, isSeparator: false });
+      continue;
+    }
+    pushSeg({ text: part, color: null, isSeparator: false });
+  }
+
+  return segments;
+}
+
 /**
  * Sanitizes avionics shifts for storage/archiving: trims values and drops trailing empty slots
  * while preserving indices of earlier empty slots (so shift II stays II even if shift I is blank).
