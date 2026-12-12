@@ -32,7 +32,7 @@ import {
 } from './flightDirection';
 import { hasAnyVisibleMaintenance } from './maintenance';
 import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
-import { computeScheduleSubtitle } from './schedule';
+import { cleanBackupSp, computeScheduleSubtitle } from './schedule';
 import { CRESCENT_MOON_PATH } from '../components/CrescentMoonIcon';
 import { HEART_SVG_PATH } from '../components/HeartIcon';
 import type { HighlightColor, PngFormatMode, ScheduleState } from './types';
@@ -57,6 +57,9 @@ function getHighlightPalette(hlColor: HighlightColor) {
     return {
       bar: '#EF4444',
       text: '#FCA5A5',
+      spText: '#FEE2E2',
+      spPillBg: 'rgba(239, 68, 68, 0.48)',
+      spPillBorder: '#EF4444',
       pillBg: 'rgba(239, 68, 68, 0.22)',
       pillBorder: 'rgba(252, 165, 165, 0.68)',
       cardBorder: 'rgba(248, 113, 113, 0.72)',
@@ -66,6 +69,9 @@ function getHighlightPalette(hlColor: HighlightColor) {
     return {
       bar: '#F59E0B',
       text: '#FCD34D',
+      spText: '#FEF3C7',
+      spPillBg: 'rgba(245, 158, 11, 0.44)',
+      spPillBorder: '#F59E0B',
       pillBg: 'rgba(245, 158, 11, 0.22)',
       pillBorder: 'rgba(252, 211, 77, 0.68)',
       cardBorder: 'rgba(251, 191, 36, 0.72)',
@@ -385,42 +391,89 @@ function drawFlightCard(
   const leftX = x + b.stripeW + b.padX;
   const rightEdgeX = x + w - b.padX;
   const h = b.header;
-  const spHl = Boolean(palette && t.sp);
-  const preserveSpColorsUnderHl = spHl && colorAircraftNumbers;
+  const primarySpText = (f.sp || '').trim() || '---';
+  const cleanRes = cleanBackupSp(f.reserveSp);
+  const reserveSpText = cleanRes ? `Z ${cleanRes}` : '';
+  const primarySpHl = Boolean(palette && t.sp);
+  const reserveSpHl = Boolean(palette && t.reserveSp && reserveSpText.length > 0);
+  const unifiedSpHl = primarySpHl && (!reserveSpText || reserveSpHl);
+  const splitPrimaryOnlyHl = primarySpHl && !reserveSpHl && reserveSpText.length > 0;
+  const splitReserveOnlyHl = !primarySpHl && reserveSpHl && reserveSpText.length > 0;
   const timeHl = Boolean(palette && t.time);
-  const activeSpColorMap =
-    !spHl || preserveSpColorsUnderHl
-      ? getAircraftColorMapForDay(
-          { hiddenAvionicsAircraft: b.hiddenAvionicsAircraft },
-          aircraftColorMap
-        )
-      : null;
+  const daySpColorMap = getAircraftColorMapForDay(
+    { hiddenAvionicsAircraft: b.hiddenAvionicsAircraft },
+    aircraftColorMap
+  );
 
-  const spColor = spHl && palette && !preserveSpColorsUnderHl ? palette.text : '#FFFFFF';
-  const spIconColor = spHl && palette && !preserveSpColorsUnderHl ? palette.text : '#7DD3FC';
   const timeColor = timeHl && palette ? palette.text : '#FFFFFF';
   const timeIconColor = timeHl && palette ? palette.text : '#7DD3FC';
 
-  const drawSpLineText = (line: string, startX: number, midY: number) => {
-    if (!activeSpColorMap || activeSpColorMap.size === 0) {
-      ctx.fillStyle = spColor;
-      ctx.fillText(line, startX, midY);
+  const drawSpHighlightBox = (
+    boxX: number,
+    boxY: number,
+    boxW: number,
+    boxH: number,
+    radius: number
+  ) => {
+    if (!palette) return;
+    ctx.save();
+    roundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+    ctx.fillStyle = palette.spPillBg;
+    ctx.fill();
+    ctx.strokeStyle = palette.spPillBorder;
+    ctx.lineWidth = Math.max(2, 2.8 * scale);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const drawSpLineText = (line: string, startX: number, midY: number, isHighlighted: boolean) => {
+    const canColor =
+      daySpColorMap && daySpColorMap.size > 0 && (!isHighlighted || colorAircraftNumbers);
+    const drawTextWithHalo = (txt: string, drawX: number, fillStyle: string) => {
+      if (isHighlighted) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(8, 14, 24, 0.78)';
+        ctx.lineWidth = Math.max(1.8, 2.8 * scale);
+        ctx.lineJoin = 'round';
+        ctx.strokeText(txt, drawX, midY);
+        ctx.restore();
+      }
+      ctx.fillStyle = fillStyle;
+      ctx.fillText(txt, drawX, midY);
+    };
+
+    const fallbackColor =
+      isHighlighted && palette && !colorAircraftNumbers ? palette.spText : '#FFFFFF';
+
+    if (!canColor) {
+      drawTextWithHalo(line, startX, fallbackColor);
       return;
     }
-    const segments = tokenizeSpDisplayForColors(line, activeSpColorMap);
+    const segments = tokenizeSpDisplayForColors(line, daySpColorMap);
     if (!segments.some((seg) => seg.color !== null)) {
-      ctx.fillStyle = spColor;
-      ctx.fillText(line, startX, midY);
+      drawTextWithHalo(line, startX, fallbackColor);
       return;
     }
     let cursorX = startX;
     for (const seg of segments) {
-      ctx.fillStyle =
-        seg.color ?? (seg.isSeparator ? '#94A3B8' : seg.isReservePrefix ? '#E2E8F0' : '#FFFFFF');
-      ctx.fillText(seg.text, cursorX, midY);
+      const segColor =
+        seg.color ??
+        (seg.isSeparator
+          ? isHighlighted
+            ? '#E2E8F0'
+            : '#94A3B8'
+          : seg.isReservePrefix
+            ? isHighlighted
+              ? '#FFFFFF'
+              : '#E2E8F0'
+            : '#FFFFFF');
+      drawTextWithHalo(seg.text, cursorX, segColor);
       cursorX += ctx.measureText(seg.text).width;
     }
   };
+
+  const getSpIconColor = (isHighlighted: boolean) =>
+    isHighlighted && palette && !colorAircraftNumbers ? palette.spText : '#7DD3FC';
 
   ctx.textAlign = 'left';
 
@@ -453,39 +506,88 @@ function drawFlightCard(
 
     const drawSpInline = (anchorX: number, align: 'left' | 'right') => {
       ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
+      const pillRadius = Math.max(5, Math.round(12 * scale));
+      const pillY = topMidY - h.spFontSize * 0.65;
+      const pillH = h.spFontSize * 1.3;
+      const splitGap = Math.max(4, Math.round(7 * scale));
+
+      if (splitPrimaryOnlyHl && palette) {
+        const primaryTextW = ctx.measureText(primarySpText).width;
+        const primaryContentW = h.planeSize + h.planeGap + primaryTextW;
+        const primaryBoxW = primaryContentW + h.spPadX * 2;
+        const sepText = ' / ';
+        const sepW = ctx.measureText(sepText).width;
+        const resW = ctx.measureText(reserveSpText).width;
+        const totalW = primaryBoxW + splitGap + sepW + resW;
+        const boxLeftX = align === 'left' ? anchorX : anchorX - totalW;
+
+        drawSpHighlightBox(boxLeftX, pillY, primaryBoxW, pillH, pillRadius);
+        const contentX = boxLeftX + h.spPadX;
+        drawAirplaneVector(
+          ctx,
+          contentX,
+          topMidY - h.planeSize * 0.5,
+          h.planeSize,
+          getSpIconColor(true)
+        );
+        drawSpLineText(primarySpText, contentX + h.planeSize + h.planeGap, topMidY, true);
+
+        const sepX = boxLeftX + primaryBoxW + splitGap;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(sepText, sepX, topMidY);
+        drawSpLineText(reserveSpText, sepX + sepW, topMidY, false);
+        return;
+      }
+
+      if (splitReserveOnlyHl && palette) {
+        const primaryTextW = ctx.measureText(primarySpText).width;
+        const sepText = ' / ';
+        const sepW = ctx.measureText(sepText).width;
+        const resW = ctx.measureText(reserveSpText).width;
+        const resBoxW = resW + h.spPadX * 2;
+        const prefixW = h.planeSize + h.planeGap + primaryTextW + sepW;
+        const totalW = prefixW + splitGap + resBoxW;
+        const startX = align === 'left' ? anchorX : anchorX - totalW;
+
+        drawAirplaneVector(
+          ctx,
+          startX,
+          topMidY - h.planeSize * 0.5,
+          h.planeSize,
+          getSpIconColor(false)
+        );
+        const primaryDrawX = startX + h.planeSize + h.planeGap;
+        drawSpLineText(primarySpText, primaryDrawX, topMidY, false);
+
+        const sepX = primaryDrawX + primaryTextW;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(sepText, sepX, topMidY);
+
+        const resBoxX = sepX + sepW + splitGap;
+        drawSpHighlightBox(resBoxX, pillY, resBoxW, pillH, pillRadius);
+        drawSpLineText(reserveSpText, resBoxX + h.spPadX, topMidY, true);
+        return;
+      }
+
       const spTextW = ctx.measureText(h.spFullText).width;
       const rawSpW = h.planeSize + h.planeGap + spTextW;
       const startX =
         align === 'left'
-          ? anchorX + (spHl ? h.spPadX : 0)
-          : anchorX - rawSpW - (spHl ? h.spPadX : 0);
+          ? anchorX + (unifiedSpHl ? h.spPadX : 0)
+          : anchorX - rawSpW - (unifiedSpHl ? h.spPadX : 0);
 
-      if (spHl && palette) {
-        ctx.save();
-        roundRectPath(
-          ctx,
-          startX - h.spPadX,
-          topMidY - h.spFontSize * 0.65,
-          rawSpW + h.spPadX * 2,
-          h.spFontSize * 1.3,
-          Math.max(5, Math.round(12 * scale))
-        );
-        if (preserveSpColorsUnderHl) {
-          ctx.strokeStyle = palette.bar;
-          ctx.lineWidth = Math.max(2, 2.8 * scale);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = palette.pillBg;
-          ctx.fill();
-          ctx.strokeStyle = palette.pillBorder;
-          ctx.lineWidth = Math.max(1.2, 1.6 * scale);
-          ctx.stroke();
-        }
-        ctx.restore();
+      if (unifiedSpHl && palette) {
+        drawSpHighlightBox(startX - h.spPadX, pillY, rawSpW + h.spPadX * 2, pillH, pillRadius);
       }
 
-      drawAirplaneVector(ctx, startX, topMidY - h.planeSize * 0.5, h.planeSize, spIconColor);
-      drawSpLineText(h.spFullText, startX + h.planeSize + h.planeGap, topMidY);
+      drawAirplaneVector(
+        ctx,
+        startX,
+        topMidY - h.planeSize * 0.5,
+        h.planeSize,
+        getSpIconColor(unifiedSpHl)
+      );
+      drawSpLineText(h.spFullText, startX + h.planeSize + h.planeGap, topMidY, unifiedSpHl);
     };
 
     const drawTimeInline = (anchorX: number, align: 'left' | 'right') => {
@@ -546,44 +648,86 @@ function drawFlightCard(
 
     ctx.textBaseline = 'middle';
 
-    // SP stacked block
+    // SP stacked block (supports independent primary/reserve highlighting across wrapped lines)
     ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
-    const spBaseX = leftX + (spHl ? h.spPadX : 0);
+    const spBaseX = leftX + (primarySpHl ? h.spPadX : 0);
+    const stackedPillRadius = Math.max(5, Math.round(10 * scale));
+    const stackedSplitGap = Math.max(4, Math.round(6 * scale));
+    let passedSlash = false;
+
     h.spLines.forEach((line, idx) => {
       const midY = spStartY + idx * spSingleLineH + spSingleLineH * 0.5;
-      const lw = ctx.measureText(line).width;
+      const pillY = midY - h.spFontSize * 0.6;
+      const pillH = h.spFontSize * 1.2;
       const showPlane = idx === 0;
-      const rowW = showPlane ? h.planeSize + h.planeGap + lw : lw;
       const textDrawX = spBaseX + h.planeSize + h.planeGap;
+
+      const slashIdx = !passedSlash && reserveSpText ? line.indexOf('/') : -1;
+
+      if (slashIdx !== -1 && (splitPrimaryOnlyHl || splitReserveOnlyHl) && palette) {
+        const beforeSlash = line.slice(0, slashIdx).trimEnd();
+        const afterSlash = line.slice(slashIdx + 1).trimStart();
+        const sepText = beforeSlash ? ' / ' : '/ ';
+        passedSlash = true;
+
+        let cursorX = showPlane ? spBaseX : textDrawX;
+        if (splitPrimaryOnlyHl && beforeSlash) {
+          const beforeW = ctx.measureText(beforeSlash).width;
+          const partW = (showPlane ? h.planeSize + h.planeGap : 0) + beforeW;
+          drawSpHighlightBox(cursorX - h.spPadX, pillY, partW + h.spPadX * 2, pillH, stackedPillRadius);
+          if (showPlane) {
+            drawAirplaneVector(ctx, cursorX, midY - h.planeSize * 0.5, h.planeSize, getSpIconColor(true));
+            cursorX += h.planeSize + h.planeGap;
+          }
+          drawSpLineText(beforeSlash, cursorX, midY, true);
+          cursorX += beforeW + h.spPadX + stackedSplitGap;
+        } else {
+          if (showPlane) {
+            drawAirplaneVector(ctx, cursorX, midY - h.planeSize * 0.5, h.planeSize, getSpIconColor(false));
+            cursorX += h.planeSize + h.planeGap;
+          }
+          if (beforeSlash) {
+            drawSpLineText(beforeSlash, cursorX, midY, false);
+            cursorX += ctx.measureText(beforeSlash).width;
+          }
+        }
+
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(sepText, cursorX, midY);
+        cursorX += ctx.measureText(sepText).width;
+
+        if (afterSlash) {
+          if (splitReserveOnlyHl) {
+            const afterW = ctx.measureText(afterSlash).width;
+            const boxX = cursorX + stackedSplitGap;
+            drawSpHighlightBox(boxX, pillY, afterW + h.spPadX * 2, pillH, stackedPillRadius);
+            drawSpLineText(afterSlash, boxX + h.spPadX, midY, true);
+          } else {
+            drawSpLineText(afterSlash, cursorX, midY, false);
+          }
+        }
+        return;
+      }
+
+      const lineIsReserve = passedSlash;
+      const lineHl = unifiedSpHl || (lineIsReserve ? reserveSpHl : primarySpHl);
+      const lw = ctx.measureText(line).width;
+      const rowW = showPlane ? h.planeSize + h.planeGap + lw : lw;
       const pillX = showPlane ? spBaseX - h.spPadX : textDrawX - h.spPadX;
 
-      if (spHl && palette) {
-        ctx.save();
-        roundRectPath(
-          ctx,
-          pillX,
-          midY - h.spFontSize * 0.6,
-          rowW + h.spPadX * 2,
-          h.spFontSize * 1.2,
-          Math.max(5, Math.round(10 * scale))
-        );
-        if (preserveSpColorsUnderHl) {
-          ctx.strokeStyle = palette.bar;
-          ctx.lineWidth = Math.max(1.8, 2.6 * scale);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = palette.pillBg;
-          ctx.fill();
-          ctx.strokeStyle = palette.pillBorder;
-          ctx.lineWidth = Math.max(1.2, 1.5 * scale);
-          ctx.stroke();
-        }
-        ctx.restore();
+      if (lineHl && palette) {
+        drawSpHighlightBox(pillX, pillY, rowW + h.spPadX * 2, pillH, stackedPillRadius);
       }
       if (showPlane) {
-        drawAirplaneVector(ctx, spBaseX, midY - h.planeSize * 0.5, h.planeSize, spIconColor);
+        drawAirplaneVector(
+          ctx,
+          spBaseX,
+          midY - h.planeSize * 0.5,
+          h.planeSize,
+          getSpIconColor(lineHl)
+        );
       }
-      drawSpLineText(line, textDrawX, midY);
+      drawSpLineText(line, textDrawX, midY, lineHl);
     });
 
     // Time stacked block

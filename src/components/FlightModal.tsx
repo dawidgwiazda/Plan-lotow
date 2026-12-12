@@ -566,6 +566,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                           <button
                             key={t.key}
                             type="button"
+                            data-testid={`highlight-target-${t.key}`}
                             aria-pressed={active}
                             onClick={() => handleToggleTarget(t.key)}
                             style={

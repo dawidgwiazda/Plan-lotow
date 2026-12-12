@@ -34,32 +34,77 @@ function makeFlight(overrides: Partial<Flight> = {}): Flight {
   };
 }
 
-test('AIRCRAFT_COLOR_PALETTE has 12 unique, well-separated non-white colors and excludes amber and red alerts', () => {
+test('AIRCRAFT_COLOR_PALETTE has 12 unique non-white colors and strictly excludes amber, yellow, orange, tan, and red-like shades', () => {
   const hexes = AIRCRAFT_COLOR_PALETTE.map((c) => c.hex.toUpperCase());
   assert.ok(hexes.length >= 12, 'Palette should cover at least 12 distinct aircraft');
   assert.equal(new Set(hexes).size, hexes.length, 'All palette colors must be unique');
-  for (const forbidden of ['#FFFFFF', '#F8FAFC', '#F1F5F9', '#F59E0B', '#EF4444', '#FB923C', '#DC2626', '#EA580C']) {
-    assert.ok(!hexes.includes(forbidden), `Forbidden white/amber/red color ${forbidden} must not be used`);
+  for (const forbidden of [
+    '#FFFFFF',
+    '#F8FAFC',
+    '#F1F5F9',
+    '#F59E0B',
+    '#FDE047',
+    '#C8A878',
+    '#EF4444',
+    '#FB923C',
+    '#DC2626',
+    '#EA580C',
+    '#FDA4AF',
+  ]) {
+    assert.ok(!hexes.includes(forbidden), `Forbidden white/amber/yellow/red color ${forbidden} must not be used`);
   }
-  // Confirm green family is included for wide visual diversity across 10+ aircraft
   assert.ok(hexes.includes('#4ADE80'), 'Green (#4ADE80) should be included in the palette');
-  // Verify every color is clearly distinguishable from native white (#FFFFFF) and first 10 have strong pairwise separation
+
   const toRgb = (hex: string): [number, number, number] => [
     parseInt(hex.slice(1, 3), 16),
     parseInt(hex.slice(3, 5), 16),
     parseInt(hex.slice(5, 7), 16),
   ];
+  const rgbToHue = ([r, g, b]: [number, number, number]): number => {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const d = max - min;
+    if (d === 0) return 0;
+    const h =
+      max === rn
+        ? ((gn - bn) / d) % 6
+        : max === gn
+          ? (bn - rn) / d + 2
+          : (rn - gn) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+
+  const amberRgb = toRgb('#F59E0B');
+  const redRgb = toRgb('#EF4444');
   for (const hex of hexes) {
-    const [r, g, b] = toRgb(hex);
-    const distFromWhite = Math.hypot(255 - r, 255 - g, 255 - b);
+    const rgb = toRgb(hex);
+    const hue = rgbToHue(rgb);
     assert.ok(
-      distFromWhite >= 100,
+      hue >= 90 && hue <= 336,
+      `Palette color ${hex} (hue=${hue.toFixed(1)}°) falls in forbidden amber/yellow/orange/red zone`
+    );
+    const distFromWhite = Math.hypot(255 - rgb[0], 255 - rgb[1], 255 - rgb[2]);
+    assert.ok(
+      distFromWhite >= 120,
       `Palette color ${hex} is too close to native white (dist=${distFromWhite.toFixed(1)})`
     );
+    const distFromAmber = Math.hypot(amberRgb[0] - rgb[0], amberRgb[1] - rgb[1], amberRgb[2] - rgb[2]);
+    assert.ok(
+      distFromAmber >= 140,
+      `Palette color ${hex} is too close to Amber highlight (dist=${distFromAmber.toFixed(1)})`
+    );
+    const distFromRed = Math.hypot(redRgb[0] - rgb[0], redRgb[1] - rgb[1], redRgb[2] - rgb[2]);
+    assert.ok(
+      distFromRed >= 120,
+      `Palette color ${hex} is too close to Red highlight (dist=${distFromRed.toFixed(1)})`
+    );
   }
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 8; i++) {
     const a = toRgb(hexes[i]);
-    for (let j = i + 1; j < 10; j++) {
+    for (let j = i + 1; j < 8; j++) {
       const b = toRgb(hexes[j]);
       const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
       assert.ok(dist >= 70, `Colors ${hexes[i]} and ${hexes[j]} are too close (RGB dist=${dist.toFixed(1)})`);

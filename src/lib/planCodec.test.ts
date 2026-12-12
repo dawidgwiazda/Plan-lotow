@@ -186,3 +186,41 @@ test('filename generators handle single-day and multi-day ranges', () => {
   assert.equal(getPlanFilename(twoDays), 'plan-lotow-2026-04-11_2026-04-12.txt');
   assert.equal(getPngFilename(twoDays), 'harmonogram-lotow-2026-04-11_2026-04-12.png');
 });
+
+test('buildSharePlanText and parseAndValidateImportedPlan preserve reserveSp-only highlight target independently', () => {
+  const reserveOnlyState: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-12',
+        flights: [
+          {
+            id: 'f_res',
+            sp: '014',
+            reserveSp: '015',
+            startTime: '10:00',
+            endTime: '14:00',
+            route: 'Kraków – Warszawa',
+            task: '',
+            crew: 'Nowak',
+            highlightColor: '#EF4444',
+            highlightTargets: emptyHighlightTargets({ reserveSp: true }),
+          },
+        ],
+      },
+    ],
+    statuses: [],
+  };
+
+  const exported = buildSharePlanText(reserveOnlyState);
+  const imported = parseAndValidateImportedPlan(exported, ['2026-12-12'], 'res');
+  assert.equal(imported.ok, true);
+  if (imported.ok) {
+    const fl = imported.days[0].flights[0];
+    assert.equal(fl.highlightColor, '#EF4444');
+    assert.equal(fl.highlightTargets.sp, false);
+    assert.equal(fl.highlightTargets.reserveSp, true);
+  }
+});
+

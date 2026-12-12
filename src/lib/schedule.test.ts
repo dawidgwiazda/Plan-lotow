@@ -16,6 +16,7 @@ import {
   formatFlightTimeDisplay,
   formatSpDisplay,
   getFlightTimeMode,
+  hasActiveHighlights,
   isValidIsoDate,
   mergeDaysByDate,
   mergeTransferredAvionicsMaintenance,
@@ -636,6 +637,34 @@ test('moveFlightBetweenDays moves forward/backward with NO PiS data or Avionics 
     }
   );
 });
+
+test('emptyHighlightTargets and hasActiveHighlights support independent primary SP and reserve SP targets', () => {
+  const none = emptyHighlightTargets();
+  assert.equal(none.sp, false);
+  assert.equal(none.reserveSp, false);
+  assert.equal(hasActiveHighlights({ highlightColor: '#F59E0B', highlightTargets: none }), false);
+
+  const reserveOnly = emptyHighlightTargets({ reserveSp: true });
+  assert.equal(reserveOnly.sp, false);
+  assert.equal(reserveOnly.reserveSp, true);
+  assert.equal(
+    hasActiveHighlights({ highlightColor: '#EF4444', highlightTargets: reserveOnly }),
+    true
+  );
+  assert.equal(
+    hasActiveHighlights({ highlightColor: '', highlightTargets: reserveOnly }),
+    false
+  );
+
+  const primaryOnly = emptyHighlightTargets({ sp: true });
+  assert.equal(primaryOnly.sp, true);
+  assert.equal(primaryOnly.reserveSp, false);
+  assert.equal(
+    hasActiveHighlights({ highlightColor: '#F59E0B', highlightTargets: primaryOnly }),
+    true
+  );
+});
+
 
 
 

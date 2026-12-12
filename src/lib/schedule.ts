@@ -43,6 +43,7 @@ export function emptyHighlightTargets(defaults: Partial<HighlightTargets> = {}):
   return {
     card: Boolean(defaults.card),
     sp: Boolean(defaults.sp),
+    reserveSp: Boolean(defaults.reserveSp),
     time: Boolean(defaults.time),
     route: Boolean(defaults.route),
     crew: Boolean(defaults.crew),

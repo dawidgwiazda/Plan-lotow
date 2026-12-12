@@ -27,31 +27,32 @@ export interface AircraftColorStyle {
  * Ordered so consecutive aircraft jump across distant hue families (no neighboring shades).
  * Strictly excludes:
  * - White (#FFFFFF / #F8FAFC): reserved as the native color for aircraft closed (X) in Obsługi Awionika
- * - Amber (#F59E0B) and Red (#EF4444): reserved for manual schedule-change highlights
+ * - Amber, Yellow, Orange, Gold, Tan (hues 15°–85°): reserved for manual Amber (#F59E0B) change highlights
+ * - Red and Coral (hues 338°–15°): reserved for manual Red (#EF4444) change highlights
  */
 export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
   // 1. Emerald Leaf Green (Zielony) — H=142°
   { hex: '#4ADE80' },
   // 2. Electric Cyan (Turkusowy / Cyjan) — H=188°
   { hex: '#22D3EE' },
-  // 3. Hot Pink (Różowy) — H=330°
+  // 3. Hot Pink (Różowy) — H=329°
   { hex: '#F472B6' },
-  // 4. Lemon Yellow (Żółty cytrynowy) — H=53° (bright cool yellow, distinct from orange-amber #F59E0B)
-  { hex: '#FDE047' },
-  // 5. Violet Lavender (Fioletowy) — H=255°
+  // 4. Violet Lavender (Fioletowy) — H=255°
   { hex: '#A78BFA' },
-  // 6. Acid Lime (Limonkowy) — H=83°
-  { hex: '#A3E635' },
-  // 7. Royal Blue (Niebieski) — H=213°
-  { hex: '#60A5FA' },
-  // 8. Warm Sand / Khaki-Tan (Piaskowy / Beżowy) — earthy warm tone, clearly distinct from white & amber
-  { hex: '#C8A878' },
-  // 9. Deep Sea Teal (Morski ciemny) — H=173°, high separation from Cyan #22D3EE and Green #4ADE80
+  // 5. Vivid Lime Green (Limonkowy zielony) — H=96°, clearly green with zero amber/yellow confusion
+  { hex: '#7CE832' },
+  // 6. Royal Blue (Niebieski) — H=217°
+  { hex: '#5B9BFF' },
+  // 7. Vivid Magenta (Fuksja / Magenta) — H=291°
+  { hex: '#E040FB' },
+  // 8. Deep Sea Teal (Morski ciemny) — H=173°
   { hex: '#14B8A6' },
-  // 10. Vivid Magenta (Fuksja / Purpura) — H=292°
-  { hex: '#D946EF' },
-  // 11. Pastel Coral-Rose (Łososiowy pastelowy) — H=351°, L=82%
-  { hex: '#FDA4AF' },
+  // 9. Mint Ice (Miętowy) — H=156°
+  { hex: '#6EE7B7' },
+  // 10. Deep Orchid (Purpurowy) — H=271°
+  { hex: '#A855F7' },
+  // 11. Ice Sky (Błękitny) — H=199°
+  { hex: '#7DD3FC' },
   // 12. Periwinkle Indigo (Indygo) — H=234°
   { hex: '#818CF8' },
 ] as const;

@@ -40,6 +40,7 @@ import {
   sanitizeMaintenanceNotes,
 } from '../lib/maintenance';
 import {
+  cleanBackupSp,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
   formatFlightTaskOnly,
@@ -429,58 +430,59 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           }
                         : undefined;
 
-                    const spHl = Boolean(hlColor && t.sp);
-                    const preserveSpColorsUnderHl = spHl && avionicsColorsActive;
+                    const primarySpText = (f.sp || '').trim() || '---';
+                    const cleanRes = cleanBackupSp(f.reserveSp);
+                    const reserveSpText = cleanRes ? `Z ${cleanRes}` : '';
+                    const primarySpHl = Boolean(hlColor && t.sp);
+                    const reserveSpHl = Boolean(hlColor && t.reserveSp && reserveSpText.length > 0);
+                    const unifiedSpHl = primarySpHl && (!reserveSpText || reserveSpHl);
+                    const anySpHl = primarySpHl || reserveSpHl;
                     const timeHl = Boolean(hlColor && t.time);
                     const timeDisplay = formatFlightTimeDisplay(f);
                     const timeMode = getFlightTimeMode(f);
-                    const spColorSegments =
-                      (!spHl || preserveSpColorsUnderHl) &&
-                      dayAircraftColorMap &&
-                      dayAircraftColorMap.size > 0
+
+                    const spHlBoxStyle: React.CSSProperties | undefined = hlColor
+                      ? {
+                          backgroundColor:
+                            hlColor === '#EF4444'
+                              ? 'rgba(239, 68, 68, 0.48)'
+                              : 'rgba(245, 158, 11, 0.44)',
+                          borderColor: hlColor,
+                          color: hlColor === '#EF4444' ? '#FEE2E2' : '#FEF3C7',
+                        }
+                      : undefined;
+                    const spHlTextShadow =
+                      '0 1px 2px rgba(0, 0, 0, 0.92), 0 0 6px rgba(0, 0, 0, 0.55)';
+
+                    const fullColorSegments =
+                      dayAircraftColorMap && dayAircraftColorMap.size > 0
                         ? tokenizeSpDisplayForColors(spDisplay, dayAircraftColorMap)
                         : null;
-                    const hasColoredSpSegment = Boolean(
-                      spColorSegments?.some((seg) => seg.color !== null)
-                    );
                     const firstColoredHex =
-                      spColorSegments?.find((seg) => seg.color)?.color || '';
-                    const spHeaderStyle: React.CSSProperties | undefined = preserveSpColorsUnderHl
-                      ? { borderColor: hlColor }
-                      : badgeStyle(spHl);
+                      fullColorSegments?.find((seg) => seg.color)?.color || '';
 
-                    const spHeaderEl = (
-                      <div
-                        data-testid="flight-header-sp"
-                        data-aircraft-color={firstColoredHex}
-                        data-sp-hl-frame={preserveSpColorsUnderHl ? 'outline' : spHl ? 'filled' : ''}
-                        style={spHeaderStyle}
-                        className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
-                          preserveSpColorsUnderHl
-                            ? 'px-1.5 py-0.5 rounded-lg border-2 text-white'
-                            : spHl
-                              ? 'px-1.5 py-0.5 rounded-lg border'
-                              : 'text-white'
-                        }`}
-                      >
-                        <AirplaneIcon
-                          className="w-4 h-4 shrink-0 rotate-45"
-                          style={{
-                            color: spHl && !preserveSpColorsUnderHl ? hlTextColor : '#7DD3FC',
-                          }}
-                        />
-                        {spColorSegments && hasColoredSpSegment ? (
-                          <span>
-                            {spColorSegments.map((seg, segIdx) => (
+                    const renderSpTextPart = (text: string, isHighlighted: boolean) => {
+                      const canColor =
+                        dayAircraftColorMap &&
+                        dayAircraftColorMap.size > 0 &&
+                        (!isHighlighted || avionicsColorsActive);
+                      const segs = canColor
+                        ? tokenizeSpDisplayForColors(text, dayAircraftColorMap)
+                        : null;
+                      const hasColored = Boolean(segs?.some((seg) => seg.color !== null));
+                      if (segs && hasColored) {
+                        return (
+                          <span style={isHighlighted ? { textShadow: spHlTextShadow } : undefined}>
+                            {segs.map((seg, segIdx) => (
                               <span
                                 key={segIdx}
                                 style={
                                   seg.color
                                     ? { color: seg.color }
                                     : seg.isSeparator
-                                      ? { color: '#94A3B8' }
+                                      ? { color: isHighlighted ? '#E2E8F0' : '#94A3B8' }
                                       : seg.isReservePrefix
-                                        ? { color: '#E2E8F0' }
+                                        ? { color: isHighlighted ? '#FFFFFF' : '#E2E8F0' }
                                         : { color: '#FFFFFF' }
                                 }
                               >
@@ -488,9 +490,97 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                               </span>
                             ))}
                           </span>
-                        ) : (
-                          <span>{spDisplay}</span>
-                        )}
+                        );
+                      }
+                      return (
+                        <span style={isHighlighted ? { textShadow: spHlTextShadow } : undefined}>
+                          {text}
+                        </span>
+                      );
+                    };
+
+                    const spHeaderEl = unifiedSpHl ? (
+                      <div
+                        data-testid="flight-header-sp"
+                        data-aircraft-color={firstColoredHex}
+                        data-sp-hl-mode="unified"
+                        style={spHlBoxStyle}
+                        className="inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words px-2 py-0.5 rounded-lg border-2 shadow-sm"
+                      >
+                        <AirplaneIcon
+                          className="w-4 h-4 shrink-0 rotate-45"
+                          style={{
+                            color: avionicsColorsActive
+                              ? '#7DD3FC'
+                              : hlColor === '#EF4444'
+                                ? '#FEE2E2'
+                                : '#FEF3C7',
+                          }}
+                        />
+                        {renderSpTextPart(spDisplay, true)}
+                      </div>
+                    ) : primarySpHl && reserveSpText ? (
+                      <div
+                        data-testid="flight-header-sp"
+                        data-aircraft-color={firstColoredHex}
+                        data-sp-hl-mode="primary-only"
+                        className="inline-flex flex-wrap items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
+                      >
+                        <span
+                          data-testid="flight-header-sp-primary-hl"
+                          style={spHlBoxStyle}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border-2 shadow-sm"
+                        >
+                          <AirplaneIcon
+                            className="w-4 h-4 shrink-0 rotate-45"
+                            style={{
+                              color: avionicsColorsActive
+                                ? '#7DD3FC'
+                                : hlColor === '#EF4444'
+                                  ? '#FEE2E2'
+                                  : '#FEF3C7',
+                            }}
+                          />
+                          {renderSpTextPart(primarySpText, true)}
+                        </span>
+                        <span className="text-slate-400">/</span>
+                        {renderSpTextPart(reserveSpText, false)}
+                      </div>
+                    ) : reserveSpHl && reserveSpText ? (
+                      <div
+                        data-testid="flight-header-sp"
+                        data-aircraft-color={firstColoredHex}
+                        data-sp-hl-mode="reserve-only"
+                        className="inline-flex flex-wrap items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <AirplaneIcon
+                            className="w-4 h-4 shrink-0 rotate-45"
+                            style={{ color: '#7DD3FC' }}
+                          />
+                          {renderSpTextPart(primarySpText, false)}
+                        </span>
+                        <span className="text-slate-400">/</span>
+                        <span
+                          data-testid="flight-header-sp-reserve-hl"
+                          style={spHlBoxStyle}
+                          className="inline-flex items-center px-2 py-0.5 rounded-lg border-2 shadow-sm"
+                        >
+                          {renderSpTextPart(reserveSpText, true)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div
+                        data-testid="flight-header-sp"
+                        data-aircraft-color={firstColoredHex}
+                        data-sp-hl-mode={anySpHl ? 'filled' : ''}
+                        className="inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
+                      >
+                        <AirplaneIcon
+                          className="w-4 h-4 shrink-0 rotate-45"
+                          style={{ color: '#7DD3FC' }}
+                        />
+                        {renderSpTextPart(spDisplay, false)}
                       </div>
                     );
 

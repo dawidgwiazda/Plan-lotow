@@ -2,11 +2,20 @@ export type TabId = 'calendar' | 'flights' | 'preview' | 'settings';
 
 export type HighlightColor = '' | '#F59E0B' | '#EF4444';
 
-export type HighlightTargetKey = 'card' | 'sp' | 'time' | 'route' | 'crew' | 'task' | 'service';
+export type HighlightTargetKey =
+  | 'card'
+  | 'sp'
+  | 'reserveSp'
+  | 'time'
+  | 'route'
+  | 'crew'
+  | 'task'
+  | 'service';
 
 export interface HighlightTargets {
   card: boolean;
   sp: boolean;
+  reserveSp: boolean;
   time: boolean;
   route: boolean;
   crew: boolean;
@@ -129,7 +138,8 @@ export const HIGHLIGHT_COLORS: ReadonlyArray<{ hex: HighlightColor; label: strin
 
 export const HIGHLIGHT_TARGETS: ReadonlyArray<{ key: HighlightTargetKey; label: string }> = [
   { key: 'card', label: 'Pasek karty' },
-  { key: 'sp', label: 'Nr SP' },
+  { key: 'sp', label: 'SP zasadniczy' },
+  { key: 'reserveSp', label: 'SP zapasowy' },
   { key: 'time', label: 'Godziny' },
   { key: 'route', label: 'Trasa' },
   { key: 'crew', label: 'Załoga' },

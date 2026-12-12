@@ -836,6 +836,70 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, active 
   assert.ok(manualHlMetrics.spPadX > 0, 'Manual Amber/Red SP highlight must still reserve pill padding');
 });
 
+test('computeCardHeaderMetrics reserves highlight box padding independently for primary SP, reserve SP, and unified both', () => {
+  const m = createMockMeasurer();
+
+  const reserveOnlyWithBackup = computeCardHeaderMetrics(
+    m,
+    makeFlight({
+      sp: '012',
+      reserveSp: '013',
+      highlightColor: '#EF4444',
+      highlightTargets: emptyHighlightTargets({ reserveSp: true }),
+    }),
+    900,
+    1.0
+  );
+  assert.ok(reserveOnlyWithBackup.spPadX > 0, 'Reserve-only highlight must reserve box padding when reserveSp is present');
+  assert.equal(reserveOnlyWithBackup.stacked, false);
+
+  const reserveOnlyWithoutBackup = computeCardHeaderMetrics(
+    m,
+    makeFlight({
+      sp: '012',
+      reserveSp: '',
+      highlightColor: '#EF4444',
+      highlightTargets: emptyHighlightTargets({ reserveSp: true }),
+    }),
+    900,
+    1.0
+  );
+  assert.equal(
+    reserveOnlyWithoutBackup.spPadX,
+    0,
+    'Reserve-only highlight must not reserve padding when reserveSp is empty'
+  );
+
+  const primaryOnlyWithBackup = computeCardHeaderMetrics(
+    m,
+    makeFlight({
+      sp: '012',
+      reserveSp: '013',
+      highlightColor: '#F59E0B',
+      highlightTargets: emptyHighlightTargets({ sp: true }),
+    }),
+    900,
+    1.0
+  );
+  assert.ok(primaryOnlyWithBackup.spPadX > 0);
+  assert.equal(primaryOnlyWithBackup.stacked, false);
+
+  const bothHighlighted = computeCardHeaderMetrics(
+    m,
+    makeFlight({
+      sp: '012',
+      reserveSp: '013',
+      highlightColor: '#F59E0B',
+      highlightTargets: emptyHighlightTargets({ sp: true, reserveSp: true }),
+    }),
+    900,
+    1.0
+  );
+  assert.ok(bothHighlighted.spPadX > 0);
+  assert.equal(bothHighlighted.stacked, false);
+});
+
+
 
 
 

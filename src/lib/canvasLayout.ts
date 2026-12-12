@@ -8,6 +8,7 @@ import {
   type MaintenanceRowItem,
 } from './maintenance';
 import {
+  cleanBackupSp,
   formatDayHeaderFull,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
@@ -641,7 +642,11 @@ export function computeCardHeaderMetrics(
 ): CardHeaderMetrics {
   const hlColor = flight.highlightColor || '';
   const t = flight.highlightTargets || ({} as Flight['highlightTargets']);
-  const hasSpHl = Boolean(hlColor && t.sp);
+  const cleanRes = cleanBackupSp(flight.reserveSp);
+  const hasPrimarySpHl = Boolean(hlColor && t.sp);
+  const hasReserveSpHl = Boolean(hlColor && t.reserveSp && cleanRes.length > 0);
+  const hasSpHl = hasPrimarySpHl || hasReserveSpHl;
+  const isSplitSpHl = hasSpHl && cleanRes.length > 0 && !(hasPrimarySpHl && hasReserveSpHl);
   const hasTimeHl = Boolean(hlColor && t.time);
 
   const spFullText = formatSpDisplay(flight.sp, flight.reserveSp);
@@ -652,7 +657,8 @@ export function computeCardHeaderMetrics(
 
   const baseHeaderFont = Math.max(13, Math.round(42 * scale));
   const minSingleFont = Math.max(11, Math.round(32 * scale));
-  const spPadX = hasSpHl ? Math.max(5, Math.round(12 * scale)) : 0;
+  const spPadX = hasSpHl ? Math.max(6, Math.round(13 * scale)) : 0;
+  const spSplitGap = isSplitSpHl ? Math.max(4, Math.round(8 * scale)) : 0;
   const timePadX = hasTimeHl ? Math.max(5, Math.round(12 * scale)) : 0;
   const minCenterGap = Math.max(14, Math.round(26 * scale));
 
@@ -662,7 +668,7 @@ export function computeCardHeaderMetrics(
     measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
     const textW = measurer.measureText(spFullText).width;
     const rawW = planeSize + planeGap + textW;
-    return { planeSize, planeGap, totalW: rawW + (hasSpHl ? spPadX * 2 : 0) };
+    return { planeSize, planeGap, totalW: rawW + (hasSpHl ? spPadX * 2 + spSplitGap : 0) };
   };
 
   const measureTimeMetrics = (fontSize: number) => {
@@ -739,7 +745,7 @@ export function computeCardHeaderMetrics(
   measurer.font = `800 ${stackFont}px ${CANVAS_FONT_STACK}`;
   const availSpLineW = Math.max(
     80,
-    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpHl ? spPadX * 2 : 0)
+    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpHl ? spPadX * 2 + spSplitGap : 0)
   );
   const spLines = wrapCanvasText(measurer, spFullText, availSpLineW, '---');
 
