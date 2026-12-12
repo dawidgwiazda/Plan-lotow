@@ -13,9 +13,17 @@ import {
   computeFittedCanvasHeight,
   computeLongScrollLayout,
   measureStyledRouteLine,
+  type AvionicsLayoutBlock,
   type CardLayoutBlock,
   type MaintenanceLayoutBlock,
 } from './canvasLayout';
+import {
+  buildAircraftColorMap,
+  getPrimaryAircraftColor,
+  getReserveAircraftColor,
+  hasAnyVisibleAvionics,
+  type AircraftColorMap,
+} from './avionics';
 import {
   FLIGHT_DIRECTION_STYLES,
   LANDING_ARROW_POLYGON,
@@ -24,7 +32,7 @@ import {
 } from './flightDirection';
 import { hasAnyVisibleMaintenance } from './maintenance';
 import { ROUTE_COUNTRY_HIGHLIGHT_COLOR } from './routeCountries';
-import { computeScheduleSubtitle } from './schedule';
+import { cleanBackupSp, computeScheduleSubtitle } from './schedule';
 import { CRESCENT_MOON_PATH } from '../components/CrescentMoonIcon';
 import { HEART_SVG_PATH } from '../components/HeartIcon';
 import type { HighlightColor, PngFormatMode, ScheduleState } from './types';
@@ -110,6 +118,7 @@ function drawCanvasBackground(ctx: CanvasRenderingContext2D, W: number, H: numbe
 export interface RenderCanvasOptions {
   swapHeaderOrder?: boolean;
   pngFormatMode?: PngFormatMode;
+  colorAircraftNumbers?: boolean;
 }
 
 export function renderScheduleCanvas(
@@ -118,6 +127,7 @@ export function renderScheduleCanvas(
   options: RenderCanvasOptions = {}
 ): { scalePercent: number; totalHeight: number; width: number; height: number } {
   const swapHeaderOrder = Boolean(options.swapHeaderOrder);
+  const colorAircraftNumbers = Boolean(options.colorAircraftNumbers);
   const pngFormatMode: PngFormatMode = options.pngFormatMode === 'longScroll' ? 'longScroll' : 'fit9x16';
   const maxCanvasHeight = pngFormatMode === 'longScroll' ? CANVAS_MAX_LONG_HEIGHT : CANVAS_HEIGHT;
   const W = CANVAS_WIDTH;
@@ -135,8 +145,13 @@ export function renderScheduleCanvas(
   const showDayDividers = appState.days.length > 1 || appState.showSingleDayHeader;
   const totalFlights = appState.days.reduce((sum, d) => sum + d.flights.length, 0);
   const hasVisibleMaintenance = hasAnyVisibleMaintenance(appState.days);
+  const hasVisibleAvionics = hasAnyVisibleAvionics(appState.days);
   const hasVisibleStatuses = (appState.statuses || []).some((s) => String(s ?? '').trim().length > 0);
-  const isEmpty = totalFlights === 0 && !hasVisibleMaintenance && !hasVisibleStatuses;
+  const isEmpty =
+    totalFlights === 0 && !hasVisibleMaintenance && !hasVisibleAvionics && !hasVisibleStatuses;
+  const aircraftColorMap: AircraftColorMap | null = colorAircraftNumbers
+    ? buildAircraftColorMap(appState.days)
+    : null;
 
   const headerDateText = computeScheduleSubtitle(appState.days);
   const headerLayout = computeCanvasHeaderLayout(measureCtx, headerDateText, contentW);
@@ -147,6 +162,7 @@ export function renderScheduleCanvas(
   let targetHeight = computeFittedCanvasHeight(0, 1.0, headerLayout.contentTopY, maxCanvasHeight);
 
   if (!isEmpty) {
+    const layoutOptions = { colorAircraftNumbers };
     const fitted =
       pngFormatMode === 'longScroll'
         ? computeLongScrollLayout(
@@ -154,14 +170,16 @@ export function renderScheduleCanvas(
             appState,
             contentW,
             headerLayout.contentTopY,
-            showDayDividers
+            showDayDividers,
+            layoutOptions
           )
         : computeAutoFitLayout(
             measureCtx,
             appState,
             contentW,
             headerLayout.availableH,
-            showDayDividers
+            showDayDividers,
+            layoutOptions
           );
     scale = fitted.scale;
     layoutBlocks = fitted.layout.blocks;
@@ -263,7 +281,16 @@ export function renderScheduleCanvas(
     }
 
     if (block.type === 'card') {
-      drawFlightCard(ctx, block, marginX, cursorY, contentW, scale, swapHeaderOrder);
+      drawFlightCard(
+        ctx,
+        block,
+        marginX,
+        cursorY,
+        contentW,
+        scale,
+        swapHeaderOrder,
+        aircraftColorMap
+      );
       cursorY += block.height + block.gapAfter;
       continue;
     }
@@ -271,6 +298,13 @@ export function renderScheduleCanvas(
     if (block.type === 'maintenance') {
       cursorY += block.topGap;
       drawMaintenanceSection(ctx, block, marginX, cursorY, scale);
+      cursorY += block.height;
+      continue;
+    }
+
+    if (block.type === 'avionics') {
+      cursorY += block.topGap;
+      drawAvionicsSection(ctx, block, marginX, cursorY, scale, aircraftColorMap);
       cursorY += block.height;
       continue;
     }
@@ -284,8 +318,8 @@ export function renderScheduleCanvas(
       ctx.fillText('STATUSY SP / INFORMACJE', marginX, cursorY);
       cursorY += block.headerHeight;
 
-      const r = Math.max(7, Math.round(12 * scale));
-      const textOffsetX = r * 2 + Math.max(12, Math.round(18 * scale));
+      const r = block.iconRadius;
+      const textOffsetX = block.textOffsetX;
 
       block.items.forEach((item, idx) => {
         drawInfoCircleVector(
@@ -294,7 +328,7 @@ export function renderScheduleCanvas(
           cursorY + Math.round(block.itemFontSize * 0.54),
           r,
           '#7DD3FC',
-          Math.max(1.8, 2.3 * scale)
+          Math.max(2.0, 2.7 * scale)
         );
         ctx.fillStyle = '#F8FAFC';
         ctx.font = `600 ${block.itemFontSize}px ${CANVAS_FONT_STACK}`;
@@ -324,7 +358,8 @@ function drawFlightCard(
   y: number,
   w: number,
   scale: number,
-  swapHeaderOrder: boolean
+  swapHeaderOrder: boolean,
+  aircraftColorMap: AircraftColorMap | null
 ): void {
   const f = b.flight;
   const palette = getHighlightPalette(f.highlightColor);
@@ -348,8 +383,15 @@ function drawFlightCard(
   const h = b.header;
   const spHl = Boolean(palette && t.sp);
   const timeHl = Boolean(palette && t.time);
-  const spColor = spHl && palette ? palette.text : '#FFFFFF';
-  const spIconColor = spHl && palette ? palette.text : '#7DD3FC';
+  const autoSpColor = !spHl ? getPrimaryAircraftColor(f, aircraftColorMap) : null;
+  const autoReserveColor = !spHl ? getReserveAircraftColor(f, aircraftColorMap) : null;
+  const cleanedReserveSp = cleanBackupSp(f.reserveSp);
+  const hasSpPill = spHl || Boolean(autoSpColor);
+
+  const spColor = spHl && palette ? palette.text : autoSpColor ? autoSpColor.hex : '#FFFFFF';
+  const spIconColor = spHl && palette ? palette.text : autoSpColor ? autoSpColor.hex : '#7DD3FC';
+  const spPillBg = spHl && palette ? palette.pillBg : autoSpColor ? autoSpColor.bg : '';
+  const spPillBorder = spHl && palette ? palette.pillBorder : autoSpColor ? autoSpColor.border : '';
   const timeColor = timeHl && palette ? palette.text : '#FFFFFF';
   const timeIconColor = timeHl && palette ? palette.text : '#7DD3FC';
 
@@ -388,10 +430,10 @@ function drawFlightCard(
       const rawSpW = h.planeSize + h.planeGap + spTextW;
       const startX =
         align === 'left'
-          ? anchorX + (spHl ? h.spPadX : 0)
-          : anchorX - rawSpW - (spHl ? h.spPadX : 0);
+          ? anchorX + (hasSpPill ? h.spPadX : 0)
+          : anchorX - rawSpW - (hasSpPill ? h.spPadX : 0);
 
-      if (spHl && palette) {
+      if (hasSpPill && spPillBg) {
         ctx.save();
         roundRectPath(
           ctx,
@@ -401,17 +443,38 @@ function drawFlightCard(
           h.spFontSize * 1.3,
           Math.max(5, Math.round(12 * scale))
         );
-        ctx.fillStyle = palette.pillBg;
+        ctx.fillStyle = spPillBg;
         ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
+        ctx.strokeStyle = spPillBorder;
         ctx.lineWidth = Math.max(1.2, 1.6 * scale);
         ctx.stroke();
         ctx.restore();
       }
 
       drawAirplaneVector(ctx, startX, topMidY - h.planeSize * 0.5, h.planeSize, spIconColor);
-      ctx.fillStyle = spColor;
-      ctx.fillText(h.spFullText, startX + h.planeSize + h.planeGap, topMidY);
+      const spTextX = startX + h.planeSize + h.planeGap;
+      if (
+        !spHl &&
+        autoSpColor &&
+        cleanedReserveSp &&
+        autoReserveColor &&
+        autoReserveColor.hex !== autoSpColor.hex
+      ) {
+        const primaryStr = (f.sp || '').trim() || '---';
+        const sepStr = ' / ';
+        const reserveStr = `Z ${cleanedReserveSp}`;
+        ctx.fillStyle = autoSpColor.hex;
+        ctx.fillText(primaryStr, spTextX, topMidY);
+        const w1 = ctx.measureText(primaryStr).width;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(sepStr, spTextX + w1, topMidY);
+        const w2 = ctx.measureText(sepStr).width;
+        ctx.fillStyle = autoReserveColor.hex;
+        ctx.fillText(reserveStr, spTextX + w1 + w2, topMidY);
+      } else {
+        ctx.fillStyle = spColor;
+        ctx.fillText(h.spFullText, spTextX, topMidY);
+      }
     };
 
     const drawTimeInline = (anchorX: number, align: 'left' | 'right') => {
@@ -474,7 +537,7 @@ function drawFlightCard(
 
     // SP stacked block
     ctx.font = `800 ${h.spFontSize}px ${CANVAS_FONT_STACK}`;
-    const spBaseX = leftX + (spHl ? h.spPadX : 0);
+    const spBaseX = leftX + (hasSpPill ? h.spPadX : 0);
     h.spLines.forEach((line, idx) => {
       const midY = spStartY + idx * spSingleLineH + spSingleLineH * 0.5;
       const lw = ctx.measureText(line).width;
@@ -483,7 +546,7 @@ function drawFlightCard(
       const textDrawX = spBaseX + h.planeSize + h.planeGap;
       const pillX = showPlane ? spBaseX - h.spPadX : textDrawX - h.spPadX;
 
-      if (spHl && palette) {
+      if (hasSpPill && spPillBg) {
         ctx.save();
         roundRectPath(
           ctx,
@@ -493,9 +556,9 @@ function drawFlightCard(
           h.spFontSize * 1.2,
           Math.max(5, Math.round(10 * scale))
         );
-        ctx.fillStyle = palette.pillBg;
+        ctx.fillStyle = spPillBg;
         ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
+        ctx.strokeStyle = spPillBorder;
         ctx.lineWidth = Math.max(1.2, 1.5 * scale);
         ctx.stroke();
         ctx.restore();
@@ -991,7 +1054,7 @@ function drawMaintenanceSection(
   ctx.font = `800 ${b.headerFontSize}px ${CANVAS_FONT_STACK}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
-  ctx.fillText('OBSŁUGI', x, y);
+  ctx.fillText(b.title || 'OBSŁUGI', x, y);
 
   let rowY = y + b.headerHeight;
   const textX = x + b.textOffsetX;
@@ -1178,6 +1241,134 @@ function drawMaintenanceSection(
       rowY += sec.heartLines.length * b.rowLineH;
     }
   });
+}
+
+function drawAvionicsSection(
+  ctx: CanvasRenderingContext2D,
+  b: AvionicsLayoutBlock,
+  x: number,
+  y: number,
+  scale: number,
+  aircraftColorMap: AircraftColorMap | null
+): void {
+  ctx.fillStyle = '#7DD3FC';
+  ctx.font = `800 ${b.headerFontSize}px ${CANVAS_FONT_STACK}`;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText('OBSŁUGI AWIONIKA', x, y);
+
+  let rowY = y + b.headerHeight;
+  const textX = x + b.textOffsetX;
+  const iconSize = b.iconRadius * 2;
+
+  b.sections.forEach((sec, sIdx) => {
+    if (sIdx > 0) {
+      rowY += b.sectionGap;
+    }
+
+    if (sec.dayLabel) {
+      ctx.fillStyle = sec.dayColor;
+      ctx.font = `800 ${b.dayLabelFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText(sec.dayLabel, x, rowY);
+      rowY += b.dayLabelHeight + b.dayLabelGap;
+    }
+
+    // 1) Shifts (I, II, III...)
+    sec.shifts.forEach((sh, shIdx) => {
+      const iconCenterY = rowY + Math.round(b.rowFontSize * 0.54);
+      drawUserIconVector(ctx, x + 2, iconCenterY - b.iconRadius, iconSize, '#7DD3FC');
+
+      ctx.font = `700 ${b.rowFontSize}px ${CANVAS_ROMAN_FONT_STACK}`;
+      ctx.fillStyle = '#BAE6FD';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText(sh.roman, textX, rowY);
+
+      ctx.font = `700 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText(sh.prefixText, textX + sh.romanW, rowY);
+
+      ctx.font = `600 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.fillStyle = '#F8FAFC';
+      const namesFirstLineX = textX + sh.totalPrefixW;
+      sh.lines.forEach((sLine, lIdx) => {
+        const drawX = lIdx === 0 ? namesFirstLineX : textX;
+        ctx.fillText(sLine, drawX, rowY + lIdx * b.rowLineH);
+      });
+
+      rowY += sh.lines.length * b.rowLineH + (shIdx < sec.shifts.length - 1 ? b.shiftRowGap : 0);
+    });
+
+    if (sec.rows.length > 0 && sec.shifts.length > 0) {
+      rowY += b.rowGap;
+    }
+
+    // 2) Aircraft work rows (each aircraft + its detailed description in matching color when enabled)
+    sec.rows.forEach((row, rIdx) => {
+      const colorStyle = aircraftColorMap?.get(row.spPrefix) ?? null;
+      const iconCenterY = rowY + Math.round(b.rowFontSize * 0.54);
+      drawAirplaneVector(
+        ctx,
+        x + 2,
+        iconCenterY - b.iconRadius,
+        iconSize,
+        colorStyle ? colorStyle.hex : '#7DD3FC'
+      );
+
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+
+      row.lines.forEach((line, lIdx) => {
+        const ly = rowY + lIdx * b.rowLineH;
+        const prefixToken = `${row.spPrefix} – `;
+        if (lIdx === 0 && line.startsWith(prefixToken)) {
+          const rest = line.slice(prefixToken.length);
+          ctx.font = `800 ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = colorStyle ? colorStyle.hex : '#7DD3FC';
+          ctx.fillText(prefixToken, textX, ly);
+          const prefixW = ctx.measureText(prefixToken).width;
+          ctx.font = `${colorStyle ? '700' : '600'} ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = colorStyle ? colorStyle.hex : '#F8FAFC';
+          ctx.fillText(rest, textX + prefixW, ly);
+        } else {
+          ctx.font = `${colorStyle ? '700' : '600'} ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+          ctx.fillStyle = colorStyle ? colorStyle.hex : '#F8FAFC';
+          ctx.fillText(line, textX, ly);
+        }
+      });
+
+      rowY += row.lines.length * b.rowLineH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
+    });
+  });
+  void scale;
+}
+
+function drawUserIconVector(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const s = size / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
+  // Head
+  ctx.beginPath();
+  ctx.arc(12, 7.5, 4.2, 0, Math.PI * 2);
+  ctx.fill();
+  // Shoulders
+  ctx.beginPath();
+  ctx.moveTo(4.2, 20.5);
+  ctx.quadraticCurveTo(4.2, 13.8, 12, 13.8);
+  ctx.quadraticCurveTo(19.8, 13.8, 19.8, 20.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawCrescentMoonVector(

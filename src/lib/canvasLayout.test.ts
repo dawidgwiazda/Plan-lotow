@@ -681,6 +681,133 @@ test('computeLayout includes heartLines below shifts in OBSŁUGI with matching t
   }
 });
 
+test('OBSŁUGI and STATUSY SP / INFORMACJE use enlarged body typography matching flight cards', () => {
+  const m = createMockMeasurer();
+  const layout = computeLayout(
+    m,
+    {
+      showSingleDayHeader: false,
+      days: [
+        {
+          id: 'd1',
+          date: '2026-12-12',
+          flights: [
+            makeFlight({
+              id: 'f1',
+              sp: '014',
+              reserveSp: '013',
+              startTime: '12:00',
+              endTime: '15:00',
+              route: 'Kraków - Warszawa - Kraków',
+              crew: 'Wasilewski, Andrzejewski',
+              task: 'Przy bazowanie i powrót',
+            }),
+          ],
+          aircraftMaintenance: { '015': { pre: 'Gwiazda', post: 'Polniak' } },
+          maintenanceNotes: ['Lol marcin o to', 'Zlać oleje'],
+          maintenanceShifts: {
+            shift2: 'Krygier',
+            shift2Time: '19:26',
+            shift3: 'Polniak',
+            shift3Time: '21:00',
+            shift4: 'Ktoś tam',
+            shift4Time: '23:29',
+          },
+          maintenanceHeart: 'Nowak',
+        },
+      ],
+      statuses: ['015 Niemcy do piątku', '016 Włochy do soboty', '027 Jordania do czwartku'],
+    },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0
+  );
+
+  const cardBlock = layout.blocks.find((b) => b.type === 'card');
+  const maintBlock = layout.blocks.find((b) => b.type === 'maintenance');
+  const statusBlock = layout.blocks.find((b) => b.type === 'statuses');
+
+  assert.ok(cardBlock && cardBlock.type === 'card');
+  assert.ok(maintBlock && maintBlock.type === 'maintenance');
+  assert.ok(statusBlock && statusBlock.type === 'statuses');
+
+  if (
+    cardBlock && cardBlock.type === 'card' &&
+    maintBlock && maintBlock.type === 'maintenance' &&
+    statusBlock && statusBlock.type === 'statuses'
+  ) {
+    assert.equal(maintBlock.rowFontSize, cardBlock.bodyFontSize);
+    assert.equal(statusBlock.itemFontSize, cardBlock.bodyFontSize);
+    assert.equal(maintBlock.rowLineH, cardBlock.lineH);
+    assert.equal(statusBlock.itemLineH, cardBlock.lineH);
+    assert.ok(maintBlock.headerFontSize >= 32, 'OBSŁUGI header should be enlarged');
+    assert.ok(statusBlock.headerFontSize >= 32, 'STATUSY header should be enlarged');
+    assert.equal(maintBlock.iconRadius, statusBlock.iconRadius);
+    assert.equal(maintBlock.textOffsetX, statusBlock.textOffsetX);
+  }
+});
+
+test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, colored rows, and OBSŁUGI PiS title when paired', () => {
+  const m = createMockMeasurer();
+  const state: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-12',
+        flights: [
+          makeFlight({ id: 'f1', sp: '012', reserveSp: '' }),
+          makeFlight({ id: 'f2', sp: '015', reserveSp: 'Z 020' }),
+        ],
+        aircraftMaintenance: { '012': { pre: 'Gwiazda', post: 'Polniak' } },
+        avionicsShifts: ['Kowalski', 'Nowak', 'Zieliński'],
+        avionicsMaintenance: {
+          '012': 'Sprawdzić instalację radiową VHF1 i zaktualizować bazę GPS',
+          '015': 'Test radaru pogodowego przed wylotem',
+        },
+      },
+    ],
+    statuses: ['015 Niemcy do piątku'],
+  };
+
+  const layout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
+    colorAircraftNumbers: true,
+  });
+
+  const maintIdx = layout.blocks.findIndex((b) => b.type === 'maintenance');
+  const avionicsIdx = layout.blocks.findIndex((b) => b.type === 'avionics');
+  const statusIdx = layout.blocks.findIndex((b) => b.type === 'statuses');
+
+  assert.ok(maintIdx >= 0, 'Maintenance block should exist');
+  assert.ok(avionicsIdx > maintIdx, 'Avionics block should appear after Maintenance');
+  assert.ok(statusIdx > avionicsIdx, 'Statuses block should appear after Avionics');
+
+  const maintBlock = layout.blocks[maintIdx];
+  const avionicsBlock = layout.blocks[avionicsIdx];
+  assert.equal(maintBlock.type, 'maintenance');
+  assert.equal(avionicsBlock.type, 'avionics');
+  if (maintBlock.type === 'maintenance' && avionicsBlock.type === 'avionics') {
+    assert.equal(maintBlock.title, 'OBSŁUGI PiS');
+    assert.equal(avionicsBlock.sections.length, 1);
+    const sec = avionicsBlock.sections[0];
+    assert.equal(sec.shifts.length, 3);
+    assert.equal(sec.shifts[0].roman, 'I');
+    assert.equal(sec.shifts[1].roman, 'II');
+    assert.equal(sec.shifts[2].roman, 'III');
+    assert.equal(sec.shifts[0].romanW, sec.shifts[2].romanW, 'Shift Roman column must align');
+    assert.equal(sec.rows.length, 2);
+    assert.equal(sec.rows[0].spPrefix, '012');
+    assert.equal(sec.rows[1].spPrefix, '015');
+    assert.ok(sec.rows[0].lines.length >= 1);
+  }
+
+  const plainMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0, false);
+  const autoColorMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0, true);
+  assert.equal(plainMetrics.spPadX, 0);
+  assert.ok(autoColorMetrics.spPadX > 0, 'Auto-colored SP badge must reserve horizontal pill padding');
+});
+
 
 
 

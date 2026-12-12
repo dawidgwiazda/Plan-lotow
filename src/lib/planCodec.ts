@@ -127,6 +127,9 @@ export function parseAndValidateImportedPlan(
         maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
+        avionicsShifts: [],
+        avionicsMaintenance: {},
+        hiddenAvionicsAircraft: [],
         flights: Array.isArray(d.flights)
           ? d.flights.map((f, fIdx) => {
               const rawFlight: Flight = {

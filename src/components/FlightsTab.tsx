@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   Check,
@@ -15,11 +15,17 @@ import {
 } from 'lucide-react';
 import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import { AvionicsMaintenancePanel } from './AvionicsMaintenancePanel';
 import { CompactClockPicker } from './CompactClockPicker';
 import { ConfirmModal } from './ConfirmModal';
 import { CrescentMoonIcon } from './CrescentMoonIcon';
 import { FlightDirectionIcon } from './FlightDirectionIcon';
 import { HeartIcon } from './HeartIcon';
+import {
+  buildAircraftColorMap,
+  getPrimaryAircraftColor,
+  getReserveAircraftColor,
+} from '../lib/avionics';
 import {
   MAINTENANCE_SHIFT_SPECS,
   collectMaintenanceRowsForDay,
@@ -34,6 +40,7 @@ import {
   sanitizeMaintenanceNotes,
 } from '../lib/maintenance';
 import {
+  cleanBackupSp,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
   formatFlightTaskOnly,
@@ -59,6 +66,7 @@ interface FlightsTabProps {
   swapHeaderOrder: boolean;
   showMaintenance: boolean;
   showAvionicsMaintenance: boolean;
+  colorAircraftNumbers: boolean;
   onAddNextDay: () => void;
   onOpenFlightModal: (dayId: string | null, flightId?: string | null) => void;
   onOpenImportPlanModal: () => void;
@@ -84,6 +92,11 @@ interface FlightsTabProps {
   onAddMaintenanceNote: (dayId: string, text: string) => void;
   onUpdateMaintenanceNote: (dayId: string, index: number, text: string) => void;
   onDeleteMaintenanceNote: (dayId: string, index: number) => void;
+  onUpdateAvionicsShift: (dayId: string, index: number, value: string) => void;
+  onRemoveAvionicsShift: (dayId: string, index: number) => void;
+  onUpdateAvionicsAircraft: (dayId: string, sp: string, value: string) => void;
+  onDismissAvionicsAircraft: (dayId: string, sp: string) => void;
+  onRestoreAvionicsAircraft: (dayId: string, sp: string) => void;
   onAddStatus: (text: string) => void;
   onUpdateStatus: (index: number, text: string) => void;
   onDeleteStatus: (index: number) => void;
@@ -95,6 +108,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   swapHeaderOrder,
   showMaintenance,
   showAvionicsMaintenance,
+  colorAircraftNumbers,
   onAddNextDay,
   onOpenFlightModal,
   onOpenImportPlanModal,
@@ -111,6 +125,11 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onAddMaintenanceNote,
   onUpdateMaintenanceNote,
   onDeleteMaintenanceNote,
+  onUpdateAvionicsShift,
+  onRemoveAvionicsShift,
+  onUpdateAvionicsAircraft,
+  onDismissAvionicsAircraft,
+  onRestoreAvionicsAircraft,
   onAddStatus,
   onUpdateStatus,
   onDeleteStatus,
@@ -120,8 +139,13 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   const [editingStatusIdx, setEditingStatusIdx] = useState<number | null>(null);
   const [editingStatusText, setEditingStatusText] = useState('');
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
-  const [avionicsMaintenanceOpen, setAvionicsMaintenanceOpen] = useState(false);
   const [newMaintenanceByDay, setNewMaintenanceByDay] = useState<Record<string, string>>({});
+
+  const avionicsColorsActive = showAvionicsMaintenance && colorAircraftNumbers;
+  const aircraftColorMap = useMemo(
+    () => (avionicsColorsActive ? buildAircraftColorMap(days) : null),
+    [avionicsColorsActive, days]
+  );
   const [editingMaintenance, setEditingMaintenance] = useState<{
     dayId: string;
     idx: number;
@@ -409,20 +433,55 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     const timeHl = Boolean(hlColor && t.time);
                     const timeDisplay = formatFlightTimeDisplay(f);
                     const timeMode = getFlightTimeMode(f);
+                    const autoSpColor = !spHl ? getPrimaryAircraftColor(f, aircraftColorMap) : null;
+                    const autoReserveColor = !spHl
+                      ? getReserveAircraftColor(f, aircraftColorMap)
+                      : null;
+                    const cleanedReserveSp = cleanBackupSp(f.reserveSp);
+
+                    const spHeaderStyle: React.CSSProperties | undefined = spHl
+                      ? badgeStyle(true)
+                      : autoSpColor
+                        ? {
+                            backgroundColor: autoSpColor.bg,
+                            borderColor: autoSpColor.border,
+                            color: autoSpColor.hex,
+                          }
+                        : undefined;
 
                     const spHeaderEl = (
                       <div
                         data-testid="flight-header-sp"
-                        style={badgeStyle(spHl)}
+                        data-aircraft-color={autoSpColor?.hex || ''}
+                        style={spHeaderStyle}
                         className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
-                          spHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
+                          spHl || autoSpColor ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
                         }`}
                       >
                         <AirplaneIcon
                           className="w-4 h-4 shrink-0 rotate-45"
-                          style={{ color: spHl ? hlTextColor : '#7DD3FC' }}
+                          style={{
+                            color: spHl
+                              ? hlTextColor
+                              : autoSpColor
+                                ? autoSpColor.hex
+                                : '#7DD3FC',
+                          }}
                         />
-                        <span>{spDisplay}</span>
+                        {autoSpColor &&
+                        cleanedReserveSp &&
+                        autoReserveColor &&
+                        autoReserveColor.hex !== autoSpColor.hex ? (
+                          <span>
+                            <span style={{ color: autoSpColor.hex }}>{f.sp.trim() || '---'}</span>
+                            <span className="text-slate-400"> / </span>
+                            <span style={{ color: autoReserveColor.hex }}>
+                              Z {cleanedReserveSp}
+                            </span>
+                          </span>
+                        ) : (
+                          <span>{spDisplay}</span>
+                        )}
                       </div>
                     );
 
@@ -1257,39 +1316,17 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           );
         })()}
 
-      {/* Rozwijany panel: Obsługi Awionika (puste okno gotowe na rozbudowę) */}
+      {/* Rozwijany panel: Obsługi Awionika */}
       {showAvionicsMaintenance && (
-        <div
-          data-testid="avionics-maintenance-panel-bottom"
-          className="bg-gradient-to-br from-[#0F242C] to-[#0B1922] border-2 border-teal-500/55 rounded-2xl overflow-hidden shadow-xl shadow-teal-950/35"
-        >
-          <button
-            type="button"
-            aria-expanded={avionicsMaintenanceOpen}
-            onClick={() => setAvionicsMaintenanceOpen((v) => !v)}
-            className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between text-left active:bg-teal-500/15 transition"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/50 flex items-center justify-center text-teal-300 shrink-0">
-                <Wrench className="w-4 h-4" />
-              </span>
-              <div className="min-w-0 flex items-center gap-1.5">
-                <h2 className="text-sm font-extrabold tracking-wide text-teal-100 truncate">
-                  Obsługi Awionika
-                </h2>
-              </div>
-            </div>
-            <ChevronDown
-              className={`w-6 h-6 text-teal-300 transition-transform shrink-0 ${
-                avionicsMaintenanceOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-
-          {avionicsMaintenanceOpen && (
-            <div className="px-2.5 pb-4 pt-3 border-t border-teal-500/30 bg-[#0A151E]/90 min-h-[72px]" />
-          )}
-        </div>
+        <AvionicsMaintenancePanel
+          days={days}
+          aircraftColorMap={aircraftColorMap}
+          onUpdateAvionicsShift={onUpdateAvionicsShift}
+          onRemoveAvionicsShift={onRemoveAvionicsShift}
+          onUpdateAvionicsAircraft={onUpdateAvionicsAircraft}
+          onDismissAvionicsAircraft={onDismissAvionicsAircraft}
+          onRestoreAvionicsAircraft={onRestoreAvionicsAircraft}
+        />
       )}
 
       {/* Rozwijany niebieski panel: Statusy SP / Informacje */}

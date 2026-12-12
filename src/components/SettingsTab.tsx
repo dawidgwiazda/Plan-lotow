@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Image as ImageIcon,
   Info,
+  Palette,
   Plane,
   ScrollText,
   Settings,
@@ -10,6 +11,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { AIRCRAFT_COLOR_PALETTE } from '../lib/avionics';
 import type { AppSettings, BooleanSettingKey, PngFormatMode } from '../lib/types';
 
 interface SettingsTabProps {
@@ -177,59 +179,142 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               ? accentStyle.trackOn
               : 'bg-slate-800 border-slate-600';
 
+            const isAvionicsRow = row.key === 'showAvionicsMaintenance';
+            const colorsChecked = settings.colorAircraftNumbers;
+            const colorsActive = isChecked && colorsChecked;
+
             return (
               <div
                 key={row.key}
-                className={`rounded-2xl border px-3 py-3.5 flex items-center justify-between gap-2 transition ${
+                className={`rounded-2xl border px-3 py-3.5 transition ${
                   isChecked
                     ? 'bg-[#0F1927] border-slate-700/90'
                     : 'bg-[#0B131E]/85 border-slate-800/90'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition ${iconBoxClass}`}
-                  >
-                    {row.icon}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-extrabold text-white leading-tight">
-                      {row.label}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition ${iconBoxClass}`}
+                    >
+                      {row.icon}
                     </div>
-                    {row.subtitle && (
-                      <div className="text-xs font-semibold text-slate-400 mt-0.5 leading-snug">
-                        {row.subtitle}
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-extrabold text-white leading-tight">
+                        {row.label}
                       </div>
-                    )}
+                      {row.subtitle && (
+                        <div className="text-xs font-semibold text-slate-400 mt-0.5 leading-snug">
+                          {row.subtitle}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isChecked}
-                  aria-label={row.label}
-                  onClick={() => onToggleSetting(row.key)}
-                  className="min-h-[48px] pl-1 pr-0.5 flex items-center gap-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl active:scale-95 transition"
-                >
-                  <span
-                    className={`text-xs font-extrabold uppercase tracking-wider w-9 text-right ${
-                      isChecked ? 'text-slate-100' : 'text-slate-500'
-                    }`}
-                  >
-                    {isChecked ? 'Wł.' : 'Wył.'}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={`relative inline-flex h-8 w-14 items-center rounded-full border transition-colors ${trackClass}`}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isChecked}
+                    aria-label={row.label}
+                    onClick={() => onToggleSetting(row.key)}
+                    className="min-h-[48px] pl-1 pr-0.5 flex items-center gap-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl active:scale-95 transition"
                   >
                     <span
-                      className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-md transition-transform ${
-                        isChecked ? 'translate-x-7' : 'translate-x-1'
+                      className={`text-xs font-extrabold uppercase tracking-wider w-9 text-right ${
+                        isChecked ? 'text-slate-100' : 'text-slate-500'
                       }`}
-                    />
-                  </span>
-                </button>
+                    >
+                      {isChecked ? 'Wł.' : 'Wył.'}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-8 w-14 items-center rounded-full border transition-colors ${trackClass}`}
+                    >
+                      <span
+                        className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-md transition-transform ${
+                          isChecked ? 'translate-x-7' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </div>
+
+                {isAvionicsRow && (
+                  <div
+                    data-testid="setting-color-aircraft-numbers-row"
+                    className={`mt-3 pt-3 border-t border-slate-800/90 pl-2 flex items-center justify-between gap-2 transition ${
+                      isChecked ? 'opacity-100' : 'opacity-70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition ${
+                          colorsActive
+                            ? 'bg-purple-500/20 border-purple-400/50 text-purple-300'
+                            : colorsChecked
+                              ? 'bg-purple-500/10 border-purple-400/30 text-purple-300/75'
+                              : 'bg-slate-800/80 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        <Palette className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-extrabold text-white leading-tight">
+                          Kolory numerów samolotów
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-400 mt-0.5 leading-snug">
+                          {isChecked
+                            ? 'Wspólne kolory nr SP w planie lotów i obsłudze awioniki'
+                            : 'Dotyczy wyłącznie Obsługi Awionika i planu lotów'}
+                        </div>
+                        <div
+                          aria-hidden="true"
+                          className="flex items-center gap-1.5 mt-1.5"
+                        >
+                          {AIRCRAFT_COLOR_PALETTE.slice(0, 6).map((c) => (
+                            <span
+                              key={c.hex}
+                              className="w-2.5 h-2.5 rounded-full border border-white/20"
+                              style={{ backgroundColor: c.hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={colorsChecked}
+                      aria-label="Kolory numerów samolotów"
+                      data-testid="setting-color-aircraft-numbers"
+                      onClick={() => onToggleSetting('colorAircraftNumbers')}
+                      className="min-h-[44px] pl-1 pr-0.5 flex items-center gap-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl active:scale-95 transition"
+                    >
+                      <span
+                        className={`text-xs font-extrabold uppercase tracking-wider w-9 text-right ${
+                          colorsChecked ? 'text-purple-200' : 'text-slate-500'
+                        }`}
+                      >
+                        {colorsChecked ? 'Wł.' : 'Wył.'}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`relative inline-flex h-7 w-12 items-center rounded-full border transition-colors ${
+                          colorsChecked
+                            ? 'bg-purple-500 border-purple-400'
+                            : 'bg-slate-800 border-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform ${
+                            colorsChecked ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

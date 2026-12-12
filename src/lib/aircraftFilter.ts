@@ -5,6 +5,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showM28: true,
   showMaintenance: true,
   showAvionicsMaintenance: false,
+  colorAircraftNumbers: false,
   swapHeaderOrder: false,
   pngFormatMode: 'fit9x16',
 };
@@ -55,6 +56,10 @@ export function sanitizeAppSettings(raw: unknown): AppSettings {
       typeof obj.showAvionicsMaintenance === 'boolean'
         ? obj.showAvionicsMaintenance
         : DEFAULT_APP_SETTINGS.showAvionicsMaintenance,
+    colorAircraftNumbers:
+      typeof obj.colorAircraftNumbers === 'boolean'
+        ? obj.colorAircraftNumbers
+        : DEFAULT_APP_SETTINGS.colorAircraftNumbers,
     swapHeaderOrder:
       typeof obj.swapHeaderOrder === 'boolean'
         ? obj.swapHeaderOrder
@@ -132,9 +137,13 @@ export function filterFlights(
 
 export function filterScheduleDays(
   days: ScheduleDay[],
-  settings: Pick<AppSettings, 'showC295' | 'showM28'> & { showMaintenance?: boolean }
+  settings: Pick<AppSettings, 'showC295' | 'showM28'> & {
+    showMaintenance?: boolean;
+    showAvionicsMaintenance?: boolean;
+  }
 ): ScheduleDay[] {
   const showMaintenance = settings.showMaintenance !== false;
+  const showAvionics = settings.showAvionicsMaintenance === true;
   if (!settings.showC295 && !settings.showM28) {
     return days.map((d) => ({
       ...d,
@@ -144,9 +153,12 @@ export function filterScheduleDays(
       maintenanceHeart: '',
       maintenanceNotes: [],
       hiddenMaintenanceAircraft: [],
+      avionicsShifts: [],
+      avionicsMaintenance: {},
+      hiddenAvionicsAircraft: [],
     }));
   }
-  if (settings.showC295 && settings.showM28 && showMaintenance) return days;
+  if (settings.showC295 && settings.showM28 && showMaintenance && showAvionics) return days;
   return days.map((d) => ({
     ...d,
     flights: filterFlights(d.flights, settings),
@@ -155,14 +167,21 @@ export function filterScheduleDays(
     maintenanceHeart: showMaintenance ? d.maintenanceHeart : '',
     maintenanceNotes: showMaintenance ? d.maintenanceNotes : [],
     hiddenMaintenanceAircraft: showMaintenance ? d.hiddenMaintenanceAircraft : [],
+    avionicsShifts: showAvionics ? d.avionicsShifts : [],
+    avionicsMaintenance: showAvionics ? d.avionicsMaintenance : {},
+    hiddenAvionicsAircraft: showAvionics ? d.hiddenAvionicsAircraft : [],
   }));
 }
 
 export function filterScheduleState(
   state: ScheduleState,
-  settings: Pick<AppSettings, 'showC295' | 'showM28'> & { showMaintenance?: boolean }
+  settings: Pick<AppSettings, 'showC295' | 'showM28'> & {
+    showMaintenance?: boolean;
+    showAvionicsMaintenance?: boolean;
+  }
 ): ScheduleState {
   const showMaintenance = settings.showMaintenance !== false;
+  const showAvionics = settings.showAvionicsMaintenance === true;
   if (!settings.showC295 && !settings.showM28) {
     return {
       ...state,
@@ -174,11 +193,14 @@ export function filterScheduleState(
         maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
+        avionicsShifts: [],
+        avionicsMaintenance: {},
+        hiddenAvionicsAircraft: [],
       })),
       statuses: [],
     };
   }
-  if (settings.showC295 && settings.showM28 && showMaintenance) return state;
+  if (settings.showC295 && settings.showM28 && showMaintenance && showAvionics) return state;
   return {
     ...state,
     days: filterScheduleDays(state.days, settings),

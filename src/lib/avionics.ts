@@ -1,0 +1,277 @@
+import { extractAircraftNumbers } from './aircraftFilter';
+import {
+  collectScheduledAircraftForDay,
+  compareAircraftNumbers,
+  sanitizeHiddenMaintenanceAircraft,
+} from './maintenance';
+import type { AvionicsMaintenanceMap, Flight, ScheduleDay } from './types';
+
+export const DEFAULT_AVIONICS_SHIFT_COUNT = 2;
+export const MAX_AVIONICS_SHIFT_COUNT = 10;
+
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const;
+
+export function toAvionicsShiftRoman(oneBasedIndex: number): string {
+  if (oneBasedIndex >= 1 && oneBasedIndex <= ROMAN_NUMERALS.length) {
+    return ROMAN_NUMERALS[oneBasedIndex - 1];
+  }
+  return String(oneBasedIndex);
+}
+
+export interface AircraftColorStyle {
+  hex: string;
+  bg: string;
+  border: string;
+}
+
+/**
+ * Curated high-contrast, maximally distinct dark-mode palette for per-aircraft identification
+ * in Obsługi Awionika and flight cards.
+ * Strictly excludes:
+ * - Amber (#F59E0B) & Red (#EF4444): reserved for schedule change alerts
+ * - Green (#4ADE80 / emerald / lime / teal): reserved for international foreign-country routes
+ */
+export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
+  // 1. Violet / Purple (Fioletowy)
+  { hex: '#C084FC', bg: 'rgba(192, 132, 252, 0.16)', border: 'rgba(192, 132, 252, 0.58)' },
+  // 2. Bright Cyan (Cyjan)
+  { hex: '#22D3EE', bg: 'rgba(34, 211, 238, 0.16)', border: 'rgba(34, 211, 238, 0.58)' },
+  // 3. Hot Pink / Rose-Magenta (Różowy — distinct from Red #EF4444 and Purple #C084FC)
+  { hex: '#F472B6', bg: 'rgba(244, 114, 182, 0.16)', border: 'rgba(244, 114, 182, 0.58)' },
+  // 4. Royal Blue (Niebieski)
+  { hex: '#60A5FA', bg: 'rgba(96, 165, 250, 0.16)', border: 'rgba(96, 165, 250, 0.58)' },
+  // 5. Vivid Fuchsia / Orchid (Fuksja)
+  { hex: '#E879F9', bg: 'rgba(232, 121, 249, 0.16)', border: 'rgba(232, 121, 249, 0.58)' },
+  // 6. Cool Silver-Pearl (Srebrny chłodny)
+  { hex: '#E2E8F0', bg: 'rgba(226, 232, 240, 0.14)', border: 'rgba(226, 232, 240, 0.52)' },
+  // 7. Periwinkle Indigo (Indygo)
+  { hex: '#818CF8', bg: 'rgba(129, 140, 248, 0.18)', border: 'rgba(129, 140, 248, 0.60)' },
+  // 8. Ice Sky Blue (Błękitny)
+  { hex: '#38BDF8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.58)' },
+  // 9. Soft Pink (Jasnoróżowy)
+  { hex: '#F9A8D4', bg: 'rgba(249, 168, 212, 0.15)', border: 'rgba(249, 168, 212, 0.55)' },
+  // 10. Soft Lavender (Lawendowy)
+  { hex: '#DDD6FE', bg: 'rgba(221, 214, 254, 0.15)', border: 'rgba(221, 214, 254, 0.54)' },
+] as const;
+
+export type AircraftColorMap = Map<string, AircraftColorStyle>;
+
+/**
+ * Builds a deterministic, collision-free (up to 10 aircraft) mapping from aircraft number
+ * to a distinct color across all open days so the same aircraft always shares the exact
+ * same color between flight plan cards and Obsługi Awionika.
+ */
+export function buildAircraftColorMap(days: ReadonlyArray<Pick<ScheduleDay, 'flights' | 'avionicsMaintenance'>>): AircraftColorMap {
+  const unique = new Set<string>();
+  for (const day of days) {
+    for (const num of collectScheduledAircraftForDay(day)) {
+      unique.add(num);
+    }
+    if (day.avionicsMaintenance && typeof day.avionicsMaintenance === 'object') {
+      for (const rawKey of Object.keys(day.avionicsMaintenance)) {
+        const cleaned = rawKey.trim().replace(/^z\s*/i, '').trim();
+        if (cleaned) unique.add(cleaned);
+      }
+    }
+  }
+  const sorted = Array.from(unique).sort(compareAircraftNumbers);
+  const map: AircraftColorMap = new Map();
+  sorted.forEach((num, idx) => {
+    map.set(num, AIRCRAFT_COLOR_PALETTE[idx % AIRCRAFT_COLOR_PALETTE.length]);
+  });
+  return map;
+}
+
+export function getPrimaryAircraftColor(
+  flight: Pick<Flight, 'sp' | 'reserveSp'>,
+  colorMap?: AircraftColorMap | null
+): AircraftColorStyle | null {
+  if (!colorMap || colorMap.size === 0) return null;
+  const primaryNums = extractAircraftNumbers(flight.sp);
+  if (primaryNums.length > 0) {
+    const found = colorMap.get(primaryNums[0]);
+    if (found) return found;
+  }
+  const reserveNums = extractAircraftNumbers(flight.reserveSp);
+  if (reserveNums.length > 0) {
+    const found = colorMap.get(reserveNums[0]);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function getReserveAircraftColor(
+  flight: Pick<Flight, 'reserveSp'>,
+  colorMap?: AircraftColorMap | null
+): AircraftColorStyle | null {
+  if (!colorMap || colorMap.size === 0) return null;
+  const reserveNums = extractAircraftNumbers(flight.reserveSp);
+  if (reserveNums.length > 0) {
+    return colorMap.get(reserveNums[0]) ?? null;
+  }
+  return null;
+}
+
+/**
+ * Sanitizes avionics shifts for storage/archiving: trims values and drops trailing empty slots
+ * while preserving indices of earlier empty slots (so shift II stays II even if shift I is blank).
+ */
+export function sanitizeAvionicsShifts(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const mapped = raw
+    .slice(0, MAX_AVIONICS_SHIFT_COUNT)
+    .map((item) => String(item ?? '').trim());
+  let lastNonEmpty = -1;
+  for (let i = mapped.length - 1; i >= 0; i--) {
+    if (mapped[i].length > 0) {
+      lastNonEmpty = i;
+      break;
+    }
+  }
+  return lastNonEmpty >= 0 ? mapped.slice(0, lastNonEmpty + 1) : [];
+}
+
+/**
+ * Clones avionics shift slots for live editing, preserving trailing empty slots and
+ * in-progress whitespace so typing never jumps.
+ */
+export function cloneAvionicsShifts(raw?: string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_AVIONICS_SHIFT_COUNT).map((item) => String(item ?? ''));
+}
+
+export function hasAvionicsShiftsContent(shifts?: string[] | null): boolean {
+  if (!Array.isArray(shifts)) return false;
+  return shifts.some((item) => String(item ?? '').trim().length > 0);
+}
+
+/**
+ * Checks whether a single shift input contains ANY character (even 1 letter, digit, or symbol)
+ * to gate destructive removal behind a confirmation modal.
+ */
+export function hasAvionicsShiftSlotRawContent(value?: string | null): boolean {
+  return String(value ?? '').length > 0;
+}
+
+/**
+ * Resolves the editable shift list for UI rendering:
+ * - If undefined (fresh day), initializes with DEFAULT_AVIONICS_SHIFT_COUNT (2 rows: I and II).
+ * - Always guarantees at least 1 row (I).
+ */
+export function getEditableAvionicsShifts(raw?: string[] | null): string[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return Array.from({ length: DEFAULT_AVIONICS_SHIFT_COUNT }, () => '');
+  }
+  return raw.slice(0, MAX_AVIONICS_SHIFT_COUNT).map((v) => String(v ?? ''));
+}
+
+export function removeAvionicsShiftAt(shifts: string[], index: number): string[] {
+  if (index < 1 || index >= shifts.length) return [...shifts];
+  return shifts.filter((_, idx) => idx !== index);
+}
+
+export function sanitizeAvionicsMaintenance(raw: unknown): AvionicsMaintenanceMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: AvionicsMaintenanceMap = {};
+  for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanedKey = String(rawKey ?? '')
+      .trim()
+      .replace(/^z\s*/i, '')
+      .trim();
+    if (!cleanedKey) continue;
+    const text = String(rawVal ?? '').trim();
+    if (!text) continue;
+    result[cleanedKey] = text;
+  }
+  return result;
+}
+
+export function cloneAvionicsMaintenance(raw?: AvionicsMaintenanceMap): AvionicsMaintenanceMap {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: AvionicsMaintenanceMap = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const text = String(val ?? '');
+    if (text.length === 0) continue;
+    result[key] = text;
+  }
+  return result;
+}
+
+export function sanitizeHiddenAvionicsAircraft(raw: unknown): string[] {
+  return sanitizeHiddenMaintenanceAircraft(raw);
+}
+
+export function hasAnyDayAvionicsData(
+  day?: Pick<ScheduleDay, 'avionicsShifts' | 'avionicsMaintenance'> | null
+): boolean {
+  if (!day) return false;
+  if (hasAvionicsShiftsContent(day.avionicsShifts)) return true;
+  return Object.keys(sanitizeAvionicsMaintenance(day.avionicsMaintenance)).length > 0;
+}
+
+export interface AvionicsShiftRenderItem {
+  shiftIndex: number; // 1-based
+  roman: string;
+  names: string;
+}
+
+export interface AvionicsAircraftRenderItem {
+  spPrefix: string;
+  text: string;
+}
+
+export interface AvionicsDaySection {
+  date: string;
+  shifts: AvionicsShiftRenderItem[];
+  rows: AvionicsAircraftRenderItem[];
+}
+
+export function collectAvionicsShiftsForDay(
+  day: Pick<ScheduleDay, 'avionicsShifts'>
+): AvionicsShiftRenderItem[] {
+  if (!Array.isArray(day.avionicsShifts)) return [];
+  const items: AvionicsShiftRenderItem[] = [];
+  day.avionicsShifts.forEach((raw, idx) => {
+    const names = String(raw ?? '').trim();
+    if (!names) return;
+    items.push({
+      shiftIndex: idx + 1,
+      roman: toAvionicsShiftRoman(idx + 1),
+      names,
+    });
+  });
+  return items;
+}
+
+export function collectAvionicsRowsForDay(day: ScheduleDay): AvionicsAircraftRenderItem[] {
+  const rows: AvionicsAircraftRenderItem[] = [];
+  const map = day.avionicsMaintenance || {};
+  const hiddenSet = new Set(sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft));
+
+  for (const spNum of collectScheduledAircraftForDay(day)) {
+    if (hiddenSet.has(spNum)) continue;
+    const text = String(map[spNum] ?? '').trim();
+    if (!text) continue;
+    rows.push({ spPrefix: spNum, text });
+  }
+  return rows;
+}
+
+export function collectAvionicsSections(days: ScheduleDay[]): AvionicsDaySection[] {
+  const sections: AvionicsDaySection[] = [];
+  for (const day of days) {
+    const shifts = collectAvionicsShiftsForDay(day);
+    const rows = collectAvionicsRowsForDay(day);
+    if (shifts.length > 0 || rows.length > 0) {
+      sections.push({ date: day.date, shifts, rows });
+    }
+  }
+  return sections;
+}
+
+export function hasAnyVisibleAvionics(days: ScheduleDay[]): boolean {
+  return days.some(
+    (day) =>
+      collectAvionicsShiftsForDay(day).length > 0 || collectAvionicsRowsForDay(day).length > 0
+  );
+}

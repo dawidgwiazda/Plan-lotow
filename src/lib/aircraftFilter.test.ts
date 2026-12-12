@@ -220,6 +220,7 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
     showM28: true,
     showMaintenance: true,
     showAvionicsMaintenance: false,
+    colorAircraftNumbers: false,
     swapHeaderOrder: false,
     pngFormatMode: 'fit9x16',
   });
@@ -229,6 +230,7 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showM28: false,
       showMaintenance: false,
       showAvionicsMaintenance: true,
+      colorAircraftNumbers: true,
       swapHeaderOrder: true,
       pngFormatMode: 'longScroll',
     }),
@@ -237,9 +239,48 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showM28: false,
       showMaintenance: false,
       showAvionicsMaintenance: true,
+      colorAircraftNumbers: true,
       swapHeaderOrder: true,
       pngFormatMode: 'longScroll',
     }
   );
   assert.equal(sanitizeAppSettings({ pngFormatMode: 'invalid-mode' }).pngFormatMode, 'fit9x16');
 });
+
+test('filterScheduleState respects showAvionicsMaintenance independently of showMaintenance', () => {
+  const state: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-12',
+        flights: [makeFlight({ id: 'f1', sp: '012' })],
+        aircraftMaintenance: { '012': { pre: 'Grabarczyk', post: 'Krygier' } },
+        avionicsShifts: ['Kowalski', 'Nowak'],
+        avionicsMaintenance: { '012': 'Wymiana transpondera' },
+      },
+    ],
+    statuses: [],
+  };
+
+  const onlyAvionics = filterScheduleState(state, {
+    showC295: true,
+    showM28: true,
+    showMaintenance: false,
+    showAvionicsMaintenance: true,
+  });
+  assert.deepEqual(onlyAvionics.days[0].aircraftMaintenance, {});
+  assert.deepEqual(onlyAvionics.days[0].avionicsShifts, ['Kowalski', 'Nowak']);
+  assert.deepEqual(onlyAvionics.days[0].avionicsMaintenance, { '012': 'Wymiana transpondera' });
+
+  const onlyPis = filterScheduleState(state, {
+    showC295: true,
+    showM28: true,
+    showMaintenance: true,
+    showAvionicsMaintenance: false,
+  });
+  assert.equal(onlyPis.days[0].aircraftMaintenance?.['012']?.pre, 'Grabarczyk');
+  assert.deepEqual(onlyPis.days[0].avionicsShifts, []);
+  assert.deepEqual(onlyPis.days[0].avionicsMaintenance, {});
+});
+

@@ -42,6 +42,8 @@ export type AircraftMaintenanceField = 'pre' | 'post';
 
 export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
 
+export type AvionicsMaintenanceMap = Record<string, string>;
+
 export interface DayMaintenanceShifts {
   shift2?: string;
   shift2Time?: string;
@@ -62,6 +64,9 @@ export interface ScheduleDay {
   maintenanceHeart?: string;
   maintenanceNotes?: string[];
   hiddenMaintenanceAircraft?: string[];
+  avionicsShifts?: string[];
+  avionicsMaintenance?: AvionicsMaintenanceMap;
+  hiddenAvionicsAircraft?: string[];
 }
 
 export interface ScheduleState {
@@ -78,6 +83,9 @@ export interface ArchiveEntry {
   maintenanceHeart?: string;
   maintenanceNotes?: string[];
   hiddenMaintenanceAircraft?: string[];
+  avionicsShifts?: string[];
+  avionicsMaintenance?: AvionicsMaintenanceMap;
+  hiddenAvionicsAircraft?: string[];
   updatedAt: number;
 }
 
@@ -92,6 +100,7 @@ export type BooleanSettingKey =
   | 'showM28'
   | 'showMaintenance'
   | 'showAvionicsMaintenance'
+  | 'colorAircraftNumbers'
   | 'swapHeaderOrder';
 
 export interface AppSettings {
@@ -99,6 +108,7 @@ export interface AppSettings {
   showM28: boolean;
   showMaintenance: boolean;
   showAvionicsMaintenance: boolean;
+  colorAircraftNumbers: boolean;
   swapHeaderOrder: boolean;
   pngFormatMode: PngFormatMode;
 }

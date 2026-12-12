@@ -18,6 +18,13 @@ import {
   sanitizeAppSettings,
 } from './lib/aircraftFilter';
 import {
+  cloneAvionicsMaintenance,
+  cloneAvionicsShifts,
+  hasAnyDayAvionicsData,
+  removeAvionicsShiftAt,
+  sanitizeHiddenAvionicsAircraft,
+} from './lib/avionics';
+import {
   BACK_GUARD_ACTIVE,
   BACK_GUARD_BASE,
   isGuardHistoryState,
@@ -262,6 +269,7 @@ export default function App() {
   const [pendingDismissAircraft, setPendingDismissAircraft] = useState<{
     dayId: string;
     sp: string;
+    scope: 'pis' | 'avionics';
   } | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -613,7 +621,9 @@ export default function App() {
         d.date === targetDate &&
         (d.flights.length > 0 ||
           hasAnyDayMaintenanceData(d) ||
-          sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft).length > 0)
+          hasAnyDayAvionicsData(d) ||
+          sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft).length > 0 ||
+          sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).length > 0)
     );
     if (touched) {
       const nextDays = state.days.map((d) =>
@@ -626,6 +636,9 @@ export default function App() {
               maintenanceHeart: '',
               maintenanceNotes: [],
               hiddenMaintenanceAircraft: [],
+              avionicsShifts: [],
+              avionicsMaintenance: {},
+              hiddenAvionicsAircraft: [],
             }
           : d
       );
@@ -673,7 +686,8 @@ export default function App() {
 
     const oldIso = currentDay.date;
     const targetDayFromArchive = createScheduleDayFromArchive(newIso, archive);
-    const currentHasMaint = hasAnyDayMaintenanceData(currentDay);
+    const currentHasMaint =
+      hasAnyDayMaintenanceData(currentDay) || hasAnyDayAvionicsData(currentDay);
 
     // Prevent silently overwriting another archived day when moving a day that already has flights
     if (currentDay.flights.length > 0 && targetDayFromArchive.flights.length > 0) {
@@ -693,7 +707,8 @@ export default function App() {
         if (d.flights.length === 0) {
           if (
             targetDayFromArchive.flights.length > 0 ||
-            hasAnyDayMaintenanceData(archive[newIso])
+            hasAnyDayMaintenanceData(archive[newIso]) ||
+            hasAnyDayAvionicsData(archive[newIso])
           ) {
             loadedFromArchive = true;
           }
@@ -950,21 +965,53 @@ export default function App() {
     persistState({ ...state, days: nextDays }, true, true);
   };
 
+  const executeDismissAvionicsAircraft = (dayId: string, sp: string) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const nextHidden = sanitizeHiddenAvionicsAircraft([
+        ...(d.hiddenAvionicsAircraft || []),
+        sp,
+      ]);
+      const prevMap = cloneAvionicsMaintenance(d.avionicsMaintenance);
+      delete prevMap[sp];
+      return {
+        ...d,
+        avionicsMaintenance: prevMap,
+        hiddenAvionicsAircraft: nextHidden,
+      };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
   const handleRequestDismissMaintenanceAircraft = (dayId: string, sp: string) => {
     const targetDay = state.days.find((d) => d.id === dayId);
     const entry = targetDay?.aircraftMaintenance?.[sp];
     if (hasAircraftMaintenanceContent(entry)) {
-      setPendingDismissAircraft({ dayId, sp });
+      setPendingDismissAircraft({ dayId, sp, scope: 'pis' });
       return;
     }
     executeDismissMaintenanceAircraft(dayId, sp);
   };
 
+  const handleRequestDismissAvionicsAircraft = (dayId: string, sp: string) => {
+    const targetDay = state.days.find((d) => d.id === dayId);
+    const entry = targetDay?.avionicsMaintenance?.[sp] ?? '';
+    if (entry.length > 0) {
+      setPendingDismissAircraft({ dayId, sp, scope: 'avionics' });
+      return;
+    }
+    executeDismissAvionicsAircraft(dayId, sp);
+  };
+
   const handleConfirmDismissMaintenanceAircraft = () => {
     if (!pendingDismissAircraft) return;
-    const { dayId, sp } = pendingDismissAircraft;
+    const { dayId, sp, scope } = pendingDismissAircraft;
     setPendingDismissAircraft(null);
-    executeDismissMaintenanceAircraft(dayId, sp);
+    if (scope === 'avionics') {
+      executeDismissAvionicsAircraft(dayId, sp);
+    } else {
+      executeDismissMaintenanceAircraft(dayId, sp);
+    }
   };
 
   const handleRestoreMaintenanceAircraft = (dayId: string, sp: string) => {
@@ -976,6 +1023,56 @@ export default function App() {
       return {
         ...d,
         hiddenMaintenanceAircraft: nextHidden,
+      };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleUpdateAvionicsShift = (dayId: string, index: number, value: string) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const nextShifts = [...(d.avionicsShifts || [])];
+      while (nextShifts.length <= index) nextShifts.push('');
+      nextShifts[index] = value;
+      return { ...d, avionicsShifts: nextShifts };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleRemoveAvionicsShift = (dayId: string, index: number) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const padded = [...(d.avionicsShifts || [])];
+      while (padded.length <= index) padded.push('');
+      const updated = removeAvionicsShiftAt(padded, index);
+      return { ...d, avionicsShifts: updated };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleUpdateAvionicsAircraft = (dayId: string, sp: string, value: string) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const prevMap = cloneAvionicsMaintenance(d.avionicsMaintenance);
+      if (value.length === 0) {
+        delete prevMap[sp];
+      } else {
+        prevMap[sp] = value;
+      }
+      return { ...d, avionicsMaintenance: prevMap };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleRestoreAvionicsAircraft = (dayId: string, sp: string) => {
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const nextHidden = sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).filter(
+        (num) => num !== sp
+      );
+      return {
+        ...d,
+        hiddenAvionicsAircraft: nextHidden,
       };
     });
     persistState({ ...state, days: nextDays }, true, true);
@@ -1058,6 +1155,9 @@ export default function App() {
         maintenanceHeart: '',
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
+        avionicsShifts: [],
+        avionicsMaintenance: {},
+        hiddenAvionicsAircraft: [],
       },
     ];
     persistState(
@@ -1081,12 +1181,16 @@ export default function App() {
     );
   };
 
+  const avionicsColorsActive =
+    settings.showAvionicsMaintenance && settings.colorAircraftNumbers;
+
   // Preview & Share handlers
   const ensureRenderedCanvas = (): HTMLCanvasElement => {
     const canvas = canvasRef.current ?? document.createElement('canvas');
     renderScheduleCanvas(canvas, previewState, {
       swapHeaderOrder: settings.swapHeaderOrder,
       pngFormatMode: settings.pngFormatMode,
+      colorAircraftNumbers: avionicsColorsActive,
     });
     return canvas;
   };
@@ -1252,6 +1356,19 @@ export default function App() {
           ? activeMatch.hiddenMaintenanceAircraft
           : archive[importedDay.date]?.hiddenMaintenanceAircraft
       );
+      const localAvionicsShifts = cloneAvionicsShifts(
+        activeMatch ? activeMatch.avionicsShifts : archive[importedDay.date]?.avionicsShifts
+      );
+      const localAvionicsMaint = cloneAvionicsMaintenance(
+        activeMatch
+          ? activeMatch.avionicsMaintenance
+          : archive[importedDay.date]?.avionicsMaintenance
+      );
+      const localHiddenAvionics = sanitizeHiddenAvionicsAircraft(
+        activeMatch
+          ? activeMatch.hiddenAvionicsAircraft
+          : archive[importedDay.date]?.hiddenAvionicsAircraft
+      );
       return {
         ...importedDay,
         aircraftMaintenance: localAircraftMaint,
@@ -1259,6 +1376,9 @@ export default function App() {
         maintenanceHeart: localHeart,
         maintenanceNotes: localNotes,
         hiddenMaintenanceAircraft: localHiddenAircraft,
+        avionicsShifts: localAvionicsShifts,
+        avionicsMaintenance: localAvionicsMaint,
+        hiddenAvionicsAircraft: localHiddenAvionics,
       };
     });
 
@@ -1420,6 +1540,7 @@ export default function App() {
             swapHeaderOrder={settings.swapHeaderOrder}
             showMaintenance={settings.showMaintenance}
             showAvionicsMaintenance={settings.showAvionicsMaintenance}
+            colorAircraftNumbers={settings.colorAircraftNumbers}
             onAddNextDay={handleAddNextDay}
             onOpenFlightModal={(dayId, flightId = null) => {
               const resolvedDayId = dayId || state.days[0]?.id;
@@ -1441,6 +1562,11 @@ export default function App() {
             onAddMaintenanceNote={handleAddMaintenanceNote}
             onUpdateMaintenanceNote={handleUpdateMaintenanceNote}
             onDeleteMaintenanceNote={handleDeleteMaintenanceNote}
+            onUpdateAvionicsShift={handleUpdateAvionicsShift}
+            onRemoveAvionicsShift={handleRemoveAvionicsShift}
+            onUpdateAvionicsAircraft={handleUpdateAvionicsAircraft}
+            onDismissAvionicsAircraft={handleRequestDismissAvionicsAircraft}
+            onRestoreAvionicsAircraft={handleRestoreAvionicsAircraft}
             onAddStatus={handleAddStatus}
             onUpdateStatus={handleUpdateStatus}
             onDeleteStatus={handleDeleteStatus}
@@ -1452,6 +1578,7 @@ export default function App() {
             state={previewState}
             swapHeaderOrder={settings.swapHeaderOrder}
             pngFormatMode={settings.pngFormatMode}
+            colorAircraftNumbers={avionicsColorsActive}
             canvasRef={canvasRef}
             onDownloadPng={handleDownloadPng}
             onOpenShareModal={() => setShareModalOpen(true)}
@@ -1586,16 +1713,26 @@ export default function App() {
         isOpen={Boolean(pendingDismissAircraft)}
         title={
           pendingDismissAircraft
-            ? `Zamknąć okno obsługi SP ${pendingDismissAircraft.sp}?`
+            ? pendingDismissAircraft.scope === 'avionics'
+              ? `Zamknąć okno obsługi awioniki SP ${pendingDismissAircraft.sp}?`
+              : `Zamknąć okno obsługi SP ${pendingDismissAircraft.sp}?`
             : 'Zamknąć okno obsługi?'
         }
         description={
           pendingDismissAircraft ? (
-            <>
-              Dla samolotu{' '}
-              <span className="text-white font-bold">{pendingDismissAircraft.sp}</span> zostały już
-              wpisane dane obsługi. Zamknięcie ukryje kartę i wyczyści wpisane nazwiska.
-            </>
+            pendingDismissAircraft.scope === 'avionics' ? (
+              <>
+                Dla samolotu{' '}
+                <span className="text-white font-bold">{pendingDismissAircraft.sp}</span> zostały już
+                wpisane dane obsługi awioniki. Zamknięcie ukryje wiersz i wyczyści wpisany opis.
+              </>
+            ) : (
+              <>
+                Dla samolotu{' '}
+                <span className="text-white font-bold">{pendingDismissAircraft.sp}</span> zostały już
+                wpisane dane obsługi. Zamknięcie ukryje kartę i wyczyści wpisane nazwiska.
+              </>
+            )
           ) : (
             ''
           )
