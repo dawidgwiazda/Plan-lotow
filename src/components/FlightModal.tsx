@@ -175,6 +175,20 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     return acquireBodyScrollLock();
   }, [isOpen]);
 
+  useEffect(() => {
+    if (pendingRemoveInfoIdx === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setPendingRemoveInfoIdx(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [pendingRemoveInfoIdx]);
+
   if (!isOpen) return null;
 
   const handleSelectColor = (hex: HighlightColor) => {
@@ -228,13 +242,29 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     setInfoSections((prev) => [...prev, { text: '', color: '' }]);
   };
 
+  const removeInfoSectionAt = (idx: number) => {
+    setInfoSections((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      if (next.length === 1) {
+        const remainingColor = sanitizeHighlightColor(next[0]?.color);
+        setHlTargetColors((prevColors) => {
+          const updated: HighlightTargetColors = { ...prevColors };
+          if (remainingColor) updated.task = remainingColor;
+          else delete updated.task;
+          return updated;
+        });
+      }
+      return next;
+    });
+  };
+
   const handleRequestRemoveInfoSection = (idx: number) => {
     if (idx === 0 || idx >= infoSections.length) return;
     if ((infoSections[idx]?.text || '').trim().length > 0) {
       setPendingRemoveInfoIdx(idx);
       return;
     }
-    setInfoSections((prev) => prev.filter((_, i) => i !== idx));
+    removeInfoSectionAt(idx);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -277,7 +307,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     if (effectiveMultiColor) {
       const cleanedMap: HighlightTargetColors = {};
       for (const item of HIGHLIGHT_TARGETS) {
-        if (item.key === 'task' && cleanInfoSections.length > 1) continue;
+        if (item.key === 'task') continue;
         const col = sanitizeHighlightColor(hlTargetColors[item.key]);
         if (col) cleanedMap[item.key] = col;
       }
@@ -1090,8 +1120,9 @@ export const FlightModal: React.FC<FlightModalProps> = ({
         onCancel={() => setPendingRemoveInfoIdx(null)}
         onConfirm={() => {
           if (pendingRemoveInfoIdx !== null) {
-            setInfoSections((prev) => prev.filter((_, i) => i !== pendingRemoveInfoIdx));
+            const idxToRemove = pendingRemoveInfoIdx;
             setPendingRemoveInfoIdx(null);
+            removeInfoSectionAt(idxToRemove);
           }
         }}
       />

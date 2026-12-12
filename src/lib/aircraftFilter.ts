@@ -154,7 +154,9 @@ export function filterScheduleDays(
       maintenanceNotes: [],
       hiddenMaintenanceAircraft: [],
       avionicsShifts: [],
+      avionicsShiftColors: [],
       avionicsMaintenance: {},
+      avionicsAircraftColors: {},
       hiddenAvionicsAircraft: [],
     }));
   }
@@ -168,7 +170,9 @@ export function filterScheduleDays(
     maintenanceNotes: showMaintenance ? d.maintenanceNotes : [],
     hiddenMaintenanceAircraft: showMaintenance ? d.hiddenMaintenanceAircraft : [],
     avionicsShifts: showAvionics ? d.avionicsShifts : [],
+    avionicsShiftColors: showAvionics ? d.avionicsShiftColors : [],
     avionicsMaintenance: showAvionics ? d.avionicsMaintenance : {},
+    avionicsAircraftColors: showAvionics ? d.avionicsAircraftColors : {},
     hiddenAvionicsAircraft: showAvionics ? d.hiddenAvionicsAircraft : [],
   }));
 }
@@ -194,7 +198,9 @@ export function filterScheduleState(
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
         avionicsShifts: [],
+        avionicsShiftColors: [],
         avionicsMaintenance: {},
+        avionicsAircraftColors: {},
         hiddenAvionicsAircraft: [],
       })),
       statuses: [],

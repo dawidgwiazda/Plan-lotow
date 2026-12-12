@@ -41,6 +41,7 @@ import { renderScheduleCanvas } from './lib/canvasRenderer';
 import {
   cloneAircraftMaintenance,
   cloneDayMaintenanceShifts,
+  collectScheduledAircraftForDay,
   hasAircraftMaintenanceContent,
   hasAnyDayMaintenanceData,
   hasDayMaintenanceShiftsContent,
@@ -851,14 +852,89 @@ export default function App() {
       ? stripFlightService(flightObj)
       : { flight: flightObj, hadService: false };
 
+    const sourceDay = movedAcrossDays
+      ? state.days.find((d) => d.id === originalDayId) ?? null
+      : null;
+    const originalFlightBeforeMove =
+      sourceDay?.flights.find((f) => f.id === finalFlight.id) ?? finalFlight;
+    const movedAircraft = movedAcrossDays
+      ? collectScheduledAircraftForDay({ flights: [originalFlightBeforeMove] })
+      : [];
+    const transferredAvionics =
+      movedAcrossDays && sourceDay
+        ? extractTransferredAvionicsMaintenance(sourceDay, [originalFlightBeforeMove])
+        : {};
+    const transferredAvionicsCount = Object.keys(transferredAvionics).length;
+    const sourceAvionicsColors =
+      movedAcrossDays && sourceDay
+        ? sanitizeAvionicsAircraftColors(sourceDay.avionicsAircraftColors)
+        : {};
+    const transferredAvionicsColors: Record<string, HighlightColor> = {};
+    for (const spNum of Object.keys(transferredAvionics)) {
+      if (sourceAvionicsColors[spNum]) {
+        transferredAvionicsColors[spNum] = sourceAvionicsColors[spNum];
+      }
+    }
+
+    let clearedAnyMaint = clearedOnDaySwitch;
+
     const nextDays = state.days.map((d) => {
       if (movedAcrossDays) {
         allowEmptyRemoval = true;
         if (d.id === originalDayId) {
-          return { ...d, flights: d.flights.filter((f) => f.id !== finalFlight.id) };
+          const remaining = d.flights.filter((f) => f.id !== finalFlight.id);
+          const remainingAircraft = new Set(collectScheduledAircraftForDay({ flights: remaining }));
+          const nextSourceAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
+          const nextSourceAvionicsMaint = cloneAvionicsMaintenance(d.avionicsMaintenance);
+          const nextSourceAvionicsColors = cloneAvionicsAircraftColors(d.avionicsAircraftColors);
+
+          for (const spNum of movedAircraft) {
+            if (remainingAircraft.has(spNum)) continue;
+            if (nextSourceAircraftMaint[spNum]) {
+              clearedAnyMaint = true;
+              delete nextSourceAircraftMaint[spNum];
+            }
+            if (nextSourceAvionicsMaint[spNum]) {
+              delete nextSourceAvionicsMaint[spNum];
+            }
+            if (nextSourceAvionicsColors[spNum]) {
+              delete nextSourceAvionicsColors[spNum];
+            }
+          }
+
+          return {
+            ...d,
+            flights: remaining,
+            aircraftMaintenance: nextSourceAircraftMaint,
+            avionicsMaintenance: nextSourceAvionicsMaint,
+            avionicsAircraftColors: nextSourceAvionicsColors,
+          };
         }
         if (d.id === targetDayId) {
-          return { ...d, flights: [...d.flights, finalFlight] };
+          const nextTargetAvionicsMaint =
+            transferredAvionicsCount > 0
+              ? mergeTransferredAvionicsMaintenance(d.avionicsMaintenance, transferredAvionics)
+              : d.avionicsMaintenance;
+          const nextTargetAvionicsColors =
+            Object.keys(transferredAvionicsColors).length > 0
+              ? {
+                  ...cloneAvionicsAircraftColors(d.avionicsAircraftColors),
+                  ...transferredAvionicsColors,
+                }
+              : d.avionicsAircraftColors;
+          const nextTargetHiddenAvionics =
+            transferredAvionicsCount > 0
+              ? sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).filter(
+                  (sp) => !transferredAvionics[sp]
+                )
+              : d.hiddenAvionicsAircraft;
+          return {
+            ...d,
+            flights: [...d.flights, finalFlight],
+            avionicsMaintenance: nextTargetAvionicsMaint,
+            avionicsAircraftColors: nextTargetAvionicsColors,
+            hiddenAvionicsAircraft: nextTargetHiddenAvionics,
+          };
         }
         return d;
       }
@@ -877,11 +953,13 @@ export default function App() {
     setFlightModalCtx(null);
     persistState({ ...state, days: nextDays }, true, allowEmptyRemoval);
     showToast(
-      clearedOnDaySwitch
-        ? 'Przeniesiono lot na inny dzień i wyczyszczono obsługę z poprzedniego dnia.'
-        : originalDayId
-          ? 'Zapisano zmiany w locie.'
-          : 'Dodano nowy lot.',
+      transferredAvionicsCount > 0
+        ? 'Przeniesiono lot na inny dzień (zachowano opis prac Awionika, bez nazwisk obsługi).'
+        : clearedAnyMaint
+          ? 'Przeniesiono lot na inny dzień i wyczyszczono obsługę z poprzedniego dnia.'
+          : originalDayId
+            ? 'Zapisano zmiany w locie.'
+            : 'Dodano nowy lot.',
       'success'
     );
   };
@@ -1053,7 +1131,7 @@ export default function App() {
   const handleRequestDismissAvionicsAircraft = (dayId: string, sp: string) => {
     const targetDay = state.days.find((d) => d.id === dayId);
     const entry = targetDay?.avionicsMaintenance?.[sp] ?? '';
-    if (entry.length > 0) {
+    if (entry.trim().length > 0) {
       setPendingDismissAircraft({ dayId, sp, scope: 'avionics' });
       return;
     }
