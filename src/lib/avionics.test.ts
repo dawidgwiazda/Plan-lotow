@@ -241,13 +241,29 @@ test('collectAvionicsSections includes active aircraft even without descriptions
 
   assert.equal(hasAnyDayAvionicsData(day), true);
   assert.deepEqual(collectAvionicsShiftsForDay(day), [
-    { shiftIndex: 1, roman: 'I', names: 'Kowalski, Nowak' },
-    { shiftIndex: 3, roman: 'III', names: 'Zieliński' },
+    { shiftIndex: 1, roman: 'I', names: 'Kowalski, Nowak', color: '' },
+    { shiftIndex: 3, roman: 'III', names: 'Zieliński', color: '' },
   ]);
   assert.deepEqual(collectAvionicsRowsForDay(day), [
-    { spPrefix: '012', text: 'Sprawdzić radiostację VHF' },
-    { spPrefix: '020', text: '' },
-    { spPrefix: '0218', text: 'Kalibracja busoli' },
+    { spPrefix: '012', text: 'Sprawdzić radiostację VHF', color: '' },
+    { spPrefix: '020', text: '', color: '' },
+    { spPrefix: '0218', text: 'Kalibracja busoli', color: '' },
+  ]);
+
+  // Verify explicit shift and aircraft colors propagate cleanly
+  const coloredDay: ScheduleDay = {
+    ...day,
+    avionicsShiftColors: ['', '', '#22C55E'],
+    avionicsAircraftColors: { '012': '#A855F7', '020': '#38BDF8' },
+  };
+  assert.deepEqual(collectAvionicsShiftsForDay(coloredDay), [
+    { shiftIndex: 1, roman: 'I', names: 'Kowalski, Nowak', color: '' },
+    { shiftIndex: 3, roman: 'III', names: 'Zieliński', color: '#22C55E' },
+  ]);
+  assert.deepEqual(collectAvionicsRowsForDay(coloredDay), [
+    { spPrefix: '012', text: 'Sprawdzić radiostację VHF', color: '#A855F7' },
+    { spPrefix: '020', text: '', color: '#38BDF8' },
+    { spPrefix: '0218', text: 'Kalibracja busoli', color: '' },
   ]);
 
   const sections = collectAvionicsSections([day]);

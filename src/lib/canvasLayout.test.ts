@@ -899,6 +899,74 @@ test('computeCardHeaderMetrics reserves highlight box padding independently for 
   assert.equal(bothHighlighted.stacked, false);
 });
 
+test('computeLayout resolves multi-section colored INFO and Avionics shift/row colors only in Avionics multi-color mode', () => {
+  const m = createMockMeasurer();
+  const state: ScheduleState = {
+    showSingleDayHeader: false,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-12',
+        flights: [
+          makeFlight({
+            id: 'f_multi',
+            sp: '012',
+            reserveSp: '013',
+            task: 'Zapas msd.\nNagrać bazę Anglię',
+            infoSections: [
+              { text: 'Zapas msd.', color: '' },
+              { text: 'Nagrać bazę Anglię', color: '#A855F7' },
+            ],
+            highlightColor: '#F59E0B',
+            highlightTargets: emptyHighlightTargets({ sp: true, reserveSp: true, time: true }),
+            highlightTargetColors: {
+              sp: '#F59E0B',
+              reserveSp: '#22C55E',
+              time: '#EF4444',
+            },
+          }),
+        ],
+        avionicsShifts: ['Kowalski', 'Nowak, Zieliński'],
+        avionicsShiftColors: ['', '#22C55E'],
+        avionicsMaintenance: { '012': 'Baza Anglia' },
+        avionicsAircraftColors: { '012': '#38BDF8' },
+      },
+    ],
+    statuses: [],
+  };
+
+  const multiLayout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
+    showAvionicsMaintenance: true,
+    multiColorEnabled: true,
+  });
+  const multiCard = multiLayout.blocks.find((b) => b.type === 'card');
+  const multiAvionics = multiLayout.blocks.find((b) => b.type === 'avionics');
+  assert.ok(multiCard && multiCard.type === 'card');
+  assert.ok(multiAvionics && multiAvionics.type === 'avionics');
+  if (multiCard && multiCard.type === 'card' && multiAvionics && multiAvionics.type === 'avionics') {
+    assert.equal(multiCard.wrappedInfoSections.length, 2);
+    assert.equal(multiCard.wrappedInfoSections[0].color, '');
+    assert.equal(multiCard.wrappedInfoSections[1].color, '#A855F7');
+    assert.equal(multiAvionics.sections[0].shifts[0].color, '');
+    assert.equal(multiAvionics.sections[0].shifts[1].color, '#22C55E');
+    assert.equal(multiAvionics.sections[0].rows[0].color, '#38BDF8');
+  }
+
+  // Strict PiS-only mode: merges INFO into 1 classic uncolored section and omits Avionics block
+  const pisLayout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
+    showAvionicsMaintenance: false,
+    multiColorEnabled: true,
+  });
+  const pisCard = pisLayout.blocks.find((b) => b.type === 'card');
+  assert.ok(pisCard && pisCard.type === 'card');
+  assert.equal(pisLayout.blocks.some((b) => b.type === 'avionics'), false);
+  if (pisCard && pisCard.type === 'card') {
+    assert.equal(pisCard.wrappedInfoSections.length, 1);
+    assert.equal(pisCard.wrappedInfoSections[0].color, '');
+    assert.deepEqual(pisCard.wrappedInfoLines, ['Zapas msd.', 'Nagrać bazę Anglię']);
+  }
+});
+
 
 
 

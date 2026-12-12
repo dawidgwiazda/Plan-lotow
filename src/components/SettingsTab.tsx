@@ -11,8 +11,12 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { AIRCRAFT_COLOR_PALETTE } from '../lib/avionics';
-import type { AppSettings, BooleanSettingKey, PngFormatMode } from '../lib/types';
+import {
+  MULTI_HIGHLIGHT_COLORS,
+  type AppSettings,
+  type BooleanSettingKey,
+  type PngFormatMode,
+} from '../lib/types';
 
 interface SettingsTabProps {
   settings: AppSettings;
@@ -260,21 +264,21 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="text-[14px] font-extrabold text-white leading-tight">
-                          Kolory numerów samolotów
+                          Włącz wiele kolorów
                         </div>
                         <div className="text-[11px] font-semibold text-slate-400 mt-0.5 leading-snug">
                           {isChecked
-                            ? 'Wspólne kolory nr SP w planie lotów i obsłudze awioniki'
-                            : 'Dotyczy wyłącznie Obsługi Awionika i planu lotów'}
+                            ? '5 kolorów dla pól lotu, sekcji INFO i zmian awioniki'
+                            : 'Dotyczy wyłącznie trybu Obsługi Awionika'}
                         </div>
                         <div
                           aria-hidden="true"
                           className="flex items-center gap-1.5 mt-1.5"
                         >
-                          {AIRCRAFT_COLOR_PALETTE.slice(0, 6).map((c) => (
+                          {MULTI_HIGHLIGHT_COLORS.filter((c) => c.hex).map((c) => (
                             <span
                               key={c.hex}
-                              className="w-2.5 h-2.5 rounded-full border border-white/20"
+                              className="w-2.5 h-2.5 rounded-full border border-white/25"
                               style={{ backgroundColor: c.hex }}
                             />
                           ))}
@@ -286,7 +290,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                       type="button"
                       role="switch"
                       aria-checked={colorsChecked}
-                      aria-label="Kolory numerów samolotów"
+                      aria-label="Włącz wiele kolorów"
                       data-testid="setting-color-aircraft-numbers"
                       onClick={() => onToggleSetting('colorAircraftNumbers')}
                       className="min-h-[44px] pl-1 pr-0.5 flex items-center gap-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl active:scale-95 transition"

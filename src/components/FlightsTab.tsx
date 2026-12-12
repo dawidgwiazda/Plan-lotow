@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   Check,
@@ -22,10 +22,12 @@ import { CrescentMoonIcon } from './CrescentMoonIcon';
 import { FlightDirectionIcon } from './FlightDirectionIcon';
 import { HeartIcon } from './HeartIcon';
 import {
-  buildAircraftColorMap,
-  getAircraftColorMapForDay,
-  tokenizeSpDisplayForColors,
-} from '../lib/avionics';
+  collectActiveHighlightColors,
+  getHighlightVisuals,
+  resolveFieldHighlightColor,
+  resolveFlightInfoSections,
+  type HighlightVisuals,
+} from '../lib/highlightColors';
 import {
   MAINTENANCE_SHIFT_SPECS,
   collectMaintenanceRowsForDay,
@@ -43,18 +45,17 @@ import {
   cleanBackupSp,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
-  formatFlightTaskOnly,
   formatFlightTimeDisplay,
   formatSpDisplay,
   getAutoDayColor,
   getFlightTimeMode,
-  hasActiveHighlights,
   parseIsoDate,
   pluralizeFlights,
 } from '../lib/schedule';
 import type {
   AircraftMaintenanceField,
   DayMaintenanceShiftField,
+  HighlightColor,
   MaintenanceShiftNumber,
   MaintenanceShiftRoman,
   ScheduleDay,
@@ -93,8 +94,10 @@ interface FlightsTabProps {
   onUpdateMaintenanceNote: (dayId: string, index: number, text: string) => void;
   onDeleteMaintenanceNote: (dayId: string, index: number) => void;
   onUpdateAvionicsShift: (dayId: string, index: number, value: string) => void;
+  onUpdateAvionicsShiftColor: (dayId: string, index: number, color: HighlightColor) => void;
   onRemoveAvionicsShift: (dayId: string, index: number) => void;
   onUpdateAvionicsAircraft: (dayId: string, sp: string, value: string) => void;
+  onUpdateAvionicsAircraftColor: (dayId: string, sp: string, color: HighlightColor) => void;
   onDismissAvionicsAircraft: (dayId: string, sp: string) => void;
   onRestoreAvionicsAircraft: (dayId: string, sp: string) => void;
   onAddStatus: (text: string) => void;
@@ -126,8 +129,10 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onUpdateMaintenanceNote,
   onDeleteMaintenanceNote,
   onUpdateAvionicsShift,
+  onUpdateAvionicsShiftColor,
   onRemoveAvionicsShift,
   onUpdateAvionicsAircraft,
+  onUpdateAvionicsAircraftColor,
   onDismissAvionicsAircraft,
   onRestoreAvionicsAircraft,
   onAddStatus,
@@ -141,11 +146,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [newMaintenanceByDay, setNewMaintenanceByDay] = useState<Record<string, string>>({});
 
-  const avionicsColorsActive = showAvionicsMaintenance && colorAircraftNumbers;
-  const aircraftColorMap = useMemo(
-    () => (avionicsColorsActive ? buildAircraftColorMap(days) : null),
-    [avionicsColorsActive, days]
-  );
+  const multiColorActive = showAvionicsMaintenance && colorAircraftNumbers;
   const [editingMaintenance, setEditingMaintenance] = useState<{
     dayId: string;
     idx: number;
@@ -330,7 +331,6 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           const parsedDayDate = parseIsoDate(day.date);
           const dayYear = parsedDayDate.getFullYear();
           const flightCount = day.flights.length;
-          const dayAircraftColorMap = getAircraftColorMapForDay(day, aircraftColorMap);
 
           return (
             <div
@@ -404,152 +404,134 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                   </div>
                 ) : (
                   day.flights.map((f, fIdx) => {
-                    const hlColor = f.highlightColor;
-                    const t = f.highlightTargets;
-                    const stripeColor = hlColor && t.card ? hlColor : dayAccent;
-                    const spDisplay = formatSpDisplay(f.sp, f.reserveSp);
-                    const hasChanges = hasActiveHighlights(f);
-                    const routeHl = Boolean(hlColor && t.route);
-                    const crewHl = Boolean(hlColor && t.crew);
-                    const taskHl = Boolean(hlColor && t.task);
-                    const taskText = formatFlightTaskOnly(f);
-
-                    const hlTextColor =
-                      hlColor === '#EF4444'
-                        ? '#FCA5A5'
-                        : hlColor === '#F59E0B'
-                          ? '#FCD34D'
-                          : '';
-
-                    const badgeStyle = (active: boolean): React.CSSProperties | undefined =>
-                      active && hlColor
-                        ? {
-                            backgroundColor: `${hlColor}24`,
-                            borderColor: `${hlColor}88`,
-                            color: hlTextColor,
-                          }
-                        : undefined;
-
+                    const cardVis = getHighlightVisuals(
+                      resolveFieldHighlightColor(f, 'card', multiColorActive)
+                    );
+                    const primarySpVis = getHighlightVisuals(
+                      resolveFieldHighlightColor(f, 'sp', multiColorActive)
+                    );
                     const primarySpText = (f.sp || '').trim() || '---';
                     const cleanRes = cleanBackupSp(f.reserveSp);
                     const reserveSpText = cleanRes ? `Z ${cleanRes}` : '';
-                    const primarySpHl = Boolean(hlColor && t.sp);
-                    const reserveSpHl = Boolean(hlColor && t.reserveSp && reserveSpText.length > 0);
-                    const unifiedSpHl = primarySpHl && (!reserveSpText || reserveSpHl);
-                    const anySpHl = primarySpHl || reserveSpHl;
-                    const timeHl = Boolean(hlColor && t.time);
-                    const timeDisplay = formatFlightTimeDisplay(f);
-                    const timeMode = getFlightTimeMode(f);
+                    const reserveSpVis = reserveSpText
+                      ? getHighlightVisuals(
+                          resolveFieldHighlightColor(f, 'reserveSp', multiColorActive)
+                        )
+                      : null;
+                    const timeVis = getHighlightVisuals(
+                      resolveFieldHighlightColor(f, 'time', multiColorActive)
+                    );
+                    const routeVis = getHighlightVisuals(
+                      resolveFieldHighlightColor(f, 'route', multiColorActive)
+                    );
+                    const crewVis = getHighlightVisuals(
+                      resolveFieldHighlightColor(f, 'crew', multiColorActive)
+                    );
+                    const infoSections = resolveFlightInfoSections(f, {
+                      allowMultiSections: showAvionicsMaintenance,
+                      multiColorEnabled: multiColorActive,
+                    });
+                    const hasInfo = infoSections.length > 0;
+                    const singleInfoVis =
+                      infoSections.length === 1
+                        ? getHighlightVisuals(infoSections[0].color)
+                        : null;
+                    const activeColors = collectActiveHighlightColors(f, multiColorActive);
+                    const stripeColor = cardVis ? cardVis.bar : dayAccent;
+                    const spDisplay = formatSpDisplay(f.sp, f.reserveSp);
 
-                    const spHlBoxStyle: React.CSSProperties | undefined = hlColor
-                      ? {
-                          backgroundColor:
-                            hlColor === '#EF4444'
-                              ? 'rgba(239, 68, 68, 0.48)'
-                              : 'rgba(245, 158, 11, 0.44)',
-                          borderColor: hlColor,
-                          color: hlColor === '#EF4444' ? '#FEE2E2' : '#FEF3C7',
-                        }
-                      : undefined;
+                    const badgeStyle = (
+                      vis: HighlightVisuals | null
+                    ): React.CSSProperties | undefined =>
+                      vis
+                        ? {
+                            backgroundColor: vis.pillBg,
+                            borderColor: vis.pillBorder,
+                            color: vis.text,
+                          }
+                        : undefined;
+
+                    const spBoxStyle = (vis: HighlightVisuals): React.CSSProperties => ({
+                      backgroundColor: vis.spPillBg,
+                      borderColor: vis.spPillBorder,
+                      color: vis.spText,
+                    });
                     const spHlTextShadow =
                       '0 1px 2px rgba(0, 0, 0, 0.92), 0 0 6px rgba(0, 0, 0, 0.55)';
 
-                    const fullColorSegments =
-                      dayAircraftColorMap && dayAircraftColorMap.size > 0
-                        ? tokenizeSpDisplayForColors(spDisplay, dayAircraftColorMap)
+                    const unifiedSpVis =
+                      primarySpVis &&
+                      (!reserveSpText || (reserveSpVis && reserveSpVis.hex === primarySpVis.hex))
+                        ? primarySpVis
                         : null;
-                    const firstColoredHex =
-                      fullColorSegments?.find((seg) => seg.color)?.color || '';
+                    const bothSplitSp = Boolean(
+                      primarySpVis && reserveSpVis && primarySpVis.hex !== reserveSpVis.hex
+                    );
+                    const timeDisplay = formatFlightTimeDisplay(f);
+                    const timeMode = getFlightTimeMode(f);
 
-                    const renderSpTextPart = (text: string, isHighlighted: boolean) => {
-                      const canColor =
-                        dayAircraftColorMap &&
-                        dayAircraftColorMap.size > 0 &&
-                        (!isHighlighted || avionicsColorsActive);
-                      const segs = canColor
-                        ? tokenizeSpDisplayForColors(text, dayAircraftColorMap)
-                        : null;
-                      const hasColored = Boolean(segs?.some((seg) => seg.color !== null));
-                      if (segs && hasColored) {
-                        return (
-                          <span style={isHighlighted ? { textShadow: spHlTextShadow } : undefined}>
-                            {segs.map((seg, segIdx) => (
-                              <span
-                                key={segIdx}
-                                style={
-                                  seg.color
-                                    ? { color: seg.color }
-                                    : seg.isSeparator
-                                      ? { color: isHighlighted ? '#E2E8F0' : '#94A3B8' }
-                                      : seg.isReservePrefix
-                                        ? { color: isHighlighted ? '#FFFFFF' : '#E2E8F0' }
-                                        : { color: '#FFFFFF' }
-                                }
-                              >
-                                {seg.text}
-                              </span>
-                            ))}
-                          </span>
-                        );
-                      }
-                      return (
-                        <span style={isHighlighted ? { textShadow: spHlTextShadow } : undefined}>
-                          {text}
-                        </span>
-                      );
-                    };
-
-                    const spHeaderEl = unifiedSpHl ? (
+                    const spHeaderEl = unifiedSpVis ? (
                       <div
                         data-testid="flight-header-sp"
-                        data-aircraft-color={firstColoredHex}
                         data-sp-hl-mode="unified"
-                        style={spHlBoxStyle}
+                        style={spBoxStyle(unifiedSpVis)}
                         className="inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words px-2 py-0.5 rounded-lg border-2 shadow-sm"
                       >
                         <AirplaneIcon
                           className="w-4 h-4 shrink-0 rotate-45"
-                          style={{
-                            color: avionicsColorsActive
-                              ? '#7DD3FC'
-                              : hlColor === '#EF4444'
-                                ? '#FEE2E2'
-                                : '#FEF3C7',
-                          }}
+                          style={{ color: unifiedSpVis.spText }}
                         />
-                        {renderSpTextPart(spDisplay, true)}
+                        <span style={{ textShadow: spHlTextShadow }}>{spDisplay}</span>
                       </div>
-                    ) : primarySpHl && reserveSpText ? (
+                    ) : bothSplitSp && primarySpVis && reserveSpVis ? (
                       <div
                         data-testid="flight-header-sp"
-                        data-aircraft-color={firstColoredHex}
+                        data-sp-hl-mode="both-split"
+                        className="inline-flex flex-wrap items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
+                      >
+                        <span
+                          data-testid="flight-header-sp-primary-hl"
+                          style={spBoxStyle(primarySpVis)}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border-2 shadow-sm"
+                        >
+                          <AirplaneIcon
+                            className="w-4 h-4 shrink-0 rotate-45"
+                            style={{ color: primarySpVis.spText }}
+                          />
+                          <span style={{ textShadow: spHlTextShadow }}>{primarySpText}</span>
+                        </span>
+                        <span className="text-slate-400">/</span>
+                        <span
+                          data-testid="flight-header-sp-reserve-hl"
+                          style={spBoxStyle(reserveSpVis)}
+                          className="inline-flex items-center px-2 py-0.5 rounded-lg border-2 shadow-sm"
+                        >
+                          <span style={{ textShadow: spHlTextShadow }}>{reserveSpText}</span>
+                        </span>
+                      </div>
+                    ) : primarySpVis && reserveSpText ? (
+                      <div
+                        data-testid="flight-header-sp"
                         data-sp-hl-mode="primary-only"
                         className="inline-flex flex-wrap items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
                       >
                         <span
                           data-testid="flight-header-sp-primary-hl"
-                          style={spHlBoxStyle}
+                          style={spBoxStyle(primarySpVis)}
                           className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border-2 shadow-sm"
                         >
                           <AirplaneIcon
                             className="w-4 h-4 shrink-0 rotate-45"
-                            style={{
-                              color: avionicsColorsActive
-                                ? '#7DD3FC'
-                                : hlColor === '#EF4444'
-                                  ? '#FEE2E2'
-                                  : '#FEF3C7',
-                            }}
+                            style={{ color: primarySpVis.spText }}
                           />
-                          {renderSpTextPart(primarySpText, true)}
+                          <span style={{ textShadow: spHlTextShadow }}>{primarySpText}</span>
                         </span>
                         <span className="text-slate-400">/</span>
-                        {renderSpTextPart(reserveSpText, false)}
+                        <span>{reserveSpText}</span>
                       </div>
-                    ) : reserveSpHl && reserveSpText ? (
+                    ) : reserveSpVis && reserveSpText ? (
                       <div
                         data-testid="flight-header-sp"
-                        data-aircraft-color={firstColoredHex}
                         data-sp-hl-mode="reserve-only"
                         className="inline-flex flex-wrap items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
                       >
@@ -558,44 +540,63 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             className="w-4 h-4 shrink-0 rotate-45"
                             style={{ color: '#7DD3FC' }}
                           />
-                          {renderSpTextPart(primarySpText, false)}
+                          <span>{primarySpText}</span>
                         </span>
                         <span className="text-slate-400">/</span>
                         <span
                           data-testid="flight-header-sp-reserve-hl"
-                          style={spHlBoxStyle}
+                          style={spBoxStyle(reserveSpVis)}
                           className="inline-flex items-center px-2 py-0.5 rounded-lg border-2 shadow-sm"
                         >
-                          {renderSpTextPart(reserveSpText, true)}
+                          <span style={{ textShadow: spHlTextShadow }}>{reserveSpText}</span>
                         </span>
                       </div>
                     ) : (
                       <div
                         data-testid="flight-header-sp"
-                        data-aircraft-color={firstColoredHex}
-                        data-sp-hl-mode={anySpHl ? 'filled' : ''}
+                        data-sp-hl-mode=""
                         className="inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words text-white"
                       >
                         <AirplaneIcon
                           className="w-4 h-4 shrink-0 rotate-45"
                           style={{ color: '#7DD3FC' }}
                         />
-                        {renderSpTextPart(spDisplay, false)}
+                        <span>{spDisplay}</span>
                       </div>
                     );
 
+                    const singleChangeVis =
+                      activeColors.length === 1 ? getHighlightVisuals(activeColors[0]) : null;
                     const actionBadgesEl = (
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {hasChanges && hlColor && (
+                        {activeColors.length === 1 && singleChangeVis && (
                           <span
+                            data-testid="flight-change-badge"
                             className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
                             style={{
-                              backgroundColor: `${hlColor}26`,
-                              color: hlTextColor,
-                              border: `1px solid ${hlColor}66`,
+                              backgroundColor: singleChangeVis.pillBg,
+                              color: singleChangeVis.text,
+                              border: `1px solid ${singleChangeVis.pillBorder}`,
                             }}
                           >
                             Zmiana
+                          </span>
+                        )}
+                        {activeColors.length > 1 && (
+                          <span
+                            data-testid="flight-change-badge"
+                            className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800/90 border border-slate-500/75 text-slate-100 inline-flex items-center gap-1.5"
+                          >
+                            <span className="inline-flex items-center gap-0.5">
+                              {activeColors.map((hex) => (
+                                <span
+                                  key={hex}
+                                  className="w-2 h-2 rounded-full"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </span>
+                            <span>Zmiana</span>
                           </span>
                         )}
                         <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-sky-300">
@@ -608,15 +609,15 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                       <div
                         data-testid="flight-header-time"
                         data-time-mode={timeMode}
-                        style={badgeStyle(timeHl)}
+                        style={badgeStyle(timeVis)}
                         className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
-                          timeHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
+                          timeVis ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
                         }`}
                       >
                         {timeMode !== 'empty' && (
                           <Clock
                             className="w-4 h-4 shrink-0"
-                            style={{ color: timeHl ? hlTextColor : '#7DD3FC' }}
+                            style={{ color: timeVis ? timeVis.text : '#7DD3FC' }}
                           />
                         )}
                         <span>{timeDisplay}</span>
@@ -624,14 +625,14 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                           <FlightDirectionIcon
                             direction="takeoff"
                             size="md"
-                            highlightedColor={timeHl ? hlTextColor : undefined}
+                            highlightedColor={timeVis ? timeVis.text : undefined}
                           />
                         )}
                         {timeMode === 'endOnly' && (
                           <FlightDirectionIcon
                             direction="landing"
                             size="md"
-                            highlightedColor={timeHl ? hlTextColor : undefined}
+                            highlightedColor={timeVis ? timeVis.text : undefined}
                           />
                         )}
                       </div>
@@ -640,7 +641,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     return (
                       <div
                         key={f.id}
-                        style={hlColor && t.card ? { borderColor: `${hlColor}99` } : undefined}
+                        style={cardVis ? { borderColor: cardVis.cardBorder } : undefined}
                         className="relative overflow-hidden bg-[#172436] border border-slate-600/75 rounded-2xl pl-3 shadow-md transition hover:bg-[#1B2B40]"
                       >
                         <div
@@ -672,9 +673,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             {/* TRASA — wyłącznie trasa przelotu / lotniska */}
                             <div className="flex items-start gap-2.5">
                               <span
-                                style={badgeStyle(routeHl)}
+                                style={badgeStyle(routeVis)}
                                 className={`inline-flex items-center justify-center gap-1.5 w-[92px] shrink-0 py-1 px-2 rounded-lg border text-xs font-bold tracking-wide uppercase ${
-                                  routeHl
+                                  routeVis
                                     ? ''
                                     : 'bg-slate-800/80 border-slate-600/70 text-slate-300'
                                 }`}
@@ -696,7 +697,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                               </span>
                               <p
                                 className="text-base font-medium leading-snug break-words whitespace-pre-line flex-1 pt-0.5"
-                                style={{ color: routeHl ? hlTextColor : '#E2E8F0' }}
+                                style={{ color: routeVis ? routeVis.text : '#E2E8F0' }}
                               >
                                 {formatFlightRouteOnly(f)}
                               </p>
@@ -705,9 +706,9 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                             {/* ZAŁOGA */}
                             <div className="flex items-start gap-2.5 pt-1.5 border-t border-slate-700/50">
                               <span
-                                style={badgeStyle(crewHl)}
+                                style={badgeStyle(crewVis)}
                                 className={`inline-flex items-center justify-center gap-1.5 w-[92px] shrink-0 py-1 px-2 rounded-lg border text-xs font-bold tracking-wide uppercase ${
-                                  crewHl
+                                  crewVis
                                     ? ''
                                     : 'bg-slate-800/80 border-slate-600/70 text-slate-300'
                                 }`}
@@ -724,21 +725,21 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                               <div className="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2 pt-0.5">
                                 <span
                                   className="text-base font-semibold leading-snug break-words whitespace-pre-line"
-                                  style={{ color: crewHl ? hlTextColor : '#FFFFFF' }}
+                                  style={{ color: crewVis ? crewVis.text : '#FFFFFF' }}
                                 >
                                   {(f.crew || '').trim() || '–'}
                                 </span>
-                                {!taskText && actionBadgesEl}
+                                {!hasInfo && actionBadgesEl}
                               </div>
                             </div>
 
-                            {/* INFO (opcjonalny trzeci wiersz poniżej załogi — wyłącznie gdy wypełniony) */}
-                            {taskText && (
+                            {/* INFO (opcjonalny trzeci wiersz poniżej załogi — 1 lub wiele sekcji w trybie Awionika) */}
+                            {hasInfo && (
                               <div className="flex items-start gap-2.5 pt-1.5 border-t border-slate-700/50">
                                 <span
-                                  style={badgeStyle(taskHl)}
+                                  style={badgeStyle(singleInfoVis)}
                                   className={`inline-flex items-center justify-center gap-1.5 w-[92px] shrink-0 py-1 px-2 rounded-lg border text-xs font-bold tracking-wide uppercase ${
-                                    taskHl
+                                    singleInfoVis
                                       ? ''
                                       : 'bg-sky-500/10 border-sky-400/35 text-sky-200'
                                   }`}
@@ -746,15 +747,51 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                                   <FileText className="w-3.5 h-3.5 shrink-0" />
                                   <span>Info</span>
                                 </span>
-                                <div className="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                  <span
-                                    className="text-sm font-medium leading-snug break-words whitespace-pre-line"
-                                    style={{ color: taskHl ? hlTextColor : '#CBD5E1' }}
-                                  >
-                                    {taskText}
-                                  </span>
-                                  {actionBadgesEl}
-                                </div>
+                                {infoSections.length === 1 ? (
+                                  <div className="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                    <span
+                                      data-testid="flight-info-section-0"
+                                      data-info-color={infoSections[0].color}
+                                      className="text-sm font-medium leading-snug break-words whitespace-pre-line"
+                                      style={{
+                                        color: singleInfoVis ? singleInfoVis.text : '#CBD5E1',
+                                      }}
+                                    >
+                                      {infoSections[0].text}
+                                    </span>
+                                    {actionBadgesEl}
+                                  </div>
+                                ) : (
+                                  <div className="flex-1 min-w-0 space-y-1.5 pt-0.5">
+                                    {infoSections.map((sec, secIdx) => {
+                                      const secVis = getHighlightVisuals(sec.color);
+                                      return (
+                                        <div
+                                          key={`info-sec-${secIdx}`}
+                                          data-testid={`flight-info-section-${secIdx}`}
+                                          data-info-color={sec.color}
+                                          style={
+                                            secVis
+                                              ? {
+                                                  backgroundColor: secVis.softRowBg,
+                                                  borderColor: secVis.softRowBorder,
+                                                  color: secVis.text,
+                                                }
+                                              : undefined
+                                          }
+                                          className={`text-sm leading-snug break-words whitespace-pre-line ${
+                                            secVis
+                                              ? 'px-2 py-1 rounded-lg border font-semibold'
+                                              : 'font-medium text-slate-300'
+                                          }`}
+                                        >
+                                          {sec.text}
+                                        </div>
+                                      );
+                                    })}
+                                    <div className="flex justify-end pt-0.5">{actionBadgesEl}</div>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </button>
@@ -1419,10 +1456,12 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
       {showAvionicsMaintenance && (
         <AvionicsMaintenancePanel
           days={days}
-          aircraftColorMap={aircraftColorMap}
+          multiColorMode={multiColorActive}
           onUpdateAvionicsShift={onUpdateAvionicsShift}
+          onUpdateAvionicsShiftColor={onUpdateAvionicsShiftColor}
           onRemoveAvionicsShift={onRemoveAvionicsShift}
           onUpdateAvionicsAircraft={onUpdateAvionicsAircraft}
+          onUpdateAvionicsAircraftColor={onUpdateAvionicsAircraftColor}
           onDismissAvionicsAircraft={onDismissAvionicsAircraft}
           onRestoreAvionicsAircraft={onRestoreAvionicsAircraft}
         />

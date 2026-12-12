@@ -1,5 +1,9 @@
 import { stripFlightService } from './maintenance';
 import {
+  sanitizeFlightInfoSections,
+  sanitizeHighlightTargetColors,
+} from './highlightColors';
+import {
   cleanBackupSp,
   computeScheduleSubtitle,
   emptyHighlightTargets,
@@ -128,10 +132,16 @@ export function parseAndValidateImportedPlan(
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
         avionicsShifts: [],
+        avionicsShiftColors: [],
         avionicsMaintenance: {},
+        avionicsAircraftColors: {},
         hiddenAvionicsAircraft: [],
         flights: Array.isArray(d.flights)
           ? d.flights.map((f, fIdx) => {
+              const infoSections = sanitizeFlightInfoSections(f.infoSections);
+              const targetColors = sanitizeHighlightTargetColors(f.highlightTargetColors);
+              const taskStr =
+                String(f.task ?? '').trim() || infoSections.map((s) => s.text).join('\n');
               const rawFlight: Flight = {
                 id: `fl_${idPrefix}_${dIdx}_${fIdx}`,
                 sp: String(f.sp ?? '---').trim() || '---',
@@ -139,7 +149,8 @@ export function parseAndValidateImportedPlan(
                 startTime: String(f.startTime ?? '').trim(),
                 endTime: String(f.endTime ?? '').trim(),
                 route: String(f.route ?? '').trim(),
-                task: String(f.task ?? '').trim(),
+                task: taskStr,
+                ...(infoSections.length > 0 ? { infoSections } : {}),
                 crew: String(f.crew ?? '').trim(),
                 preFlightService: '',
                 postFlightService: '',
@@ -149,6 +160,9 @@ export function parseAndValidateImportedPlan(
                     ? (f.highlightTargets as Record<string, boolean>)
                     : {}
                 ),
+                ...(Object.keys(targetColors).length > 0
+                  ? { highlightTargetColors: targetColors }
+                  : {}),
               };
               return stripFlightService(rawFlight).flight;
             })

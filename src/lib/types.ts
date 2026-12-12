@@ -1,6 +1,8 @@
 export type TabId = 'calendar' | 'flights' | 'preview' | 'settings';
 
-export type HighlightColor = '' | '#F59E0B' | '#EF4444';
+export type HighlightColor = '' | '#F59E0B' | '#EF4444' | '#22C55E' | '#38BDF8' | '#A855F7';
+
+export type ClassicHighlightColor = '' | '#F59E0B' | '#EF4444';
 
 export type HighlightTargetKey =
   | 'card'
@@ -23,6 +25,13 @@ export interface HighlightTargets {
   service: boolean;
 }
 
+export type HighlightTargetColors = Partial<Record<HighlightTargetKey, HighlightColor>>;
+
+export interface FlightInfoSection {
+  text: string;
+  color?: HighlightColor;
+}
+
 export interface Flight {
   id: string;
   sp: string;
@@ -31,11 +40,13 @@ export interface Flight {
   endTime: string;
   route: string;
   task: string;
+  infoSections?: FlightInfoSection[];
   crew: string;
   preFlightService?: string;
   postFlightService?: string;
   highlightColor: HighlightColor;
   highlightTargets: HighlightTargets;
+  highlightTargetColors?: HighlightTargetColors;
 }
 
 export type MaintenanceShiftNumber = 2 | 3 | 4;
@@ -52,6 +63,8 @@ export type AircraftMaintenanceField = 'pre' | 'post';
 export type AircraftMaintenanceMap = Record<string, AircraftMaintenanceEntry>;
 
 export type AvionicsMaintenanceMap = Record<string, string>;
+
+export type AvionicsAircraftColorsMap = Record<string, HighlightColor>;
 
 export interface DayMaintenanceShifts {
   shift2?: string;
@@ -74,7 +87,9 @@ export interface ScheduleDay {
   maintenanceNotes?: string[];
   hiddenMaintenanceAircraft?: string[];
   avionicsShifts?: string[];
+  avionicsShiftColors?: HighlightColor[];
   avionicsMaintenance?: AvionicsMaintenanceMap;
+  avionicsAircraftColors?: AvionicsAircraftColorsMap;
   hiddenAvionicsAircraft?: string[];
 }
 
@@ -93,7 +108,9 @@ export interface ArchiveEntry {
   maintenanceNotes?: string[];
   hiddenMaintenanceAircraft?: string[];
   avionicsShifts?: string[];
+  avionicsShiftColors?: HighlightColor[];
   avionicsMaintenance?: AvionicsMaintenanceMap;
+  avionicsAircraftColors?: AvionicsAircraftColorsMap;
   hiddenAvionicsAircraft?: string[];
   updatedAt: number;
 }
@@ -130,11 +147,22 @@ export const SETTINGS_STORAGE_KEY = 'harmonogram_lotow_settings_prod_v1';
 export const BASE_ACCENT_COLOR = '#38BDF8';
 export const DAY_ACCENT_PALETTE = ['#38BDF8', '#34D399', '#A78BFA', '#F472B6'] as const;
 
-export const HIGHLIGHT_COLORS: ReadonlyArray<{ hex: HighlightColor; label: string }> = [
+export const HIGHLIGHT_COLORS: ReadonlyArray<{ hex: ClassicHighlightColor; label: string }> = [
   { hex: '', label: 'Brak' },
   { hex: '#F59E0B', label: 'Bursztynowy' },
   { hex: '#EF4444', label: 'Czerwony' },
 ];
+
+export const MULTI_HIGHLIGHT_COLORS: ReadonlyArray<{ hex: HighlightColor; label: string }> = [
+  { hex: '', label: 'Brak' },
+  { hex: '#F59E0B', label: 'Bursztynowy' },
+  { hex: '#EF4444', label: 'Czerwony' },
+  { hex: '#22C55E', label: 'Zielony' },
+  { hex: '#38BDF8', label: 'Niebieski' },
+  { hex: '#A855F7', label: 'Fioletowy' },
+];
+
+export const MAX_FLIGHT_INFO_SECTIONS = 4;
 
 export const HIGHLIGHT_TARGETS: ReadonlyArray<{ key: HighlightTargetKey; label: string }> = [
   { key: 'card', label: 'Pasek karty' },

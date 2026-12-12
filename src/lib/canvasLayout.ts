@@ -3,6 +3,10 @@ import {
   type AvionicsDaySection,
 } from './avionics';
 import {
+  resolveFieldHighlightColor,
+  resolveFlightInfoSections,
+} from './highlightColors';
+import {
   collectMaintenanceSections,
   type MaintenanceDaySection,
   type MaintenanceRowItem,
@@ -12,7 +16,6 @@ import {
   formatDayHeaderFull,
   formatDayHeaderLabel,
   formatFlightRouteOnly,
-  formatFlightTaskOnly,
   formatFlightTimeDisplay,
   formatSpDisplay,
   getAutoDayColor,
@@ -96,6 +99,11 @@ export interface DayHeaderBlock {
   bottomGap: number;
 }
 
+export interface WrappedFlightInfoSection {
+  lines: string[];
+  color: HighlightColor;
+}
+
 export interface CardLayoutBlock {
   type: 'card';
   flight: Flight;
@@ -113,6 +121,7 @@ export interface CardLayoutBlock {
   lineH: number;
   infoFontSize: number;
   infoLineH: number;
+  infoSectionGap: number;
   badgeW: number;
   badgeH: number;
   infoBadgeH: number;
@@ -126,6 +135,7 @@ export interface CardLayoutBlock {
   wrappedRouteStyledLines: RouteTextSegment[][];
   wrappedCrewLines: string[];
   wrappedInfoLines: string[];
+  wrappedInfoSections: WrappedFlightInfoSection[];
 }
 
 export interface MaintenanceShiftBadgeMetrics {
@@ -191,11 +201,13 @@ export interface AvionicsWrappedShift {
   prefixText: string;
   totalPrefixW: number;
   lines: string[];
+  color: HighlightColor;
 }
 
 export interface AvionicsWrappedRow {
   spPrefix: string;
   lines: string[];
+  color: HighlightColor;
 }
 
 export interface AvionicsWrappedSection {
@@ -638,16 +650,22 @@ export function computeCardHeaderMetrics(
   measurer: TextMeasurer,
   flight: Flight,
   innerW: number,
-  scale: number
+  scale: number,
+  multiColorEnabled = false
 ): CardHeaderMetrics {
-  const hlColor = flight.highlightColor || '';
-  const t = flight.highlightTargets || ({} as Flight['highlightTargets']);
   const cleanRes = cleanBackupSp(flight.reserveSp);
-  const hasPrimarySpHl = Boolean(hlColor && t.sp);
-  const hasReserveSpHl = Boolean(hlColor && t.reserveSp && cleanRes.length > 0);
+  const primarySpColor = resolveFieldHighlightColor(flight, 'sp', multiColorEnabled);
+  const reserveSpColor =
+    cleanRes.length > 0 ? resolveFieldHighlightColor(flight, 'reserveSp', multiColorEnabled) : '';
+  const hasPrimarySpHl = Boolean(primarySpColor);
+  const hasReserveSpHl = Boolean(reserveSpColor);
   const hasSpHl = hasPrimarySpHl || hasReserveSpHl;
-  const isSplitSpHl = hasSpHl && cleanRes.length > 0 && !(hasPrimarySpHl && hasReserveSpHl);
-  const hasTimeHl = Boolean(hlColor && t.time);
+  const isBothSplitSpHl = Boolean(
+    primarySpColor && reserveSpColor && primarySpColor !== reserveSpColor
+  );
+  const isSingleSplitSpHl =
+    hasSpHl && cleanRes.length > 0 && !(hasPrimarySpHl && hasReserveSpHl);
+  const hasTimeHl = Boolean(resolveFieldHighlightColor(flight, 'time', multiColorEnabled));
 
   const spFullText = formatSpDisplay(flight.sp, flight.reserveSp);
   const timeStr = formatFlightTimeDisplay(flight);
@@ -658,7 +676,14 @@ export function computeCardHeaderMetrics(
   const baseHeaderFont = Math.max(13, Math.round(42 * scale));
   const minSingleFont = Math.max(11, Math.round(32 * scale));
   const spPadX = hasSpHl ? Math.max(6, Math.round(13 * scale)) : 0;
-  const spSplitGap = isSplitSpHl ? Math.max(4, Math.round(8 * scale)) : 0;
+  const spSplitGap = isBothSplitSpHl || isSingleSplitSpHl ? Math.max(4, Math.round(8 * scale)) : 0;
+  const spExtraW = isBothSplitSpHl
+    ? spPadX * 4 + spSplitGap * 2
+    : isSingleSplitSpHl
+      ? spPadX * 2 + spSplitGap
+      : hasSpHl
+        ? spPadX * 2
+        : 0;
   const timePadX = hasTimeHl ? Math.max(5, Math.round(12 * scale)) : 0;
   const minCenterGap = Math.max(14, Math.round(26 * scale));
 
@@ -668,7 +693,7 @@ export function computeCardHeaderMetrics(
     measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
     const textW = measurer.measureText(spFullText).width;
     const rawW = planeSize + planeGap + textW;
-    return { planeSize, planeGap, totalW: rawW + (hasSpHl ? spPadX * 2 + spSplitGap : 0) };
+    return { planeSize, planeGap, totalW: rawW + spExtraW };
   };
 
   const measureTimeMetrics = (fontSize: number) => {
@@ -745,7 +770,7 @@ export function computeCardHeaderMetrics(
   measurer.font = `800 ${stackFont}px ${CANVAS_FONT_STACK}`;
   const availSpLineW = Math.max(
     80,
-    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpHl ? spPadX * 2 + spSplitGap : 0)
+    innerW - stackSpM.planeSize - stackSpM.planeGap - spExtraW
   );
   const spLines = wrapCanvasText(measurer, spFullText, availSpLineW, '---');
 
@@ -790,6 +815,7 @@ export function computeCardHeaderMetrics(
 
 export interface ComputeLayoutOptions {
   showAvionicsMaintenance?: boolean;
+  multiColorEnabled?: boolean;
 }
 
 interface PrecomputedLayoutData {
@@ -830,6 +856,7 @@ export function computeLayout(
   const blocks: LayoutBlock[] = [];
   let totalHeight = 0;
   const showAvionics = options.showAvionicsMaintenance === true;
+  const multiColor = showAvionics && options.multiColorEnabled === true;
   const { maintenanceSections, avionicsSections, cleanStatuses, dayIndexByDate } =
     precomputed ?? prepareLayoutData(appState, showAvionics);
 
@@ -887,9 +914,9 @@ export function computeLayout(
     }
 
     day.flights.forEach((f, fIdx) => {
-      const header = computeCardHeaderMetrics(measurer, f, innerW, scale);
+      const header = computeCardHeaderMetrics(measurer, f, innerW, scale, multiColor);
 
-      const routeHl = Boolean(f.highlightColor && f.highlightTargets?.route);
+      const routeHl = Boolean(resolveFieldHighlightColor(f, 'route', multiColor));
       const routeBaseFont = `${routeHl ? '700' : '600'} ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
       const routeCountryFont = `800 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
       const wrappedRouteStyledLines = wrapStyledRouteText(
@@ -907,18 +934,32 @@ export function computeLayout(
       measurer.font = `700 ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
       const wrappedCrewLines = wrapCanvasText(measurer, (f.crew || '').trim(), maxTextW, '–');
 
-      const taskText = formatFlightTaskOnly(f);
-      const hasInfo = taskText.length > 0;
-      const infoHl = Boolean(f.highlightColor && f.highlightTargets?.task);
-      let wrappedInfoLines: string[] = [];
-      if (hasInfo) {
-        measurer.font = `${infoHl ? '700' : '600'} ${infoFontSize}px ${CANVAS_FONT_STACK}`;
-        wrappedInfoLines = wrapCanvasText(measurer, taskText, maxTextW, '');
-      }
+      const resolvedInfoSections = resolveFlightInfoSections(f, {
+        allowMultiSections: showAvionics,
+        multiColorEnabled: multiColor,
+      });
+      const hasInfo = resolvedInfoSections.length > 0;
+      const infoSectionGap = Math.max(4, Math.round(9 * scale * spacingScale));
+      const wrappedInfoSections: WrappedFlightInfoSection[] = resolvedInfoSections.map((sec) => {
+        const secHl = Boolean(sec.color);
+        measurer.font = `${secHl ? '700' : '600'} ${infoFontSize}px ${CANVAS_FONT_STACK}`;
+        return {
+          lines: wrapCanvasText(measurer, sec.text, maxTextW, ''),
+          color: sec.color,
+        };
+      });
+      const wrappedInfoLines = wrappedInfoSections.flatMap((sec) => sec.lines);
+      const infoContentH = wrappedInfoSections.reduce(
+        (sum, sec, idx) =>
+          sum +
+          sec.lines.length * infoLineH +
+          (idx < wrappedInfoSections.length - 1 ? infoSectionGap : 0),
+        0
+      );
 
       const routeBlockH = Math.max(badgeH, wrappedRouteLines.length * lineH);
       const crewBlockH = Math.max(badgeH, wrappedCrewLines.length * lineH);
-      const infoBlockH = hasInfo ? Math.max(infoBadgeH, wrappedInfoLines.length * infoLineH) : 0;
+      const infoBlockH = hasInfo ? Math.max(infoBadgeH, infoContentH) : 0;
 
       const bodyRowsH = routeBlockH + rowGap + crewBlockH + (hasInfo ? rowGap + infoBlockH : 0);
       const cardH = padTop + header.headerHeight + dividerGap * 2 + bodyRowsH + padBottom;
@@ -941,6 +982,7 @@ export function computeLayout(
         lineH,
         infoFontSize,
         infoLineH,
+        infoSectionGap,
         badgeW,
         badgeH,
         infoBadgeH,
@@ -954,6 +996,7 @@ export function computeLayout(
         wrappedRouteStyledLines,
         wrappedCrewLines,
         wrappedInfoLines,
+        wrappedInfoSections,
       });
       totalHeight += cardH + gapAfter;
     });
@@ -1160,6 +1203,7 @@ export function computeLayout(
             prefixText,
             totalPrefixW,
             lines: sLines,
+            color: multiColor ? sh.color : '',
           });
           bodyH += sLines.length * aRowLineH;
           if (shIdx < sec.shifts.length - 1) {
@@ -1180,6 +1224,7 @@ export function computeLayout(
           wrappedRows.push({
             spPrefix: row.spPrefix,
             lines,
+            color: multiColor ? row.color : '',
           });
           bodyH += lines.length * aRowLineH;
           if (rIdx < sec.rows.length - 1) {

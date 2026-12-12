@@ -1,12 +1,22 @@
 import {
+  cloneAvionicsAircraftColors,
   cloneAvionicsMaintenance,
+  cloneAvionicsShiftColors,
   cloneAvionicsShifts,
   hasAnyDayAvionicsData,
   hasAvionicsShiftsContent,
+  sanitizeAvionicsAircraftColors,
   sanitizeAvionicsMaintenance,
+  sanitizeAvionicsShiftColors,
   sanitizeAvionicsShifts,
   sanitizeHiddenAvionicsAircraft,
 } from './avionics';
+import {
+  collectActiveHighlightColors,
+  sanitizeFlightInfoSections,
+  sanitizeHighlightColor,
+  sanitizeHighlightTargetColors,
+} from './highlightColors';
 import {
   cloneAircraftMaintenance,
   cloneDayMaintenanceShifts,
@@ -26,11 +36,11 @@ import {
 import {
   BASE_ACCENT_COLOR,
   DAY_ACCENT_PALETTE,
-  HIGHLIGHT_TARGETS,
   PL_DAYS,
   PL_MONTHS_GEN,
   type ArchiveEntry,
   type ArchiveMap,
+  type AvionicsAircraftColorsMap,
   type AvionicsMaintenanceMap,
   type Flight,
   type HighlightColor,
@@ -38,6 +48,8 @@ import {
   type ScheduleDay,
   type ScheduleState,
 } from './types';
+
+export { sanitizeHighlightColor };
 
 export function emptyHighlightTargets(defaults: Partial<HighlightTargets> = {}): HighlightTargets {
   return {
@@ -52,20 +64,23 @@ export function emptyHighlightTargets(defaults: Partial<HighlightTargets> = {}):
   };
 }
 
-export function sanitizeHighlightColor(val: unknown): HighlightColor {
-  if (val === '#F59E0B' || val === '#EF4444') return val;
-  if (typeof val === 'string') {
-    const norm = val.trim().toLowerCase();
-    if (norm === '#f59e0b' || norm === 'amber' || norm === 'yellow') return '#F59E0B';
-    if (norm === '#ef4444' || norm === 'red') return '#EF4444';
-  }
-  return '';
-}
-
-export function hasActiveHighlights(flight: Pick<Flight, 'highlightColor' | 'highlightTargets'>): boolean {
-  if (!flight.highlightColor) return false;
-  const t = flight.highlightTargets;
-  return HIGHLIGHT_TARGETS.some((item) => Boolean(t?.[item.key]));
+export function hasActiveHighlights(
+  flight: Pick<Flight, 'highlightColor' | 'highlightTargets'> &
+    Partial<Pick<Flight, 'task' | 'infoSections' | 'highlightTargetColors'>>,
+  multiColorEnabled = false
+): boolean {
+  return (
+    collectActiveHighlightColors(
+      {
+        task: flight.task ?? '',
+        infoSections: flight.infoSections,
+        highlightColor: flight.highlightColor,
+        highlightTargets: flight.highlightTargets,
+        highlightTargetColors: flight.highlightTargetColors,
+      },
+      multiColorEnabled
+    ).length > 0
+  );
 }
 
 export function getAutoDayColor(dayIndex: number, totalDays: number): string {
@@ -204,22 +219,34 @@ export function cloneFlights(flights?: Flight[]): Flight[] {
   if (!Array.isArray(flights)) return [];
   return flights
     .filter((f): f is Flight => Boolean(f && typeof f === 'object'))
-    .map((f) => ({
-      id: typeof f.id === 'string' && f.id.trim() ? f.id : createUniqueId('fl'),
-      sp: typeof f.sp === 'string' ? f.sp : String(f.sp ?? '---'),
-      reserveSp: cleanBackupSp(f.reserveSp),
-      startTime: typeof f.startTime === 'string' ? f.startTime : String(f.startTime ?? ''),
-      endTime: typeof f.endTime === 'string' ? f.endTime : String(f.endTime ?? ''),
-      route: typeof f.route === 'string' ? f.route : String(f.route ?? ''),
-      task: typeof f.task === 'string' ? f.task : String(f.task ?? ''),
-      crew: typeof f.crew === 'string' ? f.crew : String(f.crew ?? ''),
-      preFlightService: normalizeServiceField(f.preFlightService),
-      postFlightService: normalizeServiceField(f.postFlightService),
-      highlightColor: sanitizeHighlightColor(f.highlightColor),
-      highlightTargets: emptyHighlightTargets(
-        f.highlightTargets && typeof f.highlightTargets === 'object' ? f.highlightTargets : {}
-      ),
-    }));
+    .map((f) => {
+      const infoSections = sanitizeFlightInfoSections(f.infoSections);
+      const targetColors = sanitizeHighlightTargetColors(f.highlightTargetColors);
+      const baseTask =
+        typeof f.task === 'string' && f.task.trim()
+          ? f.task
+          : infoSections.length > 0
+            ? infoSections.map((s) => s.text).join('\n')
+            : String(f.task ?? '');
+      return {
+        id: typeof f.id === 'string' && f.id.trim() ? f.id : createUniqueId('fl'),
+        sp: typeof f.sp === 'string' ? f.sp : String(f.sp ?? '---'),
+        reserveSp: cleanBackupSp(f.reserveSp),
+        startTime: typeof f.startTime === 'string' ? f.startTime : String(f.startTime ?? ''),
+        endTime: typeof f.endTime === 'string' ? f.endTime : String(f.endTime ?? ''),
+        route: typeof f.route === 'string' ? f.route : String(f.route ?? ''),
+        task: baseTask,
+        ...(infoSections.length > 0 ? { infoSections } : {}),
+        crew: typeof f.crew === 'string' ? f.crew : String(f.crew ?? ''),
+        preFlightService: normalizeServiceField(f.preFlightService),
+        postFlightService: normalizeServiceField(f.postFlightService),
+        highlightColor: sanitizeHighlightColor(f.highlightColor),
+        highlightTargets: emptyHighlightTargets(
+          f.highlightTargets && typeof f.highlightTargets === 'object' ? f.highlightTargets : {}
+        ),
+        ...(Object.keys(targetColors).length > 0 ? { highlightTargetColors: targetColors } : {}),
+      };
+    });
 }
 
 export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
@@ -235,7 +262,9 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       maintenanceNotes?: unknown;
       hiddenMaintenanceAircraft?: unknown;
       avionicsShifts?: unknown;
+      avionicsShiftColors?: unknown;
       avionicsMaintenance?: unknown;
+      avionicsAircraftColors?: unknown;
       hiddenAvionicsAircraft?: unknown;
       updatedAt?: unknown;
     };
@@ -251,7 +280,9 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       candidate.hiddenMaintenanceAircraft
     );
     const avionicsShifts = sanitizeAvionicsShifts(candidate.avionicsShifts);
+    const avionicsShiftColors = sanitizeAvionicsShiftColors(candidate.avionicsShiftColors);
     const avionicsMaintenance = sanitizeAvionicsMaintenance(candidate.avionicsMaintenance);
+    const avionicsAircraftColors = sanitizeAvionicsAircraftColors(candidate.avionicsAircraftColors);
     const hiddenAvionicsAircraft = sanitizeHiddenAvionicsAircraft(
       candidate.hiddenAvionicsAircraft
     );
@@ -275,7 +306,9 @@ export function sanitizeArchiveMap(raw: unknown): ArchiveMap {
       maintenanceNotes,
       hiddenMaintenanceAircraft,
       avionicsShifts,
+      avionicsShiftColors,
       avionicsMaintenance,
+      avionicsAircraftColors,
       hiddenAvionicsAircraft,
       updatedAt:
         typeof candidate.updatedAt === 'number' && Number.isFinite(candidate.updatedAt)
@@ -314,7 +347,9 @@ export function createScheduleDayFromArchive(isoDate: string, archive: ArchiveMa
     maintenanceNotes: sanitizeMaintenanceNotes(entry?.maintenanceNotes),
     hiddenMaintenanceAircraft: sanitizeHiddenMaintenanceAircraft(entry?.hiddenMaintenanceAircraft),
     avionicsShifts: cloneAvionicsShifts(entry?.avionicsShifts),
+    avionicsShiftColors: cloneAvionicsShiftColors(entry?.avionicsShiftColors),
     avionicsMaintenance: cloneAvionicsMaintenance(entry?.avionicsMaintenance),
+    avionicsAircraftColors: cloneAvionicsAircraftColors(entry?.avionicsAircraftColors),
     hiddenAvionicsAircraft: sanitizeHiddenAvionicsAircraft(entry?.hiddenAvionicsAircraft),
   };
 }
@@ -330,7 +365,9 @@ export function buildArchiveEntryFromDay(
     | 'maintenanceNotes'
     | 'hiddenMaintenanceAircraft'
     | 'avionicsShifts'
+    | 'avionicsShiftColors'
     | 'avionicsMaintenance'
+    | 'avionicsAircraftColors'
     | 'hiddenAvionicsAircraft'
   >,
   now: number = Date.now()
@@ -345,7 +382,9 @@ export function buildArchiveEntryFromDay(
     day.hiddenMaintenanceAircraft
   );
   const avionicsShifts = sanitizeAvionicsShifts(day.avionicsShifts);
+  const avionicsShiftColors = sanitizeAvionicsShiftColors(day.avionicsShiftColors);
   const avionicsMaintenance = sanitizeAvionicsMaintenance(day.avionicsMaintenance);
+  const avionicsAircraftColors = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
   const hiddenAvionicsAircraft = sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft);
   if (
     flights.length === 0 &&
@@ -367,7 +406,9 @@ export function buildArchiveEntryFromDay(
     maintenanceNotes,
     hiddenMaintenanceAircraft,
     avionicsShifts,
+    avionicsShiftColors,
     avionicsMaintenance,
+    avionicsAircraftColors,
     hiddenAvionicsAircraft,
     updatedAt: now,
   };
@@ -384,7 +425,9 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
     const heart = sanitizeMaintenanceHeart(day.maintenanceHeart);
     const hiddenAircraft = sanitizeHiddenMaintenanceAircraft(day.hiddenMaintenanceAircraft);
     const avionicsShifts = sanitizeAvionicsShifts(day.avionicsShifts);
+    const avionicsShiftColors = sanitizeAvionicsShiftColors(day.avionicsShiftColors);
     const avionicsMaint = sanitizeAvionicsMaintenance(day.avionicsMaintenance);
+    const avionicsAircraftColors = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
     const hiddenAvionics = sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft);
     const existing = byDate.get(iso);
     if (existing) {
@@ -410,15 +453,28 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         ...hiddenAircraft,
       ]);
       const existingAvShifts = sanitizeAvionicsShifts(existing.avionicsShifts);
-      const maxAvLen = Math.max(existingAvShifts.length, avionicsShifts.length);
+      const existingAvColors = sanitizeAvionicsShiftColors(existing.avionicsShiftColors);
+      const maxAvLen = Math.max(
+        existingAvShifts.length,
+        avionicsShifts.length,
+        existingAvColors.length,
+        avionicsShiftColors.length
+      );
       const mergedAvShifts: string[] = [];
+      const mergedAvColors: HighlightColor[] = [];
       for (let i = 0; i < maxAvLen; i++) {
         mergedAvShifts.push(avionicsShifts[i] || existingAvShifts[i] || '');
+        mergedAvColors.push(avionicsShiftColors[i] || existingAvColors[i] || '');
       }
       existing.avionicsShifts = sanitizeAvionicsShifts(mergedAvShifts);
+      existing.avionicsShiftColors = sanitizeAvionicsShiftColors(mergedAvColors);
       existing.avionicsMaintenance = {
         ...sanitizeAvionicsMaintenance(existing.avionicsMaintenance),
         ...avionicsMaint,
+      };
+      existing.avionicsAircraftColors = {
+        ...sanitizeAvionicsAircraftColors(existing.avionicsAircraftColors),
+        ...avionicsAircraftColors,
       };
       existing.hiddenAvionicsAircraft = sanitizeHiddenAvionicsAircraft([
         ...(existing.hiddenAvionicsAircraft || []),
@@ -435,7 +491,9 @@ export function mergeDaysByDate(days: ScheduleDay[]): ScheduleDay[] {
         maintenanceNotes: notes,
         hiddenMaintenanceAircraft: hiddenAircraft,
         avionicsShifts,
+        avionicsShiftColors,
         avionicsMaintenance: avionicsMaint,
+        avionicsAircraftColors,
         hiddenAvionicsAircraft: hiddenAvionics,
       });
     }
@@ -457,7 +515,9 @@ export function getInitialEmptyState(referenceDate: Date = new Date()): Schedule
         maintenanceNotes: [],
         hiddenMaintenanceAircraft: [],
         avionicsShifts: [],
+        avionicsShiftColors: [],
         avionicsMaintenance: {},
+        avionicsAircraftColors: {},
         hiddenAvionicsAircraft: [],
       },
     ],
@@ -572,6 +632,13 @@ export function moveFlightBetweenDays(
   const movedAircraft = collectScheduledAircraftForDay({ flights: [flight] });
   const transferredAvionics = extractTransferredAvionicsMaintenance(sourceDay, [flight]);
   const transferredAvionicsCount = Object.keys(transferredAvionics).length;
+  const sourceAvionicsColors = sanitizeAvionicsAircraftColors(sourceDay.avionicsAircraftColors);
+  const transferredAvionicsColors: AvionicsAircraftColorsMap = {};
+  for (const spNum of Object.keys(transferredAvionics)) {
+    if (sourceAvionicsColors[spNum]) {
+      transferredAvionicsColors[spNum] = sourceAvionicsColors[spNum];
+    }
+  }
 
   let clearedMaintenance = hadService;
   const nextArchive: ArchiveMap = { ...archive };
@@ -583,6 +650,7 @@ export function moveFlightBetweenDays(
       const remainingAircraft = new Set(collectScheduledAircraftForDay({ flights: remaining }));
       const nextSourceAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
       const nextSourceAvionicsMaint = cloneAvionicsMaintenance(d.avionicsMaintenance);
+      const nextSourceAvionicsColors = cloneAvionicsAircraftColors(d.avionicsAircraftColors);
 
       for (const spNum of movedAircraft) {
         if (remainingAircraft.has(spNum)) continue;
@@ -593,6 +661,9 @@ export function moveFlightBetweenDays(
         if (nextSourceAvionicsMaint[spNum]) {
           delete nextSourceAvionicsMaint[spNum];
         }
+        if (nextSourceAvionicsColors[spNum]) {
+          delete nextSourceAvionicsColors[spNum];
+        }
       }
 
       const updatedSourceDay: ScheduleDay = {
@@ -600,6 +671,7 @@ export function moveFlightBetweenDays(
         flights: remaining,
         aircraftMaintenance: nextSourceAircraftMaint,
         avionicsMaintenance: nextSourceAvionicsMaint,
+        avionicsAircraftColors: nextSourceAvionicsColors,
       };
       const archivedSource = buildArchiveEntryFromDay(updatedSourceDay, now);
       if (archivedSource) {
@@ -615,6 +687,13 @@ export function moveFlightBetweenDays(
         transferredAvionicsCount > 0
           ? mergeTransferredAvionicsMaintenance(d.avionicsMaintenance, transferredAvionics)
           : d.avionicsMaintenance;
+      const nextTargetAvionicsColors =
+        Object.keys(transferredAvionicsColors).length > 0
+          ? {
+              ...cloneAvionicsAircraftColors(d.avionicsAircraftColors),
+              ...transferredAvionicsColors,
+            }
+          : d.avionicsAircraftColors;
       const nextTargetHiddenAvionics =
         transferredAvionicsCount > 0
           ? sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).filter(
@@ -626,6 +705,7 @@ export function moveFlightBetweenDays(
         ...d,
         flights: updatedFlights,
         avionicsMaintenance: nextTargetAvionicsMaint,
+        avionicsAircraftColors: nextTargetAvionicsColors,
         hiddenAvionicsAircraft: nextTargetHiddenAvionics,
       };
       const archivedTarget = buildArchiveEntryFromDay(updatedTargetDay, now);
@@ -649,6 +729,13 @@ export function moveFlightBetweenDays(
             transferredAvionics
           )
         : existingEntry?.avionicsMaintenance;
+    const nextTargetAvionicsColors =
+      Object.keys(transferredAvionicsColors).length > 0
+        ? {
+            ...cloneAvionicsAircraftColors(existingEntry?.avionicsAircraftColors),
+            ...transferredAvionicsColors,
+          }
+        : existingEntry?.avionicsAircraftColors;
     const nextTargetHiddenAvionics =
       transferredAvionicsCount > 0
         ? sanitizeHiddenAvionicsAircraft(existingEntry?.hiddenAvionicsAircraft).filter(
@@ -666,7 +753,9 @@ export function moveFlightBetweenDays(
         maintenanceNotes: existingEntry?.maintenanceNotes,
         hiddenMaintenanceAircraft: existingEntry?.hiddenMaintenanceAircraft,
         avionicsShifts: existingEntry?.avionicsShifts,
+        avionicsShiftColors: existingEntry?.avionicsShiftColors,
         avionicsMaintenance: nextTargetAvionicsMaint,
+        avionicsAircraftColors: nextTargetAvionicsColors,
         hiddenAvionicsAircraft: nextTargetHiddenAvionics,
       },
       now

@@ -3,7 +3,13 @@ import {
   compareAircraftNumbers,
   sanitizeHiddenMaintenanceAircraft,
 } from './maintenance';
-import type { AvionicsMaintenanceMap, ScheduleDay } from './types';
+import { sanitizeHighlightColor } from './highlightColors';
+import type {
+  AvionicsAircraftColorsMap,
+  AvionicsMaintenanceMap,
+  HighlightColor,
+  ScheduleDay,
+} from './types';
 
 export const DEFAULT_AVIONICS_SHIFT_COUNT = 2;
 export const MAX_AVIONICS_SHIFT_COUNT = 10;
@@ -132,13 +138,6 @@ export interface ColoredSpSegment {
   isReservePrefix?: boolean;
 }
 
-/**
- * Splits any SP header string (single aircraft, primary + reserve, or multi-aircraft formation
- * like "012, 015, 020 / Z 027, 014", "012.015", "Z0218") into styled segments so that ONLY
- * active aircraft digits receive their assigned color from `colorMap`, while closed/uncolored
- * aircraft stay native white, separators ("/", ",", ".", "+") stay muted, and the "Z" reserve
- * prefix stays neutral.
- */
 export function tokenizeSpDisplayForColors(
   text: string,
   colorMap?: AircraftColorMap | null
@@ -227,13 +226,34 @@ export function sanitizeAvionicsShifts(raw: unknown): string[] {
   return lastNonEmpty >= 0 ? mapped.slice(0, lastNonEmpty + 1) : [];
 }
 
-/**
- * Clones avionics shift slots for live editing, preserving trailing empty slots and
- * in-progress whitespace so typing never jumps.
- */
 export function cloneAvionicsShifts(raw?: string[]): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, MAX_AVIONICS_SHIFT_COUNT).map((item) => String(item ?? ''));
+}
+
+export function sanitizeAvionicsShiftColors(raw: unknown): HighlightColor[] {
+  if (!Array.isArray(raw)) return [];
+  const mapped = raw
+    .slice(0, MAX_AVIONICS_SHIFT_COUNT)
+    .map((item) => sanitizeHighlightColor(item));
+  let lastNonEmpty = -1;
+  for (let i = mapped.length - 1; i >= 0; i--) {
+    if (mapped[i].length > 0) {
+      lastNonEmpty = i;
+      break;
+    }
+  }
+  return lastNonEmpty >= 0 ? mapped.slice(0, lastNonEmpty + 1) : [];
+}
+
+export function cloneAvionicsShiftColors(raw?: HighlightColor[]): HighlightColor[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_AVIONICS_SHIFT_COUNT).map((item) => sanitizeHighlightColor(item));
+}
+
+export function removeAvionicsShiftColorAt(colors: HighlightColor[], index: number): HighlightColor[] {
+  if (index < 1 || index >= colors.length) return [...colors];
+  return colors.filter((_, idx) => idx !== index);
 }
 
 export function hasAvionicsShiftsContent(shifts?: string[] | null): boolean {
@@ -241,10 +261,6 @@ export function hasAvionicsShiftsContent(shifts?: string[] | null): boolean {
   return shifts.some((item) => String(item ?? '').trim().length > 0);
 }
 
-/**
- * Checks whether a single shift input contains ANY character (even 1 letter, digit, or symbol)
- * to gate destructive removal behind a confirmation modal.
- */
 export function hasAvionicsShiftSlotRawContent(value?: string | null): boolean {
   return String(value ?? '').length > 0;
 }
@@ -281,6 +297,28 @@ export function cloneAvionicsMaintenance(raw?: AvionicsMaintenanceMap): Avionics
   return result;
 }
 
+export function sanitizeAvionicsAircraftColors(raw: unknown): AvionicsAircraftColorsMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: AvionicsAircraftColorsMap = {};
+  for (const [rawKey, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanedKey = String(rawKey ?? '')
+      .trim()
+      .replace(/^z\s*/i, '')
+      .trim();
+    if (!cleanedKey) continue;
+    const color = sanitizeHighlightColor(rawVal);
+    if (!color) continue;
+    result[cleanedKey] = color;
+  }
+  return result;
+}
+
+export function cloneAvionicsAircraftColors(
+  raw?: AvionicsAircraftColorsMap
+): AvionicsAircraftColorsMap {
+  return sanitizeAvionicsAircraftColors(raw);
+}
+
 export function sanitizeHiddenAvionicsAircraft(raw: unknown): string[] {
   return sanitizeHiddenMaintenanceAircraft(raw);
 }
@@ -297,11 +335,13 @@ export interface AvionicsShiftRenderItem {
   shiftIndex: number; // 1-based
   roman: string;
   names: string;
+  color: HighlightColor;
 }
 
 export interface AvionicsAircraftRenderItem {
   spPrefix: string;
   text: string;
+  color: HighlightColor;
 }
 
 export interface AvionicsDaySection {
@@ -311,9 +351,10 @@ export interface AvionicsDaySection {
 }
 
 export function collectAvionicsShiftsForDay(
-  day: Pick<ScheduleDay, 'avionicsShifts'>
+  day: Pick<ScheduleDay, 'avionicsShifts' | 'avionicsShiftColors'>
 ): AvionicsShiftRenderItem[] {
   if (!Array.isArray(day.avionicsShifts)) return [];
+  const shiftColors = Array.isArray(day.avionicsShiftColors) ? day.avionicsShiftColors : [];
   const items: AvionicsShiftRenderItem[] = [];
   day.avionicsShifts.forEach((raw, idx) => {
     const names = String(raw ?? '').trim();
@@ -322,6 +363,7 @@ export function collectAvionicsShiftsForDay(
       shiftIndex: idx + 1,
       roman: toAvionicsShiftRoman(idx + 1),
       names,
+      color: sanitizeHighlightColor(shiftColors[idx]),
     });
   });
   return items;
@@ -330,12 +372,13 @@ export function collectAvionicsShiftsForDay(
 export function collectAvionicsRowsForDay(day: ScheduleDay): AvionicsAircraftRenderItem[] {
   const rows: AvionicsAircraftRenderItem[] = [];
   const map = day.avionicsMaintenance || {};
+  const colorsMap = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
   const hiddenSet = new Set(sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft));
 
   for (const spNum of collectScheduledAircraftForDay(day)) {
     if (hiddenSet.has(spNum)) continue;
     const text = String(map[spNum] ?? '').trim();
-    rows.push({ spPrefix: spNum, text });
+    rows.push({ spPrefix: spNum, text, color: colorsMap[spNum] || '' });
   }
   return rows;
 }
@@ -358,3 +401,4 @@ export function hasAnyVisibleAvionics(days: ScheduleDay[]): boolean {
       collectAvionicsShiftsForDay(day).length > 0 || collectAvionicsRowsForDay(day).length > 0
   );
 }
+

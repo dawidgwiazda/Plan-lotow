@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Minus, Plus, User, Wrench, X } from 'lucide-react';
+import { ChevronDown, Minus, Palette, Plus, User, Wrench, X } from 'lucide-react';
 import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { ConfirmModal } from './ConfirmModal';
@@ -8,42 +8,54 @@ import {
   MAX_AVIONICS_SHIFT_COUNT,
   collectAvionicsRowsForDay,
   collectAvionicsShiftsForDay,
-  getAircraftColorMapForDay,
   hasAvionicsShiftSlotRawContent,
+  sanitizeAvionicsAircraftColors,
+  sanitizeAvionicsShiftColors,
   sanitizeHiddenAvionicsAircraft,
   toAvionicsShiftRoman,
-  type AircraftColorMap,
 } from '../lib/avionics';
+import { getHighlightVisuals } from '../lib/highlightColors';
 import { collectScheduledAircraftForDay } from '../lib/maintenance';
 import { formatDayHeaderLabel, getAutoDayColor } from '../lib/schedule';
-import type { ScheduleDay } from '../lib/types';
+import { MULTI_HIGHLIGHT_COLORS, type HighlightColor, type ScheduleDay } from '../lib/types';
 
 interface AvionicsMaintenancePanelProps {
   days: ScheduleDay[];
-  aircraftColorMap: AircraftColorMap | null;
+  multiColorMode: boolean;
   onUpdateAvionicsShift: (dayId: string, index: number, value: string) => void;
+  onUpdateAvionicsShiftColor: (dayId: string, index: number, color: HighlightColor) => void;
   onRemoveAvionicsShift: (dayId: string, index: number) => void;
   onUpdateAvionicsAircraft: (dayId: string, sp: string, value: string) => void;
+  onUpdateAvionicsAircraftColor: (dayId: string, sp: string, color: HighlightColor) => void;
   onDismissAvionicsAircraft: (dayId: string, sp: string) => void;
   onRestoreAvionicsAircraft: (dayId: string, sp: string) => void;
 }
 
 export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> = ({
   days,
-  aircraftColorMap,
+  multiColorMode,
   onUpdateAvionicsShift,
+  onUpdateAvionicsShiftColor,
   onRemoveAvionicsShift,
   onUpdateAvionicsAircraft,
+  onUpdateAvionicsAircraftColor,
   onDismissAvionicsAircraft,
   onRestoreAvionicsAircraft,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [shiftRowCountByDay, setShiftRowCountByDay] = useState<Record<string, number>>({});
+  const [openColorPickerKey, setOpenColorPickerKey] = useState<string | null>(null);
   const [pendingRemoveShift, setPendingRemoveShift] = useState<{
     dayId: string;
     index: number;
     roman: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!multiColorMode) {
+      setOpenColorPickerKey(null);
+    }
+  }, [multiColorMode]);
 
   useEffect(() => {
     if (!pendingRemoveShift) return;
@@ -64,12 +76,79 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
   );
 
   const executeRemoveShift = (dayId: string, index: number, currentCount: number) => {
+    setOpenColorPickerKey((prev) =>
+      prev && prev.startsWith(`shift-${dayId}-`) ? null : prev
+    );
     onRemoveAvionicsShift(dayId, index);
     setShiftRowCountByDay((prev) => ({
       ...prev,
       [dayId]: Math.max(1, currentCount - 1),
     }));
   };
+
+  const renderInlineColorBar = (
+    activeColor: HighlightColor,
+    testIdPrefix: string,
+    targetLabel: string,
+    onSelect: (color: HighlightColor) => void
+  ) => (
+    <div
+      data-testid={`${testIdPrefix}-color-bar`}
+      className="flex flex-wrap items-center gap-1.5 pt-1.5 mt-1.5 border-t border-teal-500/20"
+    >
+      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+        Kolor:
+      </span>
+      <button
+        type="button"
+        data-testid={`${testIdPrefix}-color-none`}
+        aria-label={`Usuń kolor — ${targetLabel}`}
+        onClick={() => {
+          onSelect('');
+          setOpenColorPickerKey(null);
+        }}
+        className={`h-7 px-2 rounded-lg text-[11px] font-bold border transition active:scale-95 ${
+          activeColor === ''
+            ? 'bg-slate-700/90 border-slate-300 text-white'
+            : 'bg-[#08101C] border-slate-700 text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        Brak
+      </button>
+      {MULTI_HIGHLIGHT_COLORS.filter((s) => s.hex !== '').map((swatch) => {
+        const selected = activeColor === swatch.hex;
+        return (
+          <button
+            key={swatch.hex}
+            type="button"
+            data-testid={`${testIdPrefix}-color-${swatch.hex.slice(1).toLowerCase()}`}
+            title={swatch.label}
+            aria-label={`${swatch.label} — ${targetLabel}`}
+            aria-pressed={selected}
+            onClick={() => {
+              onSelect(selected ? '' : swatch.hex);
+              setOpenColorPickerKey(null);
+            }}
+            className={`w-7 h-7 rounded-lg border flex items-center justify-center transition active:scale-90 ${
+              selected
+                ? 'border-white scale-105 shadow-sm'
+                : 'border-slate-700/90 bg-[#08101C] hover:border-slate-500'
+            }`}
+            style={
+              selected
+                ? { backgroundColor: `${swatch.hex}33`, borderColor: swatch.hex }
+                : undefined
+            }
+          >
+            <span
+              className="w-3.5 h-3.5 rounded-full shadow-sm"
+              style={{ backgroundColor: swatch.hex }}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
@@ -109,6 +188,7 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
               const dayAccent = getAutoDayColor(dIdx, totalDays);
               const dayTitleShort = formatDayHeaderLabel(day.date);
               const rawShifts = day.avionicsShifts || [];
+              const rawShiftColors = sanitizeAvionicsShiftColors(day.avionicsShiftColors);
               const storedCount = rawShifts.length;
               const explicitCount = shiftRowCountByDay[day.id];
               const visibleShiftCount = Math.min(
@@ -125,7 +205,7 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
               const visibleAircraft = scheduledAircraft.filter((sp) => !hiddenSet.has(sp));
               const dismissedAircraft = scheduledAircraft.filter((sp) => hiddenSet.has(sp));
               const avionicsMap = day.avionicsMaintenance || {};
-              const dayColorMap = getAircraftColorMapForDay(day, aircraftColorMap);
+              const aircraftColorsMap = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
 
               return (
                 <div
@@ -155,6 +235,12 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                       const roman = toAvionicsShiftRoman(sIdx + 1);
                       const shiftVal = rawShifts[sIdx] ?? '';
                       const hasVal = shiftVal.trim().length > 0;
+                      const shiftColor: HighlightColor = multiColorMode
+                        ? rawShiftColors[sIdx] ?? ''
+                        : '';
+                      const shiftVis = getHighlightVisuals(shiftColor);
+                      const pickerKey = `shift-${day.id}-${sIdx}`;
+                      const isPickerOpen = multiColorMode && openColorPickerKey === pickerKey;
                       const canRemove = sIdx >= 1;
                       const isLastRow = sIdx === visibleShiftCount - 1;
                       const canAddMore = isLastRow && visibleShiftCount < MAX_AVIONICS_SHIFT_COUNT;
@@ -164,39 +250,107 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                         <div
                           key={`avionics-shift-${day.id}-${sIdx}`}
                           data-testid={`avionics-shift-row-${sIdx + 1}`}
-                          className={`rounded-xl border px-2 py-1.5 flex items-center gap-1.5 transition ${
-                            hasVal
-                              ? 'bg-[#102433] border-teal-400/50'
-                              : 'bg-[#0D1A26] border-teal-500/25'
+                          data-shift-color={shiftColor}
+                          style={
+                            shiftVis
+                              ? {
+                                  backgroundColor: shiftVis.softRowBg,
+                                  borderColor: shiftVis.softRowBorder,
+                                }
+                              : undefined
+                          }
+                          className={`rounded-xl border px-2 py-1.5 transition ${
+                            shiftVis
+                              ? ''
+                              : hasVal
+                                ? 'bg-[#102433] border-teal-400/50'
+                                : 'bg-[#0D1A26] border-teal-500/25'
                           }`}
                         >
-                          <div className="w-[50px] shrink-0 inline-flex items-center justify-center">
-                            <span
-                              data-testid={`avionics-shift-roman-${sIdx + 1}`}
-                              className="font-serif text-[14px] font-extrabold tracking-wide text-teal-200 leading-none select-none"
-                            >
-                              {roman}
-                            </span>
-                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <div className="w-[46px] shrink-0 inline-flex items-center justify-center">
+                              <span
+                                data-testid={`avionics-shift-roman-${sIdx + 1}`}
+                                style={shiftVis ? { color: shiftVis.text } : undefined}
+                                className={`font-serif text-[14px] font-extrabold tracking-wide leading-none select-none ${
+                                  shiftVis ? '' : 'text-teal-200'
+                                }`}
+                              >
+                                {roman}
+                              </span>
+                            </div>
 
-                          <div className="relative flex-1 min-w-0">
-                            <User
-                              aria-hidden="true"
-                              className="w-3.5 h-3.5 text-slate-400/80 absolute left-2 top-[10px] pointer-events-none"
-                            />
-                            <AutoResizeTextarea
-                              id={`avionics-shift-${day.id}-${sIdx + 1}`}
-                              minHeightPx={34}
-                              aria-label={`Obsługa Awionika zmiana ${roman}`}
-                              value={shiftVal}
-                              onChange={(e) => onUpdateAvionicsShift(day.id, sIdx, e.target.value)}
-                              placeholder="Nazwiska..."
-                              className="bg-[#070E18] border border-teal-400/35 rounded-lg pl-7 pr-2 py-1.5 text-[13px] leading-[1.35] text-teal-50 placeholder-slate-400/80 focus:outline-none focus:border-teal-400"
-                            />
-                          </div>
+                            <div className="relative flex-1 min-w-0">
+                              <User
+                                aria-hidden="true"
+                                style={shiftVis ? { color: shiftVis.text } : undefined}
+                                className={`w-3.5 h-3.5 absolute left-2 top-[10px] pointer-events-none ${
+                                  shiftVis ? '' : 'text-slate-400/80'
+                                }`}
+                              />
+                              <AutoResizeTextarea
+                                id={`avionics-shift-${day.id}-${sIdx + 1}`}
+                                minHeightPx={34}
+                                aria-label={`Obsługa Awionika zmiana ${roman}`}
+                                value={shiftVal}
+                                onChange={(e) => onUpdateAvionicsShift(day.id, sIdx, e.target.value)}
+                                placeholder="Nazwiska..."
+                                style={
+                                  shiftVis
+                                    ? {
+                                        color: shiftVis.text,
+                                        borderColor: shiftVis.softRowBorder,
+                                      }
+                                    : undefined
+                                }
+                                className={`bg-[#070E18] border rounded-lg pl-7 pr-2 py-1.5 text-[13px] font-semibold leading-[1.35] placeholder-slate-400/80 focus:outline-none ${
+                                  shiftVis
+                                    ? ''
+                                    : 'border-teal-400/35 text-teal-50 focus:border-teal-400'
+                                }`}
+                              />
+                            </div>
 
-                          {(canRemove || canAddMore) && (
                             <div className="flex items-center gap-1 shrink-0">
+                              {multiColorMode && (
+                                <button
+                                  type="button"
+                                  data-testid={`avionics-shift-color-btn-${sIdx + 1}`}
+                                  title={`Wyróżnij zmianę ${roman} kolorem`}
+                                  aria-label={`Wybierz kolor dla zmiany ${roman}`}
+                                  aria-expanded={isPickerOpen}
+                                  onClick={() =>
+                                    setOpenColorPickerKey((prev) =>
+                                      prev === pickerKey ? null : pickerKey
+                                    )
+                                  }
+                                  style={
+                                    shiftVis
+                                      ? {
+                                          backgroundColor: `${shiftVis.hex}2b`,
+                                          borderColor: shiftVis.hex,
+                                        }
+                                      : undefined
+                                  }
+                                  className={`w-6 h-6 rounded-full border flex items-center justify-center active:scale-90 transition shrink-0 ${
+                                    shiftVis
+                                      ? ''
+                                      : isPickerOpen
+                                        ? 'bg-teal-900/75 border-teal-300 text-teal-200'
+                                        : 'bg-[#07111D] border-teal-500/45 text-teal-300/80 hover:border-teal-400'
+                                  }`}
+                                >
+                                  {shiftVis ? (
+                                    <span
+                                      className="w-3 h-3 rounded-full"
+                                      style={{ backgroundColor: shiftVis.hex }}
+                                    />
+                                  ) : (
+                                    <Palette className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              )}
+
                               {canRemove && (
                                 <button
                                   type="button"
@@ -241,7 +395,15 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                                 </button>
                               )}
                             </div>
-                          )}
+                          </div>
+
+                          {isPickerOpen &&
+                            renderInlineColorBar(
+                              shiftColor,
+                              `avionics-shift-${sIdx + 1}`,
+                              `zmiana ${roman}`,
+                              (col) => onUpdateAvionicsShiftColor(day.id, sIdx, col)
+                            )}
                         </div>
                       );
                     })}
@@ -254,60 +416,138 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                         {visibleAircraft.map((spNum) => {
                           const descVal = avionicsMap[spNum] ?? '';
                           const hasDesc = descVal.trim().length > 0;
-                          const colorStyle = dayColorMap?.get(spNum) ?? null;
+                          const rowColor: HighlightColor = multiColorMode
+                            ? aircraftColorsMap[spNum] ?? ''
+                            : '';
+                          const rowVis = getHighlightVisuals(rowColor);
+                          const pickerKey = `sp-${day.id}-${spNum}`;
+                          const isPickerOpen = multiColorMode && openColorPickerKey === pickerKey;
 
                           return (
                             <div
                               key={`avionics-sp-${day.id}-${spNum}`}
                               data-testid={`avionics-aircraft-${spNum}`}
-                              data-aircraft-color={colorStyle?.hex || ''}
-                              className={`rounded-xl border px-2 py-1.5 flex items-center gap-1.5 transition ${
-                                hasDesc
-                                  ? 'bg-[#102433] border-teal-400/50'
-                                  : 'bg-[#0D1A26] border-teal-500/25'
+                              data-aircraft-color={rowColor}
+                              style={
+                                rowVis
+                                  ? {
+                                      backgroundColor: rowVis.softRowBg,
+                                      borderColor: rowVis.softRowBorder,
+                                    }
+                                  : undefined
+                              }
+                              className={`rounded-xl border px-2 py-1.5 transition ${
+                                rowVis
+                                  ? ''
+                                  : hasDesc
+                                    ? 'bg-[#102433] border-teal-400/50'
+                                    : 'bg-[#0D1A26] border-teal-500/25'
                               }`}
                             >
-                              <div className="w-[50px] shrink-0 inline-flex items-center gap-1">
-                                <AirplaneIcon
-                                  className="w-3.5 h-3.5 shrink-0 rotate-45 text-teal-300"
-                                />
-                                <span
-                                  data-testid="avionics-aircraft-number"
-                                  style={colorStyle ? { color: colorStyle.hex } : undefined}
-                                  className={`text-[12.5px] font-extrabold tabular-nums tracking-tight leading-none truncate ${
-                                    colorStyle ? '' : 'text-teal-100'
-                                  }`}
-                                >
-                                  {spNum}
-                                </span>
+                              <div className="flex items-center gap-1.5">
+                                <div className="w-[46px] shrink-0 inline-flex items-center gap-1">
+                                  <AirplaneIcon
+                                    style={rowVis ? { color: rowVis.hex } : undefined}
+                                    className={`w-3.5 h-3.5 shrink-0 rotate-45 ${
+                                      rowVis ? '' : 'text-teal-300'
+                                    }`}
+                                  />
+                                  <span
+                                    data-testid="avionics-aircraft-number"
+                                    style={rowVis ? { color: rowVis.text } : undefined}
+                                    className={`text-[12.5px] font-extrabold tabular-nums tracking-tight leading-none truncate ${
+                                      rowVis ? '' : 'text-teal-100'
+                                    }`}
+                                  >
+                                    {spNum}
+                                  </span>
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                  <AutoResizeTextarea
+                                    id={`avionics-desc-${day.id}-${spNum}`}
+                                    minHeightPx={34}
+                                    aria-label={`Opis prac awioniki dla SP ${spNum}`}
+                                    value={descVal}
+                                    onChange={(e) =>
+                                      onUpdateAvionicsAircraft(day.id, spNum, e.target.value)
+                                    }
+                                    placeholder="Opis prac awioniki na samolocie..."
+                                    style={
+                                      rowVis
+                                        ? {
+                                            color: rowVis.text,
+                                            borderColor: rowVis.softRowBorder,
+                                          }
+                                        : undefined
+                                    }
+                                    className={`bg-[#070E18] border rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold leading-[1.35] placeholder-slate-400/80 focus:outline-none ${
+                                      rowVis
+                                        ? ''
+                                        : 'border-teal-400/35 focus:border-teal-400 text-teal-50'
+                                    }`}
+                                  />
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {multiColorMode && (
+                                    <button
+                                      type="button"
+                                      data-testid={`avionics-aircraft-color-btn-${spNum}`}
+                                      title={`Wyróżnij SP ${spNum} kolorem`}
+                                      aria-label={`Wybierz kolor dla SP ${spNum}`}
+                                      aria-expanded={isPickerOpen}
+                                      onClick={() =>
+                                        setOpenColorPickerKey((prev) =>
+                                          prev === pickerKey ? null : pickerKey
+                                        )
+                                      }
+                                      style={
+                                        rowVis
+                                          ? {
+                                              backgroundColor: `${rowVis.hex}2b`,
+                                              borderColor: rowVis.hex,
+                                            }
+                                          : undefined
+                                      }
+                                      className={`w-6 h-6 rounded-full border flex items-center justify-center active:scale-90 transition shrink-0 ${
+                                        rowVis
+                                          ? ''
+                                          : isPickerOpen
+                                            ? 'bg-teal-900/75 border-teal-300 text-teal-200'
+                                            : 'bg-[#07111D] border-teal-500/45 text-teal-300/80 hover:border-teal-400'
+                                      }`}
+                                    >
+                                      {rowVis ? (
+                                        <span
+                                          className="w-3 h-3 rounded-full"
+                                          style={{ backgroundColor: rowVis.hex }}
+                                        />
+                                      ) : (
+                                        <Palette className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    title={`Usuń ${spNum} z listy obsługi awioniki`}
+                                    aria-label={`Usuń samolot ${spNum} z listy obsługi awioniki`}
+                                    onClick={() => onDismissAvionicsAircraft(day.id, spNum)}
+                                    className="w-6 h-6 rounded-full bg-teal-900/55 hover:bg-teal-800/75 active:scale-90 border border-teal-500/45 hover:border-teal-400/75 text-teal-300/90 hover:text-white flex items-center justify-center shadow-sm shadow-teal-950/50 transition shrink-0"
+                                  >
+                                    <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  </button>
+                                </div>
                               </div>
 
-                              <div className="flex-1 min-w-0">
-                                <AutoResizeTextarea
-                                  id={`avionics-desc-${day.id}-${spNum}`}
-                                  minHeightPx={34}
-                                  aria-label={`Opis prac awioniki dla SP ${spNum}`}
-                                  value={descVal}
-                                  onChange={(e) =>
-                                    onUpdateAvionicsAircraft(day.id, spNum, e.target.value)
-                                  }
-                                  placeholder="Opis prac awioniki na samolocie..."
-                                  style={colorStyle ? { color: colorStyle.hex } : undefined}
-                                  className={`bg-[#070E18] border border-teal-400/35 focus:border-teal-400 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold leading-[1.35] placeholder-slate-400/80 focus:outline-none ${
-                                    colorStyle ? '' : 'text-teal-50'
-                                  }`}
-                                />
-                              </div>
-
-                              <button
-                                type="button"
-                                title={`Usuń ${spNum} z listy obsługi awioniki`}
-                                aria-label={`Usuń samolot ${spNum} z listy obsługi awioniki`}
-                                onClick={() => onDismissAvionicsAircraft(day.id, spNum)}
-                                className="w-6 h-6 rounded-full bg-teal-900/55 hover:bg-teal-800/75 active:scale-90 border border-teal-500/45 hover:border-teal-400/75 text-teal-300/90 hover:text-white flex items-center justify-center shadow-sm shadow-teal-950/50 transition shrink-0"
-                              >
-                                <X className="w-3.5 h-3.5 stroke-[2.5]" />
-                              </button>
+                              {isPickerOpen &&
+                                renderInlineColorBar(
+                                  rowColor,
+                                  `avionics-aircraft-${spNum}`,
+                                  `SP ${spNum}`,
+                                  (col) => onUpdateAvionicsAircraftColor(day.id, spNum, col)
+                                )}
                             </div>
                           );
                         })}

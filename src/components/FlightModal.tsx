@@ -1,8 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Clock } from 'lucide-react';
+import { ChevronDown, Clock, Plus, X } from 'lucide-react';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { CompactClockPicker } from './CompactClockPicker';
+import { ConfirmModal } from './ConfirmModal';
 import { FlightDirectionIcon } from './FlightDirectionIcon';
+import {
+  getHighlightVisuals,
+  isClassicHighlightColor,
+  resolveFieldHighlightColor,
+  sanitizeFlightInfoSections,
+  sanitizeHighlightColor,
+} from '../lib/highlightColors';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import {
   cleanBackupSp,
@@ -14,8 +22,12 @@ import {
   AIRCRAFT_LIST,
   HIGHLIGHT_COLORS,
   HIGHLIGHT_TARGETS,
+  MAX_FLIGHT_INFO_SECTIONS,
+  MULTI_HIGHLIGHT_COLORS,
   type Flight,
+  type FlightInfoSection,
   type HighlightColor,
+  type HighlightTargetColors,
   type HighlightTargetKey,
   type HighlightTargets,
   type ScheduleDay,
@@ -26,10 +38,17 @@ interface FlightModalProps {
   days: ScheduleDay[];
   initialDayId: string;
   editingFlight: Flight | null;
+  avionicsMode?: boolean;
+  multiColorMode?: boolean;
   onClose: () => void;
   onSave: (targetDayId: string, flight: Flight, originalDayId: string | null) => void;
   onDelete: (dayId: string, flightId: string) => void;
   onValidationError: (msg: string) => void;
+}
+
+interface EditableInfoSection {
+  text: string;
+  color: HighlightColor;
 }
 
 const AIRCRAFT_SET = new Set<string>(AIRCRAFT_LIST);
@@ -39,11 +58,14 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   days,
   initialDayId,
   editingFlight,
+  avionicsMode = false,
+  multiColorMode = false,
   onClose,
   onSave,
   onDelete,
   onValidationError,
 }) => {
+  const effectiveMultiColor = Boolean(avionicsMode && multiColorMode);
   const [targetDayId, setTargetDayId] = useState(initialDayId);
   const [spSelect, setSpSelect] = useState('');
   const [spCustom, setSpCustom] = useState('');
@@ -54,10 +76,16 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   const [crew, setCrew] = useState('');
   const [route, setRoute] = useState('');
   const [task, setTask] = useState('');
+  const [infoSections, setInfoSections] = useState<EditableInfoSection[]>([
+    { text: '', color: '' },
+  ]);
+  const [pendingRemoveInfoIdx, setPendingRemoveInfoIdx] = useState<number | null>(null);
   const [hlColor, setHlColor] = useState<HighlightColor>('');
   const [hlTargets, setHlTargets] = useState<HighlightTargets>(
     emptyHighlightTargets({ card: true, sp: true })
   );
+  const [activeBrush, setActiveBrush] = useState<HighlightColor>('#F59E0B');
+  const [hlTargetColors, setHlTargetColors] = useState<HighlightTargetColors>({});
   const [clockField, setClockField] = useState<'start' | 'end' | null>(null);
   const [manualField, setManualField] = useState<'start' | 'end' | null>(null);
   const [highlightOpen, setHighlightOpen] = useState(false);
@@ -98,19 +126,49 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     setCrew(editingFlight?.crew || '');
     setRoute(editingFlight?.route || '');
     setTask(editingFlight?.task || '');
-    setHlColor(editingFlight?.highlightColor || '');
+
+    const storedSections = sanitizeFlightInfoSections(editingFlight?.infoSections);
+    if (storedSections.length > 0) {
+      setInfoSections(
+        storedSections.map((sec) => ({
+          text: sec.text,
+          color: sanitizeHighlightColor(sec.color),
+        }))
+      );
+    } else {
+      const initialTaskColor = editingFlight
+        ? resolveFieldHighlightColor(editingFlight, 'task', effectiveMultiColor)
+        : '';
+      setInfoSections([{ text: editingFlight?.task || '', color: initialTaskColor }]);
+    }
+    setPendingRemoveInfoIdx(null);
+
+    const classicColor = sanitizeHighlightColor(editingFlight?.highlightColor);
+    setHlColor(isClassicHighlightColor(classicColor) ? classicColor : '');
     setHlTargets(
       editingFlight?.highlightTargets
         ? emptyHighlightTargets(editingFlight.highlightTargets)
         : emptyHighlightTargets({ card: true, sp: true })
     );
+
+    const initialTargetColors: HighlightTargetColors = {};
+    if (editingFlight) {
+      for (const item of HIGHLIGHT_TARGETS) {
+        const resolved = resolveFieldHighlightColor(editingFlight, item.key, true);
+        if (resolved) initialTargetColors[item.key] = resolved;
+      }
+    }
+    setHlTargetColors(initialTargetColors);
+    const firstActive = Object.values(initialTargetColors).find(Boolean) || '#F59E0B';
+    setActiveBrush(firstActive);
+
     setClockField(null);
     setManualField(null);
     setHighlightOpen(false);
     submittingRef.current = false;
     // Intentionally exclude `days` so external re-renders never wipe unsaved modal edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, initialDayId, editingFlight]);
+  }, [isOpen, initialDayId, editingFlight, avionicsMode, multiColorMode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -131,13 +189,75 @@ export const FlightModal: React.FC<FlightModalProps> = ({
     setHlTargets((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleApplyMultiColorTarget = (key: HighlightTargetKey) => {
+    setHlTargetColors((prev) => {
+      const next: HighlightTargetColors = { ...prev };
+      if (!activeBrush || next[key] === activeBrush) {
+        delete next[key];
+      } else {
+        next[key] = activeBrush;
+      }
+      if (key === 'task' && infoSections.length === 1) {
+        const newColor = next.task || '';
+        setInfoSections((secs) =>
+          secs.length === 1 ? [{ ...secs[0], color: newColor }] : secs
+        );
+      }
+      return next;
+    });
+  };
+
+  const handleUpdateInfoSectionText = (idx: number, text: string) => {
+    setInfoSections((prev) => prev.map((sec, i) => (i === idx ? { ...sec, text } : sec)));
+  };
+
+  const handleUpdateInfoSectionColor = (idx: number, color: HighlightColor) => {
+    setInfoSections((prev) => prev.map((sec, i) => (i === idx ? { ...sec, color } : sec)));
+    if (idx === 0 && infoSections.length === 1) {
+      setHlTargetColors((prev) => {
+        const next: HighlightTargetColors = { ...prev };
+        if (color) next.task = color;
+        else delete next.task;
+        return next;
+      });
+    }
+  };
+
+  const handleAddInfoSection = () => {
+    if (infoSections.length >= MAX_FLIGHT_INFO_SECTIONS) return;
+    setInfoSections((prev) => [...prev, { text: '', color: '' }]);
+  };
+
+  const handleRequestRemoveInfoSection = (idx: number) => {
+    if (idx === 0 || idx >= infoSections.length) return;
+    if ((infoSections[idx]?.text || '').trim().length > 0) {
+      setPendingRemoveInfoIdx(idx);
+      return;
+    }
+    setInfoSections((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (submittingRef.current) return;
     const sp = (spSelect === '__custom__' ? spCustom : spSelect).trim();
     const reserveSp = cleanBackupSp(resSelect === '__custom__' ? resCustom : resSelect);
     const trimmedRoute = route.trim();
-    const trimmedTask = task.trim();
+
+    let cleanInfoSections: FlightInfoSection[] = [];
+    let trimmedTask = '';
+    if (avionicsMode) {
+      cleanInfoSections = infoSections
+        .map((sec): FlightInfoSection | null => {
+          const t = sec.text.trim();
+          const c = effectiveMultiColor ? sanitizeHighlightColor(sec.color) : '';
+          return t ? (c ? { text: t, color: c } : { text: t }) : null;
+        })
+        .filter((item): item is FlightInfoSection => item !== null);
+      trimmedTask = cleanInfoSections.map((s) => s.text).join('\n');
+    } else {
+      trimmedTask = task.trim();
+    }
 
     if (!sp && !trimmedRoute && !trimmedTask) {
       onValidationError('Wpisz przynajmniej numer SP, trasę lub dodatkowe info.');
@@ -148,6 +268,38 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       days.some((d) => d.id === targetDayId) ? targetDayId : (days[0]?.id ?? '');
     if (!resolvedDayId) return;
 
+    let finalHighlightColor: HighlightColor = hlColor;
+    let finalTargets: HighlightTargets = hlColor
+      ? emptyHighlightTargets(hlTargets)
+      : emptyHighlightTargets();
+    let finalTargetColors: HighlightTargetColors | undefined;
+
+    if (effectiveMultiColor) {
+      const cleanedMap: HighlightTargetColors = {};
+      for (const item of HIGHLIGHT_TARGETS) {
+        if (item.key === 'task' && cleanInfoSections.length > 1) continue;
+        const col = sanitizeHighlightColor(hlTargetColors[item.key]);
+        if (col) cleanedMap[item.key] = col;
+      }
+      if (cleanInfoSections.length === 1 && cleanInfoSections[0].color) {
+        cleanedMap.task = cleanInfoSections[0].color;
+      }
+      finalTargetColors = Object.keys(cleanedMap).length > 0 ? cleanedMap : undefined;
+
+      const syncedTargets = emptyHighlightTargets();
+      for (const item of HIGHLIGHT_TARGETS) {
+        syncedTargets[item.key] = Boolean(cleanedMap[item.key]);
+      }
+      finalTargets = syncedTargets;
+
+      const allColors = [
+        ...Object.values(cleanedMap).filter(Boolean),
+        ...cleanInfoSections.map((s) => s.color || '').filter(Boolean),
+      ] as HighlightColor[];
+      const preferredClassic = allColors.find((c) => isClassicHighlightColor(c) && c !== '');
+      finalHighlightColor = preferredClassic || allColors[0] || '';
+    }
+
     submittingRef.current = true;
     const flightObj: Flight = {
       id: editingFlight?.id || createUniqueId('fl'),
@@ -157,13 +309,30 @@ export const FlightModal: React.FC<FlightModalProps> = ({
       endTime: endTime.trim(),
       route: trimmedRoute,
       task: trimmedTask,
+      ...(avionicsMode && cleanInfoSections.length > 0
+        ? { infoSections: cleanInfoSections }
+        : editingFlight?.infoSections && !avionicsMode
+          ? { infoSections: undefined }
+          : {}),
       crew: crew.trim(),
-      highlightColor: hlColor,
-      highlightTargets: hlColor ? emptyHighlightTargets(hlTargets) : emptyHighlightTargets(),
+      highlightColor: finalHighlightColor,
+      highlightTargets: finalTargets,
+      ...(finalTargetColors ? { highlightTargetColors: finalTargetColors } : {}),
     };
 
     onSave(resolvedDayId, flightObj, editingFlight ? initialDayId : null);
   };
+
+  const activeMultiColors = effectiveMultiColor
+    ? Array.from(
+        new Set(
+          [
+            ...Object.values(hlTargetColors),
+            ...infoSections.map((s) => s.color),
+          ].filter((c): c is Exclude<HighlightColor, ''> => Boolean(c))
+        )
+      )
+    : [];
 
   return (
     <div
@@ -459,23 +628,147 @@ export const FlightModal: React.FC<FlightModalProps> = ({
               />
             </div>
 
-            <div className="relative">
-              <label
-                htmlFor="fTask"
-                className="absolute -top-[7px] left-2.5 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-20px)] truncate cursor-pointer"
-              >
-                Dodatkowe informacje / zadanie{' '}
-                <span className="font-normal text-slate-400">(osobny wiersz INFO)</span>
-              </label>
-              <AutoResizeTextarea
-                id="fTask"
-                minHeightPx={42}
-                value={task}
-                onChange={(e) => setTask(e.target.value)}
-                placeholder="np. Lot szkolny, przebazowanie (puste = ukryte)"
-                className="bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-3 pt-2.5 pb-2 text-sm leading-[1.35] text-white placeholder-slate-400/80 focus:outline-none focus:border-sky-400 transition-colors"
-              />
-            </div>
+            {!avionicsMode ? (
+              <div className="relative">
+                <label
+                  htmlFor="fTask"
+                  className="absolute -top-[7px] left-2.5 z-10 px-1 bg-[#111D2D] text-[10.5px] font-bold text-slate-300 leading-none rounded max-w-[calc(100%-20px)] truncate cursor-pointer"
+                >
+                  Dodatkowe informacje / zadanie{' '}
+                  <span className="font-normal text-slate-400">(osobny wiersz INFO)</span>
+                </label>
+                <AutoResizeTextarea
+                  id="fTask"
+                  minHeightPx={42}
+                  value={task}
+                  onChange={(e) => setTask(e.target.value)}
+                  placeholder="np. Lot szkolny, przebazowanie (puste = ukryte)"
+                  className="bg-[#09111C] border border-slate-600/85 hover:border-slate-500 rounded-lg px-3 pt-2.5 pb-2 text-sm leading-[1.35] text-white placeholder-slate-400/80 focus:outline-none focus:border-sky-400 transition-colors"
+                />
+              </div>
+            ) : (
+              <div className="space-y-2.5" data-testid="flight-info-sections-editor">
+                {infoSections.map((sec, idx) => {
+                  const visuals = effectiveMultiColor ? getHighlightVisuals(sec.color) : null;
+                  const sectionLabel =
+                    infoSections.length === 1
+                      ? 'Dodatkowe informacje / zadanie'
+                      : `INFO ${idx + 1}`;
+                  return (
+                    <div
+                      key={`info-sec-${idx}`}
+                      data-testid={`flight-info-section-${idx}`}
+                      className="space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={`fTask-${idx}`}
+                          className="text-[10.5px] font-bold text-slate-300 leading-none truncate cursor-pointer"
+                        >
+                          {sectionLabel}
+                          {infoSections.length === 1 && (
+                            <span className="font-normal text-slate-400"> (wiersz INFO)</span>
+                          )}
+                        </label>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {effectiveMultiColor && (
+                            <div
+                              role="group"
+                              aria-label={`Kolor sekcji ${sectionLabel}`}
+                              className="inline-flex items-center gap-1 bg-[#09111C] border border-slate-700/80 rounded-full px-1.5 py-0.5"
+                            >
+                              {MULTI_HIGHLIGHT_COLORS.map((c) => {
+                                const isSel = sec.color === c.hex;
+                                return (
+                                  <button
+                                    key={c.hex || 'none'}
+                                    type="button"
+                                    data-testid={`info-section-${idx}-color-${c.hex || 'none'}`}
+                                    aria-label={`${sectionLabel} — kolor ${c.label}`}
+                                    aria-pressed={isSel}
+                                    onClick={() => handleUpdateInfoSectionColor(idx, c.hex)}
+                                    className={`w-5 h-5 rounded-full flex items-center justify-center transition active:scale-90 ${
+                                      isSel
+                                        ? 'ring-2 ring-white ring-offset-1 ring-offset-[#09111C]'
+                                        : 'opacity-75 hover:opacity-100'
+                                    }`}
+                                    style={
+                                      c.hex
+                                        ? { backgroundColor: c.hex }
+                                        : {
+                                            backgroundColor: '#1E293B',
+                                            border: '1px solid #64748B',
+                                          }
+                                    }
+                                  >
+                                    {!c.hex && (
+                                      <span className="text-[9px] font-black text-slate-300 leading-none">
+                                        –
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              data-testid={`remove-info-section-${idx}`}
+                              aria-label={`Usuń sekcję INFO ${idx + 1}`}
+                              onClick={() => handleRequestRemoveInfoSection(idx)}
+                              className="w-6 h-6 rounded-full bg-slate-800/90 hover:bg-rose-950/80 border border-slate-600/80 hover:border-rose-500/70 text-slate-300 hover:text-rose-200 flex items-center justify-center active:scale-90 transition"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <AutoResizeTextarea
+                        id={`fTask-${idx}`}
+                        minHeightPx={40}
+                        value={sec.text}
+                        onChange={(e) => handleUpdateInfoSectionText(idx, e.target.value)}
+                        placeholder={
+                          idx === 0
+                            ? 'np. Zapas MSD, przebazowanie (puste = ukryte)'
+                            : 'np. Nagrać bazę Anglia, zadanie awioniki...'
+                        }
+                        style={
+                          visuals
+                            ? {
+                                borderColor: visuals.softRowBorder,
+                                backgroundColor: visuals.softRowBg,
+                                color: visuals.text,
+                              }
+                            : undefined
+                        }
+                        className={`rounded-lg px-3 py-2 text-sm font-medium leading-[1.35] placeholder-slate-400/80 focus:outline-none transition-colors border ${
+                          visuals
+                            ? ''
+                            : 'bg-[#09111C] border-slate-600/85 hover:border-slate-500 text-white focus:border-sky-400'
+                        }`}
+                      />
+                    </div>
+                  );
+                })}
+
+                {infoSections.length < MAX_FLIGHT_INFO_SECTIONS && (
+                  <button
+                    type="button"
+                    data-testid="add-info-section-btn"
+                    onClick={handleAddInfoSection}
+                    className="w-full min-h-[36px] px-3 rounded-lg border border-dashed border-sky-500/45 bg-sky-500/8 hover:bg-sky-500/15 text-sky-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition"
+                  >
+                    <Plus className="w-3.5 h-3.5 stroke-[2.6]" />
+                    <span>Dodaj osobną sekcję INFO</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 4. Oznaczenie zmian kolorem (rozwijana lista — domyślnie zwinięta) */}
@@ -490,12 +783,27 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
                   4. Oznaczenie zmian kolorem
                 </span>
-                {hlColor && (
-                  <span
-                    aria-hidden="true"
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: hlColor }}
-                  />
+                {effectiveMultiColor ? (
+                  activeMultiColors.length > 0 && (
+                    <span className="inline-flex items-center gap-1 shrink-0">
+                      {activeMultiColors.map((hex) => (
+                        <span
+                          key={hex}
+                          aria-hidden="true"
+                          className="w-2.5 h-2.5 rounded-full border border-white/25"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                  )
+                ) : (
+                  hlColor && (
+                    <span
+                      aria-hidden="true"
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: hlColor }}
+                    />
+                  )
                 )}
               </div>
               <ChevronDown
@@ -505,7 +813,7 @@ export const FlightModal: React.FC<FlightModalProps> = ({
               />
             </button>
 
-            {highlightOpen && (
+            {highlightOpen && !effectiveMultiColor && (
               <div className="px-2.5 pb-2.5 pt-2 border-t border-slate-700/55 space-y-2.5">
                 <div className="grid grid-cols-[minmax(0,0.72fr)_minmax(0,1.3fr)_minmax(0,0.98fr)] gap-1.5">
                   {HIGHLIGHT_COLORS.map((c) => {
@@ -592,6 +900,124 @@ export const FlightModal: React.FC<FlightModalProps> = ({
                 )}
               </div>
             )}
+
+            {highlightOpen && effectiveMultiColor && (
+              <div
+                data-testid="multi-color-highlighter"
+                className="px-2.5 pb-2.5 pt-2 border-t border-slate-700/55 space-y-2.5"
+              >
+                <div className="grid grid-cols-3 gap-1.5">
+                  {MULTI_HIGHLIGHT_COLORS.map((c) => {
+                    const isSelected = activeBrush === c.hex;
+                    const vis = getHighlightVisuals(c.hex);
+                    return (
+                      <button
+                        key={c.hex || 'none'}
+                        type="button"
+                        data-testid={`brush-color-${c.hex || 'none'}`}
+                        aria-pressed={isSelected}
+                        onClick={() => setActiveBrush(c.hex)}
+                        style={
+                          isSelected && vis
+                            ? {
+                                backgroundColor: vis.pillBg,
+                                borderColor: vis.hex,
+                                color: vis.text,
+                              }
+                            : undefined
+                        }
+                        className={`min-h-[40px] px-1.5 rounded-lg border-2 text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                          isSelected && !vis
+                            ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                            : isSelected
+                              ? ''
+                              : 'bg-[#09111C] border-slate-700 text-slate-200'
+                        }`}
+                      >
+                        {c.hex ? (
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        ) : null}
+                        <span>{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2 border-t border-slate-700/60 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-slate-300">
+                      Wybierz kolor powyżej i stuknij pola:
+                    </p>
+                    {Object.keys(hlTargetColors).length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="clear-all-field-colors"
+                        onClick={() => {
+                          setHlTargetColors({});
+                          if (infoSections.length === 1) {
+                            setInfoSections((secs) =>
+                              secs.length === 1 ? [{ ...secs[0], color: '' }] : secs
+                            );
+                          }
+                        }}
+                        className="text-[11px] font-bold text-slate-400 hover:text-rose-300 underline shrink-0"
+                      >
+                        Wyczyść
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {HIGHLIGHT_TARGETS.filter(
+                      (t) => !(t.key === 'task' && infoSections.length > 1)
+                    ).map((t) => {
+                      const assigned = sanitizeHighlightColor(hlTargetColors[t.key]);
+                      const vis = getHighlightVisuals(assigned);
+                      const active = Boolean(vis);
+                      return (
+                        <button
+                          key={t.key}
+                          type="button"
+                          data-testid={`highlight-target-${t.key}`}
+                          data-field-color={assigned}
+                          aria-pressed={active}
+                          onClick={() => handleApplyMultiColorTarget(t.key)}
+                          style={
+                            vis
+                              ? {
+                                  backgroundColor: vis.pillBg,
+                                  borderColor: vis.hex,
+                                  color: vis.text,
+                                }
+                              : undefined
+                          }
+                          className={`min-h-[38px] px-3 rounded-lg border-2 text-xs font-bold inline-flex items-center gap-1.5 transition ${
+                            active ? '' : 'bg-[#09111C] border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {vis && (
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: vis.hex }}
+                            />
+                          )}
+                          <span>{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {infoSections.length > 1 && (
+                    <p className="text-[11px] text-slate-400">
+                      Kolory oddzielnych sekcji INFO ustawiasz bezpośrednio przy każdym polu INFO powyżej.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="h-1" />
@@ -650,6 +1076,24 @@ export const FlightModal: React.FC<FlightModalProps> = ({
           });
         }}
         onClose={() => setClockField(null)}
+      />
+
+      <ConfirmModal
+        isOpen={pendingRemoveInfoIdx !== null}
+        title={
+          pendingRemoveInfoIdx !== null
+            ? `Usunąć sekcję INFO ${pendingRemoveInfoIdx + 1}?`
+            : 'Usunąć sekcję INFO?'
+        }
+        description="W tej sekcji INFO wpisano już tekst. Czy na pewno chcesz ją usunąć?"
+        confirmLabel="Usuń sekcję"
+        onCancel={() => setPendingRemoveInfoIdx(null)}
+        onConfirm={() => {
+          if (pendingRemoveInfoIdx !== null) {
+            setInfoSections((prev) => prev.filter((_, i) => i !== pendingRemoveInfoIdx));
+            setPendingRemoveInfoIdx(null);
+          }
+        }}
       />
     </div>
   );

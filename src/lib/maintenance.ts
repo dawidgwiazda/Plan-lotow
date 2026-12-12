@@ -391,7 +391,15 @@ export function stripFlightService(flight: Flight): { flight: Flight; hadService
     ...flight.highlightTargets,
     service: false,
   };
-  const anyTargetStillActive = Object.values(nextTargets).some(Boolean);
+  let nextTargetColors = flight.highlightTargetColors;
+  if (nextTargetColors && 'service' in nextTargetColors) {
+    const copy = { ...nextTargetColors };
+    delete copy.service;
+    nextTargetColors = Object.keys(copy).length > 0 ? copy : undefined;
+  }
+  const anyTargetStillActive =
+    Object.values(nextTargets).some(Boolean) ||
+    Boolean(nextTargetColors && Object.values(nextTargetColors).some(Boolean));
   return {
     hadService,
     flight: {
@@ -399,6 +407,7 @@ export function stripFlightService(flight: Flight): { flight: Flight; hadService
       preFlightService: '',
       postFlightService: '',
       highlightTargets: nextTargets,
+      ...(nextTargetColors ? { highlightTargetColors: nextTargetColors } : { highlightTargetColors: undefined }),
       highlightColor: anyTargetStillActive ? flight.highlightColor : '',
     },
   };
