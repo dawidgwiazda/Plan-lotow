@@ -10,6 +10,7 @@ import {
 import {
   cloneAircraftMaintenance,
   cloneDayMaintenanceShifts,
+  collectScheduledAircraftForDay,
   hasAnyDayMaintenanceData,
   hasDayMaintenanceShiftsContent,
   mergeDayMaintenanceShifts,
@@ -30,6 +31,7 @@ import {
   PL_MONTHS_GEN,
   type ArchiveEntry,
   type ArchiveMap,
+  type AvionicsMaintenanceMap,
   type Flight,
   type HighlightColor,
   type HighlightTargets,
@@ -132,25 +134,12 @@ export function formatSpDisplay(sp: string, reserveSp?: string): string {
 
 export type FlightTimeMode = 'empty' | 'both' | 'startOnly' | 'endOnly';
 
-export interface FlightTimeParts {
-  mode: FlightTimeMode;
-  start: string;
-  end: string;
-}
-
 export function getFlightTimeMode(f: Pick<Flight, 'startTime' | 'endTime'>): FlightTimeMode {
   const s = (f.startTime || '').trim();
   const e = (f.endTime || '').trim();
   if (!s && !e) return 'empty';
   if (s && e) return 'both';
   return s ? 'startOnly' : 'endOnly';
-}
-
-export function getFlightTimeParts(f: Pick<Flight, 'startTime' | 'endTime'>): FlightTimeParts {
-  const start = (f.startTime || '').trim();
-  const end = (f.endTime || '').trim();
-  const mode: FlightTimeMode = !start && !end ? 'empty' : start && end ? 'both' : start ? 'startOnly' : 'endOnly';
-  return { mode, start, end };
 }
 
 export function formatFlightTimeDisplay(f: Pick<Flight, 'startTime' | 'endTime'>): string {
@@ -504,13 +493,63 @@ export interface MoveFlightDateResult {
   sourceDate: string;
   targetDate: string;
   clearedMaintenance: boolean;
+  transferredAvionicsCount: number;
+}
+
+/**
+ * Extracts ONLY per-aircraft Avionics technical work descriptions for the given flights
+ * from a source day (skipping aircraft explicitly closed with X on that day).
+ * Never carries over personnel/shift names (neither Obsługi PiS nor Avionics shifts).
+ */
+export function extractTransferredAvionicsMaintenance(
+  sourceDay: Pick<ScheduleDay, 'avionicsMaintenance' | 'hiddenAvionicsAircraft'>,
+  flights: Flight[]
+): AvionicsMaintenanceMap {
+  const sourceMap = sanitizeAvionicsMaintenance(sourceDay.avionicsMaintenance);
+  if (Object.keys(sourceMap).length === 0) return {};
+  const hiddenSet = new Set(sanitizeHiddenAvionicsAircraft(sourceDay.hiddenAvionicsAircraft));
+  const aircraft = collectScheduledAircraftForDay({ flights });
+  const transferred: AvionicsMaintenanceMap = {};
+  for (const spNum of aircraft) {
+    if (hiddenSet.has(spNum)) continue;
+    const desc = sourceMap[spNum];
+    if (desc) {
+      transferred[spNum] = desc;
+    }
+  }
+  return transferred;
+}
+
+/**
+ * Merges transferred per-aircraft Avionics work descriptions onto a target day's map,
+ * preserving any existing target-day descriptions without duplicating identical notes.
+ */
+export function mergeTransferredAvionicsMaintenance(
+  existingTargetMap: AvionicsMaintenanceMap | undefined,
+  transferred: AvionicsMaintenanceMap
+): AvionicsMaintenanceMap {
+  const merged = cloneAvionicsMaintenance(existingTargetMap);
+  for (const [spNum, desc] of Object.entries(transferred)) {
+    const cleanIncoming = desc.trim();
+    if (!cleanIncoming) continue;
+    const existing = (merged[spNum] || '').trim();
+    if (!existing) {
+      merged[spNum] = cleanIncoming;
+    } else if (existing === cleanIncoming || existing.includes(cleanIncoming)) {
+      merged[spNum] = existing;
+    } else {
+      merged[spNum] = `${existing}\n${cleanIncoming}`;
+    }
+  }
+  return merged;
 }
 
 /**
  * Purely moves a single flight from sourceDayId onto targetDate, updating both
  * the currently open days list and the full calendar archive atomically.
- * Categorically clears pre-flight / post-flight maintenance on the moved flight
- * because daily technician assignments never transfer across calendar days.
+ * Categorically blocks carrying over any personnel/shift maintenance assignments
+ * (PiS PRE/POST, PiS shifts/notes/heart, and Avionics shift names I, II, III...),
+ * while transferring ONLY per-aircraft Avionics work descriptions for the moved aircraft.
  */
 export function moveFlightBetweenDays(
   days: ScheduleDay[],
@@ -528,14 +567,39 @@ export function moveFlightBetweenDays(
   if (!flight) return null;
 
   const [clonedFlight] = cloneFlights([flight]);
-  const { flight: movedFlight, hadService: clearedMaintenance } = stripFlightService(clonedFlight);
+  const { flight: movedFlight, hadService } = stripFlightService(clonedFlight);
+  const movedAircraft = collectScheduledAircraftForDay({ flights: [flight] });
+  const transferredAvionics = extractTransferredAvionicsMaintenance(sourceDay, [flight]);
+  const transferredAvionicsCount = Object.keys(transferredAvionics).length;
+
+  let clearedMaintenance = hadService;
   const nextArchive: ArchiveMap = { ...archive };
   const targetOpenInView = days.some((d) => d.date === targetDate);
 
   const nextDays: ScheduleDay[] = days.map((d) => {
     if (d.id === sourceDayId) {
       const remaining = d.flights.filter((f) => f.id !== flightId);
-      const updatedSourceDay: ScheduleDay = { ...d, flights: remaining };
+      const remainingAircraft = new Set(collectScheduledAircraftForDay({ flights: remaining }));
+      const nextSourceAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
+      const nextSourceAvionicsMaint = cloneAvionicsMaintenance(d.avionicsMaintenance);
+
+      for (const spNum of movedAircraft) {
+        if (remainingAircraft.has(spNum)) continue;
+        if (nextSourceAircraftMaint[spNum]) {
+          clearedMaintenance = true;
+          delete nextSourceAircraftMaint[spNum];
+        }
+        if (nextSourceAvionicsMaint[spNum]) {
+          delete nextSourceAvionicsMaint[spNum];
+        }
+      }
+
+      const updatedSourceDay: ScheduleDay = {
+        ...d,
+        flights: remaining,
+        aircraftMaintenance: nextSourceAircraftMaint,
+        avionicsMaintenance: nextSourceAvionicsMaint,
+      };
       const archivedSource = buildArchiveEntryFromDay(updatedSourceDay, now);
       if (archivedSource) {
         nextArchive[d.date] = archivedSource;
@@ -546,7 +610,23 @@ export function moveFlightBetweenDays(
     }
     if (d.date === targetDate) {
       const updatedFlights = [...d.flights.filter((f) => f.id !== flightId), movedFlight];
-      const updatedTargetDay: ScheduleDay = { ...d, flights: updatedFlights };
+      const nextTargetAvionicsMaint =
+        transferredAvionicsCount > 0
+          ? mergeTransferredAvionicsMaintenance(d.avionicsMaintenance, transferredAvionics)
+          : d.avionicsMaintenance;
+      const nextTargetHiddenAvionics =
+        transferredAvionicsCount > 0
+          ? sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).filter(
+              (sp) => !transferredAvionics[sp]
+            )
+          : d.hiddenAvionicsAircraft;
+
+      const updatedTargetDay: ScheduleDay = {
+        ...d,
+        flights: updatedFlights,
+        avionicsMaintenance: nextTargetAvionicsMaint,
+        hiddenAvionicsAircraft: nextTargetHiddenAvionics,
+      };
       const archivedTarget = buildArchiveEntryFromDay(updatedTargetDay, now);
       if (archivedTarget) {
         nextArchive[targetDate] = archivedTarget;
@@ -561,6 +641,20 @@ export function moveFlightBetweenDays(
     const existingArchived = cloneFlights(existingEntry?.flights).filter(
       (f) => f.id !== flightId
     );
+    const nextTargetAvionicsMaint =
+      transferredAvionicsCount > 0
+        ? mergeTransferredAvionicsMaintenance(
+            existingEntry?.avionicsMaintenance,
+            transferredAvionics
+          )
+        : existingEntry?.avionicsMaintenance;
+    const nextTargetHiddenAvionics =
+      transferredAvionicsCount > 0
+        ? sanitizeHiddenAvionicsAircraft(existingEntry?.hiddenAvionicsAircraft).filter(
+            (sp) => !transferredAvionics[sp]
+          )
+        : existingEntry?.hiddenAvionicsAircraft;
+
     const archivedTarget = buildArchiveEntryFromDay(
       {
         date: targetDate,
@@ -570,6 +664,9 @@ export function moveFlightBetweenDays(
         maintenanceHeart: existingEntry?.maintenanceHeart,
         maintenanceNotes: existingEntry?.maintenanceNotes,
         hiddenMaintenanceAircraft: existingEntry?.hiddenMaintenanceAircraft,
+        avionicsShifts: existingEntry?.avionicsShifts,
+        avionicsMaintenance: nextTargetAvionicsMaint,
+        hiddenAvionicsAircraft: nextTargetHiddenAvionics,
       },
       now
     );
@@ -585,6 +682,7 @@ export function moveFlightBetweenDays(
     sourceDate: sourceDay.date,
     targetDate,
     clearedMaintenance,
+    transferredAvionicsCount,
   };
 }
 

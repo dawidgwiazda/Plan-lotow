@@ -21,6 +21,7 @@ import {
   cloneAvionicsMaintenance,
   cloneAvionicsShifts,
   hasAnyDayAvionicsData,
+  hasAvionicsShiftsContent,
   removeAvionicsShiftAt,
   sanitizeHiddenAvionicsAircraft,
 } from './lib/avionics';
@@ -50,12 +51,14 @@ import {
   computeScheduleSubtitle,
   createScheduleDayFromArchive,
   createUniqueId,
+  extractTransferredAvionicsMaintenance,
   findNextEmptyArchiveDate,
   formatDayHeaderLabel,
   formatSpDisplay,
   getInitialEmptyState,
   isValidIsoDate,
   mergeDaysByDate,
+  mergeTransferredAvionicsMaintenance,
   moveFlightBetweenDays,
   parseIsoDate,
   pluralizeDays,
@@ -570,6 +573,7 @@ export default function App() {
   };
 
   const handleOpenSingleDay = (isoDate: string, targetTab: 'flights' | 'preview') => {
+    ensureBackGuard();
     setCalSelectionPending(false);
     const openedDay = createScheduleDayFromArchive(isoDate, archive);
     const nextDays: ScheduleDay[] = [openedDay];
@@ -593,6 +597,7 @@ export default function App() {
       showToast('Zaznacz przynajmniej jeden dzień w kalendarzu.', 'error');
       return;
     }
+    ensureBackGuard();
     const sorted = [...calMultiDates].sort();
     const nextDays: ScheduleDay[] = sorted.map((isoDate) =>
       createScheduleDayFromArchive(isoDate, archive)
@@ -686,8 +691,8 @@ export default function App() {
 
     const oldIso = currentDay.date;
     const targetDayFromArchive = createScheduleDayFromArchive(newIso, archive);
-    const currentHasMaint =
-      hasAnyDayMaintenanceData(currentDay) || hasAnyDayAvionicsData(currentDay);
+    const currentHasPersonnelMaint =
+      hasAnyDayMaintenanceData(currentDay) || hasAvionicsShiftsContent(currentDay.avionicsShifts);
 
     // Prevent silently overwriting another archived day when moving a day that already has flights
     if (currentDay.flights.length > 0 && targetDayFromArchive.flights.length > 0) {
@@ -701,6 +706,7 @@ export default function App() {
     let loadedFromArchive = false;
     let movedFlightsToNewDate = false;
     let clearedAnyMaintenance = false;
+    let preservedAvionicsTasks = 0;
     const nextDays = state.days
       .map((d) => {
         if (d.id !== dayId) return d;
@@ -717,18 +723,36 @@ export default function App() {
             id: d.id,
           };
         }
-        // Categorically block carrying maintenance across different calendar dates
-        if (currentHasMaint) clearedAnyMaintenance = true;
+        // Clear all personnel/shift maintenance (PiS + Avionics shift names),
+        // keeping ONLY per-aircraft Avionics work descriptions for the moved aircraft.
+        if (currentHasPersonnelMaint) clearedAnyMaintenance = true;
         const strippedFlights = d.flights.map((f) => {
           const { flight: cleaned, hadService } = stripFlightService(f);
           if (hadService) clearedAnyMaintenance = true;
           return cleaned;
         });
+        const transferredAvionics = extractTransferredAvionicsMaintenance(d, d.flights);
+        preservedAvionicsTasks = Object.keys(transferredAvionics).length;
+        const nextAvionicsMaintenance =
+          preservedAvionicsTasks > 0
+            ? mergeTransferredAvionicsMaintenance(
+                targetDayFromArchive.avionicsMaintenance,
+                transferredAvionics
+              )
+            : targetDayFromArchive.avionicsMaintenance;
+        const nextHiddenAvionics =
+          preservedAvionicsTasks > 0
+            ? sanitizeHiddenAvionicsAircraft(targetDayFromArchive.hiddenAvionicsAircraft).filter(
+                (sp) => !transferredAvionics[sp]
+              )
+            : targetDayFromArchive.hiddenAvionicsAircraft;
         movedFlightsToNewDate = true;
         return {
           ...targetDayFromArchive,
           id: d.id,
           flights: strippedFlights,
+          avionicsMaintenance: nextAvionicsMaintenance,
+          hiddenAvionicsAircraft: nextHiddenAvionics,
         };
       })
       .sort((a, b) => a.date.localeCompare(b.date));
@@ -758,6 +782,11 @@ export default function App() {
     }
     if (loadedFromArchive) {
       showToast(`Wczytano zapisane loty z archiwum dla ${formatDayHeaderLabel(newIso)}.`, 'info');
+    } else if (preservedAvionicsTasks > 0) {
+      showToast(
+        'Zmieniono datę — zachowano opisy prac Awionika na SP, wyczyszczono nazwiska obsługi.',
+        'info'
+      );
     } else if (clearedAnyMaintenance) {
       showToast(
         'Zmieniono datę dnia i wyczyszczono obsługę z poprzedniego dnia (obsługa nie przechodzi na inne dni).',
@@ -879,9 +908,11 @@ export default function App() {
     safeSetStorage(ARCHIVE_STORAGE_KEY, JSON.stringify(result.archive));
     setMoveFlightCtx(null);
     showToast(
-      result.clearedMaintenance
-        ? `Przeniesiono lot ${result.movedFlight.sp} na: ${formatDayHeaderLabel(targetDate)} (wyczyszczono obsługę z poprzedniego dnia).`
-        : `Przeniesiono lot ${result.movedFlight.sp} na: ${formatDayHeaderLabel(targetDate)}.`,
+      result.transferredAvionicsCount > 0
+        ? `Przeniesiono lot ${result.movedFlight.sp} na: ${formatDayHeaderLabel(targetDate)} (zachowano opis prac Awionika, bez nazwisk obsługi).`
+        : result.clearedMaintenance
+          ? `Przeniesiono lot ${result.movedFlight.sp} na: ${formatDayHeaderLabel(targetDate)} (wyczyszczono obsługę z poprzedniego dnia).`
+          : `Przeniesiono lot ${result.movedFlight.sp} na: ${formatDayHeaderLabel(targetDate)}.`,
       'success'
     );
   };

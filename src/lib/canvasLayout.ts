@@ -1,10 +1,10 @@
 import {
-  buildAircraftColorMap,
   collectAvionicsSections,
-  getPrimaryAircraftColor,
+  type AvionicsDaySection,
 } from './avionics';
 import {
   collectMaintenanceSections,
+  type MaintenanceDaySection,
   type MaintenanceRowItem,
 } from './maintenance';
 import {
@@ -637,14 +637,11 @@ export function computeCardHeaderMetrics(
   measurer: TextMeasurer,
   flight: Flight,
   innerW: number,
-  scale: number,
-  _hasAutoSpColor = false
+  scale: number
 ): CardHeaderMetrics {
-  void _hasAutoSpColor;
   const hlColor = flight.highlightColor || '';
   const t = flight.highlightTargets || ({} as Flight['highlightTargets']);
   const hasSpHl = Boolean(hlColor && t.sp);
-  const hasSpPill = hasSpHl;
   const hasTimeHl = Boolean(hlColor && t.time);
 
   const spFullText = formatSpDisplay(flight.sp, flight.reserveSp);
@@ -655,7 +652,7 @@ export function computeCardHeaderMetrics(
 
   const baseHeaderFont = Math.max(13, Math.round(42 * scale));
   const minSingleFont = Math.max(11, Math.round(32 * scale));
-  const spPadX = hasSpPill ? Math.max(5, Math.round(12 * scale)) : 0;
+  const spPadX = hasSpHl ? Math.max(5, Math.round(12 * scale)) : 0;
   const timePadX = hasTimeHl ? Math.max(5, Math.round(12 * scale)) : 0;
   const minCenterGap = Math.max(14, Math.round(26 * scale));
 
@@ -665,7 +662,7 @@ export function computeCardHeaderMetrics(
     measurer.font = `800 ${fontSize}px ${CANVAS_FONT_STACK}`;
     const textW = measurer.measureText(spFullText).width;
     const rawW = planeSize + planeGap + textW;
-    return { planeSize, planeGap, totalW: rawW + (hasSpPill ? spPadX * 2 : 0) };
+    return { planeSize, planeGap, totalW: rawW + (hasSpHl ? spPadX * 2 : 0) };
   };
 
   const measureTimeMetrics = (fontSize: number) => {
@@ -742,7 +739,7 @@ export function computeCardHeaderMetrics(
   measurer.font = `800 ${stackFont}px ${CANVAS_FONT_STACK}`;
   const availSpLineW = Math.max(
     80,
-    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpPill ? spPadX * 2 : 0)
+    innerW - stackSpM.planeSize - stackSpM.planeGap - (hasSpHl ? spPadX * 2 : 0)
   );
   const spLines = wrapCanvasText(measurer, spFullText, availSpLineW, '---');
 
@@ -787,7 +784,31 @@ export function computeCardHeaderMetrics(
 
 export interface ComputeLayoutOptions {
   showAvionicsMaintenance?: boolean;
-  colorAircraftNumbers?: boolean;
+}
+
+interface PrecomputedLayoutData {
+  maintenanceSections: MaintenanceDaySection[];
+  avionicsSections: AvionicsDaySection[];
+  cleanStatuses: string[];
+  dayIndexByDate: Map<string, number>;
+}
+
+function prepareLayoutData(
+  appState: ScheduleState,
+  showAvionics: boolean
+): PrecomputedLayoutData {
+  const dayIndexByDate = new Map<string, number>();
+  appState.days.forEach((d, idx) => {
+    if (!dayIndexByDate.has(d.date)) dayIndexByDate.set(d.date, idx);
+  });
+  return {
+    maintenanceSections: collectMaintenanceSections(appState.days),
+    avionicsSections: showAvionics ? collectAvionicsSections(appState.days) : [],
+    cleanStatuses: (appState.statuses || [])
+      .map((s) => String(s ?? '').trim())
+      .filter(Boolean),
+    dayIndexByDate,
+  };
 }
 
 export function computeLayout(
@@ -797,15 +818,14 @@ export function computeLayout(
   showDayDividers: boolean,
   scale: number,
   spacingScale = 1.0,
-  options: ComputeLayoutOptions = {}
+  options: ComputeLayoutOptions = {},
+  precomputed?: PrecomputedLayoutData
 ): ComputedLayout {
   const blocks: LayoutBlock[] = [];
   let totalHeight = 0;
   const showAvionics = options.showAvionicsMaintenance === true;
-  const aircraftColorMap =
-    showAvionics && options.colorAircraftNumbers
-      ? buildAircraftColorMap(appState.days)
-      : null;
+  const { maintenanceSections, avionicsSections, cleanStatuses, dayIndexByDate } =
+    precomputed ?? prepareLayoutData(appState, showAvionics);
 
   const cardGap = Math.max(6, Math.round(22 * scale * spacingScale));
   const dayGapTop = Math.max(8, Math.round(26 * scale * spacingScale));
@@ -861,9 +881,7 @@ export function computeLayout(
     }
 
     day.flights.forEach((f, fIdx) => {
-      const hasSpHl = Boolean(f.highlightColor && f.highlightTargets?.sp);
-      const hasAutoSpColor = Boolean(!hasSpHl && getPrimaryAircraftColor(f, aircraftColorMap));
-      const header = computeCardHeaderMetrics(measurer, f, innerW, scale, hasAutoSpColor);
+      const header = computeCardHeaderMetrics(measurer, f, innerW, scale);
 
       const routeHl = Boolean(f.highlightColor && f.highlightTargets?.route);
       const routeBaseFont = `${routeHl ? '700' : '600'} ${bodyFontSize}px ${CANVAS_FONT_STACK}`;
@@ -935,8 +953,6 @@ export function computeLayout(
     });
   });
 
-  const maintenanceSections = collectMaintenanceSections(appState.days);
-  const avionicsSections = showAvionics ? collectAvionicsSections(appState.days) : [];
   if (maintenanceSections.length > 0) {
     const topGap = blocks.length > 0 ? Math.max(12, Math.round(28 * scale * spacingScale)) : 0;
     const mHeaderFontSize = Math.max(15, Math.round(33 * scale));
@@ -959,8 +975,8 @@ export function computeLayout(
     let bodyH = 0;
 
     maintenanceSections.forEach((sec, sIdx) => {
-      const dayIdx = appState.days.findIndex((d) => d.date === sec.date);
-      const dayColor = getAutoDayColor(dayIdx >= 0 ? dayIdx : sIdx, totalDays);
+      const dayIdx = dayIndexByDate.get(sec.date) ?? sIdx;
+      const dayColor = getAutoDayColor(dayIdx, totalDays);
       const wrappedRows: MaintenanceWrappedRow[] = [];
 
       if (sIdx > 0) {
@@ -1101,8 +1117,8 @@ export function computeLayout(
     let bodyH = 0;
 
     avionicsSections.forEach((sec, sIdx) => {
-      const dayIdx = appState.days.findIndex((d) => d.date === sec.date);
-      const dayColor = getAutoDayColor(dayIdx >= 0 ? dayIdx : sIdx, totalDays);
+      const dayIdx = dayIndexByDate.get(sec.date) ?? sIdx;
+      const dayColor = getAutoDayColor(dayIdx, totalDays);
 
       if (sIdx > 0) {
         bodyH += aSectionGap;
@@ -1196,10 +1212,6 @@ export function computeLayout(
     totalHeight += topGap + sectionTotalH;
   }
 
-  const cleanStatuses = (appState.statuses || [])
-    .map((s) => String(s ?? '').trim())
-    .filter(Boolean);
-
   if (cleanStatuses.length > 0) {
     const topGap = Math.max(12, Math.round(28 * scale * spacingScale));
     const headerFontSize = Math.max(15, Math.round(33 * scale));
@@ -1255,7 +1267,17 @@ export function computeAutoFitLayout(
   showDayDividers: boolean,
   options: ComputeLayoutOptions = {}
 ): AutoFitResult {
-  const full = computeLayout(measurer, appState, contentW, showDayDividers, 1.0, 1.0, options);
+  const precomputed = prepareLayoutData(appState, options.showAvionicsMaintenance === true);
+  const full = computeLayout(
+    measurer,
+    appState,
+    contentW,
+    showDayDividers,
+    1.0,
+    1.0,
+    options,
+    precomputed
+  );
   if (full.totalHeight <= availableH) {
     return { scale: 1.0, spacingScale: 1.0, layout: full };
   }
@@ -1269,7 +1291,8 @@ export function computeAutoFitLayout(
     showDayDividers,
     1.0,
     minSpacingOnly,
-    options
+    options,
+    precomputed
   );
   if (tightSpacing.totalHeight <= availableH) {
     let lo = minSpacingOnly;
@@ -1278,7 +1301,16 @@ export function computeAutoFitLayout(
     let bestLayout = tightSpacing;
     for (let i = 0; i < 8; i++) {
       const mid = (lo + hi) / 2;
-      const cand = computeLayout(measurer, appState, contentW, showDayDividers, 1.0, mid, options);
+      const cand = computeLayout(
+        measurer,
+        appState,
+        contentW,
+        showDayDividers,
+        1.0,
+        mid,
+        options,
+        precomputed
+      );
       if (cand.totalHeight <= availableH) {
         bestSpacing = mid;
         bestLayout = cand;
@@ -1300,7 +1332,8 @@ export function computeAutoFitLayout(
     showDayDividers,
     minNormalScale,
     spacingForScale(minNormalScale),
-    options
+    options,
+    precomputed
   );
 
   if (atMinNormal.totalHeight <= availableH) {
@@ -1313,7 +1346,16 @@ export function computeAutoFitLayout(
     for (let i = 0; i < 14; i++) {
       const mid = (lo + hi) / 2;
       const sp = spacingForScale(mid);
-      const cand = computeLayout(measurer, appState, contentW, showDayDividers, mid, sp, options);
+      const cand = computeLayout(
+        measurer,
+        appState,
+        contentW,
+        showDayDividers,
+        mid,
+        sp,
+        options,
+        precomputed
+      );
       if (cand.totalHeight <= availableH) {
         bestScale = mid;
         bestSpacing = sp;
@@ -1339,13 +1381,23 @@ export function computeAutoFitLayout(
     showDayDividers,
     lo,
     bestSpacing,
-    options
+    options,
+    precomputed
   );
 
   for (let i = 0; i < 10; i++) {
     const mid = (lo + hi) / 2;
     const sp = emergencySpacing(mid);
-    const cand = computeLayout(measurer, appState, contentW, showDayDividers, mid, sp, options);
+    const cand = computeLayout(
+      measurer,
+      appState,
+      contentW,
+      showDayDividers,
+      mid,
+      sp,
+      options,
+      precomputed
+    );
     if (cand.totalHeight <= availableH) {
       bestScale = mid;
       bestSpacing = sp;

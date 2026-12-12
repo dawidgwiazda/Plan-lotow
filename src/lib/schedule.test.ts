@@ -8,6 +8,7 @@ import {
   createUniqueId,
   diffIsoDays,
   emptyHighlightTargets,
+  extractTransferredAvionicsMaintenance,
   findNextEmptyArchiveDate,
   formatDayOffsetLabel,
   formatFlightRouteOnly,
@@ -17,6 +18,7 @@ import {
   getFlightTimeMode,
   isValidIsoDate,
   mergeDaysByDate,
+  mergeTransferredAvionicsMaintenance,
   moveFlightBetweenDays,
   pluralizeDays,
   pluralizeFlights,
@@ -473,6 +475,169 @@ test('archive persistence preserves maintenanceHeart even on a day without fligh
   const reopened = createScheduleDayFromArchive('2026-12-10', sanitized);
   assert.equal(reopened.maintenanceHeart, 'Kowalski, Nowak');
 });
+
+test('moveFlightBetweenDays preserves avionicsShifts, avionicsMaintenance, and hiddenAvionicsAircraft on unopened archived target day', () => {
+  const movedFlight = {
+    id: 'fl_move',
+    sp: '012',
+    reserveSp: '',
+    startTime: '08:00',
+    endTime: '11:00',
+    route: 'Kraków – Warszawa',
+    task: '',
+    crew: 'Kowalski',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+  const targetFlight = {
+    ...movedFlight,
+    id: 'fl_target',
+    sp: '020',
+  };
+  const days = [{ id: 'd_mon', date: '2026-12-07', flights: [movedFlight] }];
+  const archive = {
+    '2026-12-07': { date: '2026-12-07', flights: [movedFlight], updatedAt: 1 },
+    '2026-12-08': {
+      date: '2026-12-08',
+      flights: [targetFlight],
+      avionicsShifts: ['Kowalski, Nowak', 'Zieliński'],
+      avionicsMaintenance: { '020': 'Sprawdzić radiostację VHF' },
+      hiddenAvionicsAircraft: ['015'],
+      updatedAt: 1,
+    },
+  };
+
+  const res = moveFlightBetweenDays(days, archive, 'd_mon', 'fl_move', '2026-12-08', 999);
+  assert.ok(res);
+  const targetArchive = res.archive['2026-12-08'];
+  assert.ok(targetArchive);
+  assert.equal(targetArchive.flights.length, 2);
+  assert.deepEqual(targetArchive.avionicsShifts, ['Kowalski, Nowak', 'Zieliński']);
+  assert.deepEqual(targetArchive.avionicsMaintenance, { '020': 'Sprawdzić radiostację VHF' });
+  assert.deepEqual(targetArchive.hiddenAvionicsAircraft, ['015']);
+});
+
+test('moveFlightBetweenDays moves forward/backward with NO PiS data or Avionics shift names, keeping ONLY per-aircraft Avionics work descriptions', () => {
+  const flightA = {
+    id: 'fl_a',
+    sp: '012',
+    reserveSp: '015',
+    startTime: '08:00',
+    endTime: '12:00',
+    route: 'Kraków – Londyn',
+    task: '',
+    crew: 'Kowalski',
+    preFlightService: 'LegacyPre',
+    postFlightService: 'LegacyPost',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+  const flightB = {
+    id: 'fl_b',
+    sp: '015',
+    reserveSp: '',
+    startTime: '14:00',
+    endTime: '16:00',
+    route: 'Kraków – Warszawa',
+    task: '',
+    crew: 'Nowak',
+    highlightColor: '' as const,
+    highlightTargets: emptyHighlightTargets(),
+  };
+
+  const sourceDay = {
+    id: 'd_mon',
+    date: '2026-12-07',
+    flights: [flightA, flightB],
+    aircraftMaintenance: {
+      '012': { pre: 'Grabarczyk', post: 'Krygier' },
+      '015': { pre: 'Gwiazda', post: 'Polniak' },
+    },
+    maintenanceShifts: { shift2: 'Perełka, Łach', shift2Time: '14:00' },
+    maintenanceHeart: 'Mazur',
+    maintenanceNotes: ['Dyżur hangar'],
+    avionicsShifts: ['Kowalski, Nowak', 'Zieliński'],
+    avionicsMaintenance: {
+      '012': 'Sprawdzić VHF1 i zaktualizować bazę GPS',
+      '015': 'Kalibracja radaru pogodowego',
+    },
+    hiddenAvionicsAircraft: [] as string[],
+  };
+
+  // Move flightA forward (+1 day) to an empty day
+  const resForward = moveFlightBetweenDays([sourceDay], {}, 'd_mon', 'fl_a', '2026-12-08', 1000);
+  assert.ok(resForward);
+  assert.equal(resForward.clearedMaintenance, true);
+  assert.equal(resForward.transferredAvionicsCount, 2);
+
+  const tue = resForward.archive['2026-12-08'];
+  assert.ok(tue);
+  assert.equal(tue.flights.length, 1);
+  assert.equal(tue.flights[0].preFlightService, '');
+  assert.equal(tue.flights[0].postFlightService, '');
+  // Zero PiS people/shifts/notes/heart on target day
+  assert.deepEqual(tue.aircraftMaintenance, {});
+  assert.deepEqual(tue.maintenanceShifts, {});
+  assert.equal(tue.maintenanceHeart, '');
+  assert.deepEqual(tue.maintenanceNotes, []);
+  // Zero Avionics shift names transferred!
+  assert.deepEqual(tue.avionicsShifts, []);
+  // ONLY per-aircraft Avionics work descriptions for 012 & 015 transferred!
+  assert.deepEqual(tue.avionicsMaintenance, {
+    '012': 'Sprawdzić VHF1 i zaktualizować bazę GPS',
+    '015': 'Kalibracja radaru pogodowego',
+  });
+
+  // On source day: 012 is no longer flying so its PiS & Avionics entries are cleaned up,
+  // while 015 STILL flies on flightB so 015 remains intact on Monday!
+  assert.equal(resForward.days[0].aircraftMaintenance?.['012'], undefined);
+  assert.equal(resForward.days[0].avionicsMaintenance?.['012'], undefined);
+  assert.deepEqual(resForward.days[0].aircraftMaintenance?.['015'], {
+    pre: 'Gwiazda',
+    post: 'Polniak',
+  });
+  assert.equal(resForward.days[0].avionicsMaintenance?.['015'], 'Kalibracja radaru pogodowego');
+
+  // Move flightA backward (-1 day) when 015 is closed (X) in Obsługi Awionika -> skip closed 015!
+  const withHidden015 = { ...sourceDay, hiddenAvionicsAircraft: ['015'] };
+  const resBackward = moveFlightBetweenDays(
+    [withHidden015],
+    {},
+    'd_mon',
+    'fl_a',
+    '2026-12-06',
+    2000
+  );
+  assert.ok(resBackward);
+  assert.equal(resBackward.transferredAvionicsCount, 1);
+  const sun = resBackward.archive['2026-12-06'];
+  assert.ok(sun);
+  assert.deepEqual(sun.avionicsShifts, []);
+  assert.deepEqual(sun.aircraftMaintenance, {});
+  assert.deepEqual(sun.avionicsMaintenance, {
+    '012': 'Sprawdzić VHF1 i zaktualizować bazę GPS',
+  });
+
+  // Verify helper merging avoids duplicate descriptions and preserves distinct ones
+  const extracted = extractTransferredAvionicsMaintenance(sourceDay, [flightA]);
+  assert.deepEqual(extracted, {
+    '012': 'Sprawdzić VHF1 i zaktualizować bazę GPS',
+    '015': 'Kalibracja radaru pogodowego',
+  });
+  assert.deepEqual(
+    mergeTransferredAvionicsMaintenance(
+      { '012': 'Sprawdzić VHF1 i zaktualizować bazę GPS', '020': 'Inna praca' },
+      extracted
+    ),
+    {
+      '012': 'Sprawdzić VHF1 i zaktualizować bazę GPS',
+      '015': 'Kalibracja radaru pogodowego',
+      '020': 'Inna praca',
+    }
+  );
+});
+
+
 
 
 

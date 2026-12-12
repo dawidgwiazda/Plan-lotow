@@ -1,10 +1,9 @@
-import { extractAircraftNumbers } from './aircraftFilter';
 import {
   collectScheduledAircraftForDay,
   compareAircraftNumbers,
   sanitizeHiddenMaintenanceAircraft,
 } from './maintenance';
-import type { AvionicsMaintenanceMap, Flight, ScheduleDay } from './types';
+import type { AvionicsMaintenanceMap, ScheduleDay } from './types';
 
 export const DEFAULT_AVIONICS_SHIFT_COUNT = 2;
 export const MAX_AVIONICS_SHIFT_COUNT = 10;
@@ -20,8 +19,6 @@ export function toAvionicsShiftRoman(oneBasedIndex: number): string {
 
 export interface AircraftColorStyle {
   hex: string;
-  bg: string;
-  border: string;
 }
 
 /**
@@ -34,43 +31,41 @@ export interface AircraftColorStyle {
  */
 export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
   // 1. Emerald Leaf Green (Zielony) — H=142°
-  { hex: '#4ADE80', bg: 'rgba(74, 222, 128, 0.16)', border: 'rgba(74, 222, 128, 0.58)' },
+  { hex: '#4ADE80' },
   // 2. Electric Cyan (Turkusowy / Cyjan) — H=188°
-  { hex: '#22D3EE', bg: 'rgba(34, 211, 238, 0.16)', border: 'rgba(34, 211, 238, 0.58)' },
+  { hex: '#22D3EE' },
   // 3. Hot Pink (Różowy) — H=330°
-  { hex: '#F472B6', bg: 'rgba(244, 114, 182, 0.16)', border: 'rgba(244, 114, 182, 0.58)' },
+  { hex: '#F472B6' },
   // 4. Lemon Yellow (Żółty cytrynowy) — H=53° (bright cool yellow, distinct from orange-amber #F59E0B)
-  { hex: '#FDE047', bg: 'rgba(253, 224, 71, 0.15)', border: 'rgba(253, 224, 71, 0.56)' },
+  { hex: '#FDE047' },
   // 5. Violet Lavender (Fioletowy) — H=255°
-  { hex: '#A78BFA', bg: 'rgba(167, 139, 250, 0.16)', border: 'rgba(167, 139, 250, 0.58)' },
+  { hex: '#A78BFA' },
   // 6. Acid Lime (Limonkowy) — H=83°
-  { hex: '#A3E635', bg: 'rgba(163, 230, 53, 0.16)', border: 'rgba(163, 230, 53, 0.58)' },
+  { hex: '#A3E635' },
   // 7. Royal Blue (Niebieski) — H=213°
-  { hex: '#60A5FA', bg: 'rgba(96, 165, 250, 0.17)', border: 'rgba(96, 165, 250, 0.60)' },
+  { hex: '#60A5FA' },
   // 8. Warm Sand / Khaki-Tan (Piaskowy / Beżowy) — earthy warm tone, clearly distinct from white & amber
-  { hex: '#C8A878', bg: 'rgba(200, 168, 120, 0.16)', border: 'rgba(200, 168, 120, 0.56)' },
+  { hex: '#C8A878' },
   // 9. Deep Sea Teal (Morski ciemny) — H=173°, high separation from Cyan #22D3EE and Green #4ADE80
-  { hex: '#14B8A6', bg: 'rgba(20, 184, 166, 0.18)', border: 'rgba(20, 184, 166, 0.62)' },
+  { hex: '#14B8A6' },
   // 10. Vivid Magenta (Fuksja / Purpura) — H=292°
-  { hex: '#D946EF', bg: 'rgba(217, 70, 239, 0.16)', border: 'rgba(217, 70, 239, 0.58)' },
+  { hex: '#D946EF' },
   // 11. Pastel Coral-Rose (Łososiowy pastelowy) — H=351°, L=82%
-  { hex: '#FDA4AF', bg: 'rgba(253, 164, 175, 0.16)', border: 'rgba(253, 164, 175, 0.56)' },
+  { hex: '#FDA4AF' },
   // 12. Periwinkle Indigo (Indygo) — H=234°
-  { hex: '#818CF8', bg: 'rgba(129, 140, 248, 0.18)', border: 'rgba(129, 140, 248, 0.60)' },
+  { hex: '#818CF8' },
 ] as const;
 
 export type AircraftColorMap = Map<string, AircraftColorStyle>;
 
 /**
  * Builds a deterministic, collision-free (up to 12 visible aircraft) color mapping ONLY for
- * aircraft that are currently active (not closed with X) in Obsługi Awionika.
+ * scheduled aircraft that are currently active (not closed with X) in Obsługi Awionika.
  * Closing an aircraft with X removes it from the color map so it reverts to native white,
  * while remaining open aircraft keep stable colors without jarring shifts.
  */
 export function buildAircraftColorMap(
-  days: ReadonlyArray<
-    Pick<ScheduleDay, 'flights' | 'avionicsMaintenance' | 'hiddenAvionicsAircraft'>
-  >
+  days: ReadonlyArray<Pick<ScheduleDay, 'flights' | 'hiddenAvionicsAircraft'>>
 ): AircraftColorMap {
   const allUnique = new Set<string>();
   const visibleUnique = new Set<string>();
@@ -81,16 +76,6 @@ export function buildAircraftColorMap(
       allUnique.add(num);
       if (!hiddenSet.has(num)) {
         visibleUnique.add(num);
-      }
-    }
-    if (day.avionicsMaintenance && typeof day.avionicsMaintenance === 'object') {
-      for (const rawKey of Object.keys(day.avionicsMaintenance)) {
-        const cleaned = rawKey.trim().replace(/^z\s*/i, '').trim();
-        if (!cleaned) continue;
-        allUnique.add(cleaned);
-        if (!hiddenSet.has(cleaned)) {
-          visibleUnique.add(cleaned);
-        }
       }
     }
   }
@@ -137,36 +122,6 @@ export function getAircraftColorMapForDay(
     }
   }
   return filtered;
-}
-
-export function getPrimaryAircraftColor(
-  flight: Pick<Flight, 'sp' | 'reserveSp'>,
-  colorMap?: AircraftColorMap | null
-): AircraftColorStyle | null {
-  if (!colorMap || colorMap.size === 0) return null;
-  const primaryNums = extractAircraftNumbers(flight.sp);
-  if (primaryNums.length > 0) {
-    const found = colorMap.get(primaryNums[0]);
-    if (found) return found;
-  }
-  const reserveNums = extractAircraftNumbers(flight.reserveSp);
-  if (reserveNums.length > 0) {
-    const found = colorMap.get(reserveNums[0]);
-    if (found) return found;
-  }
-  return null;
-}
-
-export function getReserveAircraftColor(
-  flight: Pick<Flight, 'reserveSp'>,
-  colorMap?: AircraftColorMap | null
-): AircraftColorStyle | null {
-  if (!colorMap || colorMap.size === 0) return null;
-  const reserveNums = extractAircraftNumbers(flight.reserveSp);
-  if (reserveNums.length > 0) {
-    return colorMap.get(reserveNums[0]) ?? null;
-  }
-  return null;
 }
 
 export interface ColoredSpSegment {
@@ -291,18 +246,6 @@ export function hasAvionicsShiftsContent(shifts?: string[] | null): boolean {
  */
 export function hasAvionicsShiftSlotRawContent(value?: string | null): boolean {
   return String(value ?? '').length > 0;
-}
-
-/**
- * Resolves the editable shift list for UI rendering:
- * - If undefined (fresh day), initializes with DEFAULT_AVIONICS_SHIFT_COUNT (2 rows: I and II).
- * - Always guarantees at least 1 row (I).
- */
-export function getEditableAvionicsShifts(raw?: string[] | null): string[] {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return Array.from({ length: DEFAULT_AVIONICS_SHIFT_COUNT }, () => '');
-  }
-  return raw.slice(0, MAX_AVIONICS_SHIFT_COUNT).map((v) => String(v ?? ''));
 }
 
 export function removeAvionicsShiftAt(shifts: string[], index: number): string[] {

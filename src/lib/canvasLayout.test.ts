@@ -777,7 +777,6 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, active 
   // When showAvionicsMaintenance is false, OBSŁUGI AWIONIKA must NOT appear
   const disabledLayout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
     showAvionicsMaintenance: false,
-    colorAircraftNumbers: false,
   });
   assert.equal(
     disabledLayout.blocks.some((b) => b.type === 'avionics'),
@@ -789,7 +788,6 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, active 
 
   const layout = computeLayout(m, state, CANVAS_CONTENT_W, false, 1.0, 1.0, {
     showAvionicsMaintenance: true,
-    colorAircraftNumbers: true,
   });
 
   const maintIdx = layout.blocks.findIndex((b) => b.type === 'maintenance');
@@ -822,8 +820,7 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, active 
     assert.ok(sec.rows[0].lines.length >= 1);
   }
 
-  const plainMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0, false);
-  const autoColorMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0, true);
+  const plainMetrics = computeCardHeaderMetrics(m, makeFlight({ sp: '012', reserveSp: '' }), 900, 1.0);
   const manualHlMetrics = computeCardHeaderMetrics(
     m,
     makeFlight({
@@ -833,11 +830,9 @@ test('computeLayout generates OBSŁUGI AWIONIKA block with Roman shifts, active 
       highlightTargets: emptyHighlightTargets({ sp: true }),
     }),
     900,
-    1.0,
-    true
+    1.0
   );
-  assert.equal(plainMetrics.spPadX, 0);
-  assert.equal(autoColorMetrics.spPadX, 0, 'Auto-colored SP digits must not reserve a pill frame');
+  assert.equal(plainMetrics.spPadX, 0, 'Unframed SP digits must not reserve a pill frame');
   assert.ok(manualHlMetrics.spPadX > 0, 'Manual Amber/Red SP highlight must still reserve pill padding');
 });
 

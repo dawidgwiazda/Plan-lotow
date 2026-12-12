@@ -164,7 +164,7 @@ export function renderScheduleCanvas(
   let targetHeight = computeFittedCanvasHeight(0, 1.0, headerLayout.contentTopY, maxCanvasHeight);
 
   if (!isEmpty) {
-    const layoutOptions = { showAvionicsMaintenance, colorAircraftNumbers };
+    const layoutOptions = { showAvionicsMaintenance };
     const fitted =
       pngFormatMode === 'longScroll'
         ? computeLongScrollLayout(
@@ -307,7 +307,7 @@ export function renderScheduleCanvas(
 
     if (block.type === 'avionics') {
       cursorY += block.topGap;
-      drawAvionicsSection(ctx, block, marginX, cursorY, scale, aircraftColorMap);
+      drawAvionicsSection(ctx, block, marginX, cursorY, aircraftColorMap);
       cursorY += block.height;
       continue;
     }
@@ -730,7 +730,7 @@ function drawFlightCard(
   });
 
   // ROW 3 (OPTIONAL): INFO (only when task is non-empty, never mixed with route)
-  let prevRowBottomY = crewTopY + b.crewBlockH;
+  const prevRowBottomY = crewTopY + b.crewBlockH;
   if (b.hasInfo) {
     const sep2Y = prevRowBottomY + Math.round(b.rowGap * 0.5);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
@@ -777,8 +777,6 @@ function drawFlightCard(
       ctx.fillStyle = infoHl && palette ? palette.text : '#F1F5F9';
       ctx.fillText(line, textX, ly);
     });
-
-    prevRowBottomY = infoTopY + b.infoBlockH;
   }
 }
 
@@ -1264,7 +1262,6 @@ function drawAvionicsSection(
   b: AvionicsLayoutBlock,
   x: number,
   y: number,
-  scale: number,
   aircraftColorMap: AircraftColorMap | null
 ): void {
   ctx.fillStyle = '#7DD3FC';
@@ -1362,7 +1359,6 @@ function drawAvionicsSection(
       rowY += row.lines.length * b.rowLineH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
     });
   });
-  void scale;
 }
 
 function drawUserIconVector(

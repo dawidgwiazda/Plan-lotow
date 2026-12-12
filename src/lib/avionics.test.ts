@@ -7,9 +7,6 @@ import {
   collectAvionicsSections,
   collectAvionicsShiftsForDay,
   getAircraftColorMapForDay,
-  getEditableAvionicsShifts,
-  getPrimaryAircraftColor,
-  getReserveAircraftColor,
   hasAnyDayAvionicsData,
   hasAvionicsShiftSlotRawContent,
   removeAvionicsShiftAt,
@@ -90,19 +87,32 @@ test('buildAircraftColorMap assigns identical colors to matching aircraft across
   assert.equal(colorMap.size, 4);
   const assignedHexes = ['012', '013', '014', '015'].map((n) => colorMap.get(n)?.hex);
   assert.equal(new Set(assignedHexes).size, 4, 'Each aircraft must receive a distinct color');
+  assert.notEqual(colorMap.get('014')?.hex, colorMap.get('013')?.hex);
+});
 
-  assert.equal(
-    getPrimaryAircraftColor(days[0].flights[1], colorMap)?.hex,
-    colorMap.get('014')?.hex
-  );
-  assert.equal(
-    getReserveAircraftColor(days[0].flights[1], colorMap)?.hex,
-    colorMap.get('013')?.hex
-  );
-  assert.notEqual(
-    getPrimaryAircraftColor(days[0].flights[1], colorMap)?.hex,
-    getReserveAircraftColor(days[0].flights[1], colorMap)?.hex
-  );
+test('buildAircraftColorMap ignores orphaned avionicsMaintenance keys so deleted aircraft cannot steal color slots', () => {
+  const cleanDay: ScheduleDay = {
+    id: 'd1',
+    date: '2026-12-12',
+    flights: [makeFlight({ id: 'f1', sp: '012' }), makeFlight({ id: 'f2', sp: '015' })],
+    avionicsMaintenance: {},
+  };
+  const withOrphanDay: ScheduleDay = {
+    ...cleanDay,
+    avionicsMaintenance: {
+      '001': 'Stary wpis po usuniętym locie',
+      '010': 'Inny nieistniejący SP',
+    },
+  };
+
+  const cleanMap = buildAircraftColorMap([cleanDay]);
+  const orphanMap = buildAircraftColorMap([withOrphanDay]);
+
+  assert.equal(orphanMap.size, 2);
+  assert.equal(orphanMap.has('001'), false);
+  assert.equal(orphanMap.has('010'), false);
+  assert.equal(orphanMap.get('012')?.hex, cleanMap.get('012')?.hex);
+  assert.equal(orphanMap.get('015')?.hex, cleanMap.get('015')?.hex);
 });
 
 test('avionics shift helpers format Roman numerals, preserve indices, and detect any single character', () => {
@@ -110,10 +120,6 @@ test('avionics shift helpers format Roman numerals, preserve indices, and detect
   assert.equal(toAvionicsShiftRoman(2), 'II');
   assert.equal(toAvionicsShiftRoman(3), 'III');
   assert.equal(toAvionicsShiftRoman(4), 'IV');
-
-  assert.deepEqual(getEditableAvionicsShifts(undefined), ['', '']);
-  assert.deepEqual(getEditableAvionicsShifts([]), ['', '']);
-  assert.deepEqual(getEditableAvionicsShifts(['Kowalski']), ['Kowalski']);
 
   assert.equal(hasAvionicsShiftSlotRawContent(''), false);
   assert.equal(hasAvionicsShiftSlotRawContent('a'), true);
