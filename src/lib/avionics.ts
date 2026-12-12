@@ -27,31 +27,35 @@ export interface AircraftColorStyle {
 /**
  * Curated high-contrast, maximally distinct dark-mode palette for per-aircraft identification
  * in Obsługi Awionika and flight cards.
- * Strictly excludes:
- * - Amber (#F59E0B) & Red (#EF4444): reserved for schedule change alerts
- * - Green (#4ADE80 / emerald / lime / teal): reserved for international foreign-country routes
+ * Ordered so consecutive aircraft jump across distant hue families (no neighboring shades).
+ * Strictly excludes Amber (#F59E0B) and Red (#EF4444), which remain reserved for manual
+ * schedule-change highlights.
  */
 export const AIRCRAFT_COLOR_PALETTE: readonly AircraftColorStyle[] = [
-  // 1. Violet / Purple (Fioletowy)
-  { hex: '#C084FC', bg: 'rgba(192, 132, 252, 0.16)', border: 'rgba(192, 132, 252, 0.58)' },
-  // 2. Bright Cyan (Cyjan)
+  // 1. Emerald Leaf Green (Zielony) — H=142°
+  { hex: '#4ADE80', bg: 'rgba(74, 222, 128, 0.16)', border: 'rgba(74, 222, 128, 0.58)' },
+  // 2. Electric Cyan (Turkusowy / Cyjan) — H=188°
   { hex: '#22D3EE', bg: 'rgba(34, 211, 238, 0.16)', border: 'rgba(34, 211, 238, 0.58)' },
-  // 3. Hot Pink / Rose-Magenta (Różowy — distinct from Red #EF4444 and Purple #C084FC)
+  // 3. Hot Pink (Różowy) — H=330°
   { hex: '#F472B6', bg: 'rgba(244, 114, 182, 0.16)', border: 'rgba(244, 114, 182, 0.58)' },
-  // 4. Royal Blue (Niebieski)
-  { hex: '#60A5FA', bg: 'rgba(96, 165, 250, 0.16)', border: 'rgba(96, 165, 250, 0.58)' },
-  // 5. Vivid Fuchsia / Orchid (Fuksja)
-  { hex: '#E879F9', bg: 'rgba(232, 121, 249, 0.16)', border: 'rgba(232, 121, 249, 0.58)' },
-  // 6. Cool Silver-Pearl (Srebrny chłodny)
-  { hex: '#E2E8F0', bg: 'rgba(226, 232, 240, 0.14)', border: 'rgba(226, 232, 240, 0.52)' },
-  // 7. Periwinkle Indigo (Indygo)
+  // 4. Lemon Yellow (Żółty cytrynowy) — H=53° (bright cool yellow, distinct from orange-amber #F59E0B)
+  { hex: '#FDE047', bg: 'rgba(253, 224, 71, 0.15)', border: 'rgba(253, 224, 71, 0.56)' },
+  // 5. Violet Purple (Fioletowy) — H=270°
+  { hex: '#C084FC', bg: 'rgba(192, 132, 252, 0.16)', border: 'rgba(192, 132, 252, 0.58)' },
+  // 6. Acid Lime (Limonkowy) — H=83°
+  { hex: '#A3E635', bg: 'rgba(163, 230, 53, 0.16)', border: 'rgba(163, 230, 53, 0.58)' },
+  // 7. Crisp White-Silver (Biało-srebrny) — Neutral
+  { hex: '#F8FAFC', bg: 'rgba(248, 250, 252, 0.14)', border: 'rgba(248, 250, 252, 0.54)' },
+  // 8. Royal Blue (Niebieski) — H=213°
+  { hex: '#60A5FA', bg: 'rgba(96, 165, 250, 0.17)', border: 'rgba(96, 165, 250, 0.60)' },
+  // 9. Warm Sand / Tan (Piaskowy / Beżowy) — Earthy warm neutral
+  { hex: '#D6BFA0', bg: 'rgba(214, 191, 160, 0.16)', border: 'rgba(214, 191, 160, 0.56)' },
+  // 10. Deep Sea Teal (Morski ciemny) — H=173°, high separation from Cyan #22D3EE and Green #4ADE80
+  { hex: '#14B8A6', bg: 'rgba(20, 184, 166, 0.18)', border: 'rgba(20, 184, 166, 0.62)' },
+  // 11. Pastel Coral-Rose (Łososiowy pastelowy) — H=351°, L=82%
+  { hex: '#FDA4AF', bg: 'rgba(253, 164, 175, 0.16)', border: 'rgba(253, 164, 175, 0.56)' },
+  // 12. Periwinkle Indigo (Indygo) — H=234°
   { hex: '#818CF8', bg: 'rgba(129, 140, 248, 0.18)', border: 'rgba(129, 140, 248, 0.60)' },
-  // 8. Ice Sky Blue (Błękitny)
-  { hex: '#38BDF8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.58)' },
-  // 9. Soft Pink (Jasnoróżowy)
-  { hex: '#F9A8D4', bg: 'rgba(249, 168, 212, 0.15)', border: 'rgba(249, 168, 212, 0.55)' },
-  // 10. Soft Lavender (Lawendowy)
-  { hex: '#DDD6FE', bg: 'rgba(221, 214, 254, 0.15)', border: 'rgba(221, 214, 254, 0.54)' },
 ] as const;
 
 export type AircraftColorMap = Map<string, AircraftColorStyle>;

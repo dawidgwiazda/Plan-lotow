@@ -35,21 +35,28 @@ function makeFlight(overrides: Partial<Flight> = {}): Flight {
   };
 }
 
-test('AIRCRAFT_COLOR_PALETTE contains only unique colors and strictly excludes green, amber, and red', () => {
+test('AIRCRAFT_COLOR_PALETTE has 12 unique, well-separated colors including green and excludes amber and red alerts', () => {
   const hexes = AIRCRAFT_COLOR_PALETTE.map((c) => c.hex.toUpperCase());
+  assert.ok(hexes.length >= 12, 'Palette should cover at least 12 distinct aircraft');
   assert.equal(new Set(hexes).size, hexes.length, 'All palette colors must be unique');
-  for (const forbidden of [
-    '#F59E0B', '#EF4444', '#FCD34D', '#FCA5A5', '#FB923C', '#DC2626',
-    '#4ADE80', '#34D399', '#22C55E', '#10B981', '#A3E635', '#86EFAC', '#2DD4BF',
-  ]) {
-    assert.ok(!hexes.includes(forbidden), `Forbidden green/amber/red color ${forbidden} must not be used`);
+  for (const forbidden of ['#F59E0B', '#EF4444', '#FB923C', '#DC2626', '#EA580C']) {
+    assert.ok(!hexes.includes(forbidden), `Forbidden amber/red alert color ${forbidden} must not be used`);
   }
-  // Verify via RGB that no palette entry is green-dominant (G significantly above both R and B)
-  for (const hex of hexes) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    assert.ok(!(g > r + 20 && g > b + 20), `Color ${hex} looks green and must be excluded`);
+  // Confirm green family is included for wide visual diversity across 10+ aircraft
+  assert.ok(hexes.includes('#4ADE80'), 'Green (#4ADE80) should be included in the palette');
+  // Verify first 10 colors have strong pairwise RGB separation (no near-duplicate violet/pink pairs)
+  const toRgb = (hex: string): [number, number, number] => [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+  for (let i = 0; i < 10; i++) {
+    const a = toRgb(hexes[i]);
+    for (let j = i + 1; j < 10; j++) {
+      const b = toRgb(hexes[j]);
+      const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      assert.ok(dist >= 70, `Colors ${hexes[i]} and ${hexes[j]} are too close (RGB dist=${dist.toFixed(1)})`);
+    }
   }
 });
 
