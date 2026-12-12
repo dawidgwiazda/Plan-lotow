@@ -291,7 +291,8 @@ export function renderScheduleCanvas(
         contentW,
         scale,
         swapHeaderOrder,
-        aircraftColorMap
+        aircraftColorMap,
+        colorAircraftNumbers
       );
       cursorY += block.height + block.gapAfter;
       continue;
@@ -361,7 +362,8 @@ function drawFlightCard(
   w: number,
   scale: number,
   swapHeaderOrder: boolean,
-  aircraftColorMap: AircraftColorMap | null
+  aircraftColorMap: AircraftColorMap | null,
+  colorAircraftNumbers: boolean
 ): void {
   const f = b.flight;
   const palette = getHighlightPalette(f.highlightColor);
@@ -384,13 +386,18 @@ function drawFlightCard(
   const rightEdgeX = x + w - b.padX;
   const h = b.header;
   const spHl = Boolean(palette && t.sp);
+  const preserveSpColorsUnderHl = spHl && colorAircraftNumbers;
   const timeHl = Boolean(palette && t.time);
-  const activeSpColorMap = !spHl
-    ? getAircraftColorMapForDay({ hiddenAvionicsAircraft: b.hiddenAvionicsAircraft }, aircraftColorMap)
-    : null;
+  const activeSpColorMap =
+    !spHl || preserveSpColorsUnderHl
+      ? getAircraftColorMapForDay(
+          { hiddenAvionicsAircraft: b.hiddenAvionicsAircraft },
+          aircraftColorMap
+        )
+      : null;
 
-  const spColor = spHl && palette ? palette.text : '#FFFFFF';
-  const spIconColor = spHl && palette ? palette.text : '#7DD3FC';
+  const spColor = spHl && palette && !preserveSpColorsUnderHl ? palette.text : '#FFFFFF';
+  const spIconColor = spHl && palette && !preserveSpColorsUnderHl ? palette.text : '#7DD3FC';
   const timeColor = timeHl && palette ? palette.text : '#FFFFFF';
   const timeIconColor = timeHl && palette ? palette.text : '#7DD3FC';
 
@@ -463,11 +470,17 @@ function drawFlightCard(
           h.spFontSize * 1.3,
           Math.max(5, Math.round(12 * scale))
         );
-        ctx.fillStyle = palette.pillBg;
-        ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
-        ctx.lineWidth = Math.max(1.2, 1.6 * scale);
-        ctx.stroke();
+        if (preserveSpColorsUnderHl) {
+          ctx.strokeStyle = palette.bar;
+          ctx.lineWidth = Math.max(2, 2.8 * scale);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = palette.pillBg;
+          ctx.fill();
+          ctx.strokeStyle = palette.pillBorder;
+          ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -554,11 +567,17 @@ function drawFlightCard(
           h.spFontSize * 1.2,
           Math.max(5, Math.round(10 * scale))
         );
-        ctx.fillStyle = palette.pillBg;
-        ctx.fill();
-        ctx.strokeStyle = palette.pillBorder;
-        ctx.lineWidth = Math.max(1.2, 1.5 * scale);
-        ctx.stroke();
+        if (preserveSpColorsUnderHl) {
+          ctx.strokeStyle = palette.bar;
+          ctx.lineWidth = Math.max(1.8, 2.6 * scale);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = palette.pillBg;
+          ctx.fill();
+          ctx.strokeStyle = palette.pillBorder;
+          ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+          ctx.stroke();
+        }
         ctx.restore();
       }
       if (showPlane) {

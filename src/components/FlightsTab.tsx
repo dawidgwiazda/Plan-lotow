@@ -430,11 +430,14 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                         : undefined;
 
                     const spHl = Boolean(hlColor && t.sp);
+                    const preserveSpColorsUnderHl = spHl && avionicsColorsActive;
                     const timeHl = Boolean(hlColor && t.time);
                     const timeDisplay = formatFlightTimeDisplay(f);
                     const timeMode = getFlightTimeMode(f);
                     const spColorSegments =
-                      !spHl && dayAircraftColorMap && dayAircraftColorMap.size > 0
+                      (!spHl || preserveSpColorsUnderHl) &&
+                      dayAircraftColorMap &&
+                      dayAircraftColorMap.size > 0
                         ? tokenizeSpDisplayForColors(spDisplay, dayAircraftColorMap)
                         : null;
                     const hasColoredSpSegment = Boolean(
@@ -442,20 +445,28 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     );
                     const firstColoredHex =
                       spColorSegments?.find((seg) => seg.color)?.color || '';
+                    const spHeaderStyle: React.CSSProperties | undefined = preserveSpColorsUnderHl
+                      ? { borderColor: hlColor }
+                      : badgeStyle(spHl);
 
                     const spHeaderEl = (
                       <div
                         data-testid="flight-header-sp"
                         data-aircraft-color={firstColoredHex}
-                        style={badgeStyle(spHl)}
+                        data-sp-hl-frame={preserveSpColorsUnderHl ? 'outline' : spHl ? 'filled' : ''}
+                        style={spHeaderStyle}
                         className={`inline-flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold tracking-tight leading-snug break-words ${
-                          spHl ? 'px-1.5 py-0.5 rounded-lg border' : 'text-white'
+                          preserveSpColorsUnderHl
+                            ? 'px-1.5 py-0.5 rounded-lg border-2 text-white'
+                            : spHl
+                              ? 'px-1.5 py-0.5 rounded-lg border'
+                              : 'text-white'
                         }`}
                       >
                         <AirplaneIcon
                           className="w-4 h-4 shrink-0 rotate-45"
                           style={{
-                            color: spHl ? hlTextColor : '#7DD3FC',
+                            color: spHl && !preserveSpColorsUnderHl ? hlTextColor : '#7DD3FC',
                           }}
                         />
                         {spColorSegments && hasColoredSpSegment ? (
