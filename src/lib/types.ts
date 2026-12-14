@@ -88,9 +88,12 @@ export interface ScheduleDay {
   hiddenMaintenanceAircraft?: string[];
   avionicsShifts?: string[];
   avionicsShiftColors?: HighlightColor[];
+  avionicsHeart?: string;
+  avionicsHeartColor?: HighlightColor;
   avionicsMaintenance?: AvionicsMaintenanceMap;
   avionicsAircraftColors?: AvionicsAircraftColorsMap;
   hiddenAvionicsAircraft?: string[];
+  extraAvionicsAircraft?: string[];
 }
 
 export interface ScheduleState {
@@ -109,9 +112,12 @@ export interface ArchiveEntry {
   hiddenMaintenanceAircraft?: string[];
   avionicsShifts?: string[];
   avionicsShiftColors?: HighlightColor[];
+  avionicsHeart?: string;
+  avionicsHeartColor?: HighlightColor;
   avionicsMaintenance?: AvionicsMaintenanceMap;
   avionicsAircraftColors?: AvionicsAircraftColorsMap;
   hiddenAvionicsAircraft?: string[];
+  extraAvionicsAircraft?: string[];
   updatedAt: number;
 }
 
@@ -127,7 +133,9 @@ export type BooleanSettingKey =
   | 'showMaintenance'
   | 'showAvionicsMaintenance'
   | 'colorAircraftNumbers'
-  | 'swapHeaderOrder';
+  | 'swapHeaderOrder'
+  | 'includePisMaintenanceInShare'
+  | 'includeAvionicsMaintenanceInShare';
 
 export interface AppSettings {
   showC295: boolean;
@@ -136,6 +144,8 @@ export interface AppSettings {
   showAvionicsMaintenance: boolean;
   colorAircraftNumbers: boolean;
   swapHeaderOrder: boolean;
+  includePisMaintenanceInShare: boolean;
+  includeAvionicsMaintenanceInShare: boolean;
   pngFormatMode: PngFormatMode;
 }
 

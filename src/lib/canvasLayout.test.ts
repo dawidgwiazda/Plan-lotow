@@ -967,6 +967,85 @@ test('computeLayout resolves multi-section colored INFO and Avionics shift/row c
   }
 });
 
+test('computeLayout includes heartLines and heartColor in OBSŁUGI AWIONIKA with exact height accounting', () => {
+  const m = createMockMeasurer();
+  const baseDay = {
+    id: 'd_av1',
+    date: '2026-12-14',
+    flights: [makeFlight({ id: 'f1', sp: '012' })],
+    avionicsShifts: ['Kowalski'],
+    avionicsMaintenance: { '012': 'Nagrać bazę' },
+  };
+
+  const withoutHeart = computeLayout(
+    m,
+    { showSingleDayHeader: false, days: [baseDay], statuses: [] },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0,
+    { showAvionicsMaintenance: true, multiColorEnabled: true }
+  );
+  const withHeart = computeLayout(
+    m,
+    {
+      showSingleDayHeader: false,
+      days: [{ ...baseDay, avionicsHeart: 'Nowak, Mazur', avionicsHeartColor: '#EF4444' }],
+      statuses: [],
+    },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0,
+    { showAvionicsMaintenance: true, multiColorEnabled: true }
+  );
+
+  const avWithout = withoutHeart.blocks.find((b) => b.type === 'avionics');
+  const avWith = withHeart.blocks.find((b) => b.type === 'avionics');
+  assert.ok(avWithout && avWithout.type === 'avionics');
+  assert.ok(avWith && avWith.type === 'avionics');
+  if (avWithout && avWithout.type === 'avionics' && avWith && avWith.type === 'avionics') {
+    assert.equal(avWithout.sections[0].heartLines, undefined);
+    assert.deepEqual(avWith.sections[0].heartLines, ['Nowak, Mazur']);
+    assert.equal(avWith.sections[0].heartColor, '#EF4444');
+    assert.equal(
+      avWith.height - avWithout.height,
+      avWith.rowGap + avWith.rowLineH,
+      'Avionics heart row must add exactly rowGap + rowLineH when following rows'
+    );
+  }
+
+  // Heart-only day with multiColorEnabled=false strips heartColor and still produces an avionics block
+  const heartOnly = computeLayout(
+    m,
+    {
+      showSingleDayHeader: false,
+      days: [
+        {
+          id: 'd_av2',
+          date: '2026-12-15',
+          flights: [],
+          avionicsHeart: 'Zieliński\nWiśniewski',
+          avionicsHeartColor: '#EF4444',
+        },
+      ],
+      statuses: [],
+    },
+    CANVAS_CONTENT_W,
+    false,
+    1.0,
+    1.0,
+    { showAvionicsMaintenance: true, multiColorEnabled: false }
+  );
+  const avHeartOnly = heartOnly.blocks.find((b) => b.type === 'avionics');
+  assert.ok(avHeartOnly && avHeartOnly.type === 'avionics');
+  if (avHeartOnly && avHeartOnly.type === 'avionics') {
+    assert.deepEqual(avHeartOnly.sections[0].heartLines, ['Zieliński', 'Wiśniewski']);
+    assert.equal(avHeartOnly.sections[0].heartColor, '');
+    assert.equal(avHeartOnly.height, avHeartOnly.headerHeight + 2 * avHeartOnly.rowLineH);
+  }
+});
+
 
 
 

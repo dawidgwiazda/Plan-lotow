@@ -108,7 +108,6 @@ export interface CardLayoutBlock {
   type: 'card';
   flight: Flight;
   dayColor: string;
-  hiddenAvionicsAircraft?: string[];
   height: number;
   gapAfter: number;
   padX: number;
@@ -215,6 +214,8 @@ export interface AvionicsWrappedSection {
   dayColor: string;
   shifts: AvionicsWrappedShift[];
   rows: AvionicsWrappedRow[];
+  heartLines?: string[];
+  heartColor?: HighlightColor;
 }
 
 export interface AvionicsLayoutBlock {
@@ -969,7 +970,6 @@ export function computeLayout(
         type: 'card',
         flight: f,
         dayColor: dayAccent,
-        hiddenAvionicsAircraft: day.hiddenAvionicsAircraft,
         height: cardH,
         gapAfter,
         padX,
@@ -1233,11 +1233,23 @@ export function computeLayout(
         });
       }
 
+      let wrappedHeartLines: string[] | undefined;
+      if (sec.heart) {
+        if (wrappedShifts.length > 0 || wrappedRows.length > 0) {
+          bodyH += aRowGap;
+        }
+        measurer.font = `600 ${aRowFontSize}px ${CANVAS_FONT_STACK}`;
+        wrappedHeartLines = wrapCanvasText(measurer, sec.heart, aTextMaxW, '');
+        bodyH += wrappedHeartLines.length * aRowLineH;
+      }
+
       wrappedSections.push({
         dayLabel: showDayLabels ? formatDayHeaderLabel(sec.date) : undefined,
         dayColor,
         shifts: wrappedShifts,
         rows: wrappedRows,
+        heartLines: wrappedHeartLines,
+        heartColor: multiColor ? sec.heartColor || '' : '',
       });
     });
 

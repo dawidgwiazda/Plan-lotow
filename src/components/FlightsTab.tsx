@@ -96,10 +96,13 @@ interface FlightsTabProps {
   onUpdateAvionicsShift: (dayId: string, index: number, value: string) => void;
   onUpdateAvionicsShiftColor: (dayId: string, index: number, color: HighlightColor) => void;
   onRemoveAvionicsShift: (dayId: string, index: number) => void;
+  onUpdateAvionicsHeart: (dayId: string, value: string) => void;
+  onUpdateAvionicsHeartColor: (dayId: string, color: HighlightColor) => void;
   onUpdateAvionicsAircraft: (dayId: string, sp: string, value: string) => void;
   onUpdateAvionicsAircraftColor: (dayId: string, sp: string, color: HighlightColor) => void;
   onDismissAvionicsAircraft: (dayId: string, sp: string) => void;
   onRestoreAvionicsAircraft: (dayId: string, sp: string) => void;
+  onAddExtraAvionicsAircraft: (dayId: string, sp: string) => void;
   onAddStatus: (text: string) => void;
   onUpdateStatus: (index: number, text: string) => void;
   onDeleteStatus: (index: number) => void;
@@ -131,10 +134,13 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
   onUpdateAvionicsShift,
   onUpdateAvionicsShiftColor,
   onRemoveAvionicsShift,
+  onUpdateAvionicsHeart,
+  onUpdateAvionicsHeartColor,
   onUpdateAvionicsAircraft,
   onUpdateAvionicsAircraftColor,
   onDismissAvionicsAircraft,
   onRestoreAvionicsAircraft,
+  onAddExtraAvionicsAircraft,
   onAddStatus,
   onUpdateStatus,
   onDeleteStatus,
@@ -181,12 +187,14 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         if (pendingRemoveNote) setPendingRemoveNote(null);
         else if (pendingRemoveShift) setPendingRemoveShift(null);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [pendingRemoveShift, pendingRemoveNote]);
 
   const executeRemoveDayShift = (dayId: string, shiftNumber: 3 | 4) => {
@@ -1460,10 +1468,13 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
           onUpdateAvionicsShift={onUpdateAvionicsShift}
           onUpdateAvionicsShiftColor={onUpdateAvionicsShiftColor}
           onRemoveAvionicsShift={onRemoveAvionicsShift}
+          onUpdateAvionicsHeart={onUpdateAvionicsHeart}
+          onUpdateAvionicsHeartColor={onUpdateAvionicsHeartColor}
           onUpdateAvionicsAircraft={onUpdateAvionicsAircraft}
           onUpdateAvionicsAircraftColor={onUpdateAvionicsAircraftColor}
           onDismissAvionicsAircraft={onDismissAvionicsAircraft}
           onRestoreAvionicsAircraft={onRestoreAvionicsAircraft}
+          onAddExtraAvionicsAircraft={onAddExtraAvionicsAircraft}
         />
       )}
 

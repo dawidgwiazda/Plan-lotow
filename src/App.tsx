@@ -23,13 +23,17 @@ import {
   cloneAvionicsShiftColors,
   cloneAvionicsShifts,
   hasAnyDayAvionicsData,
+  hasAvionicsHeartContent,
   hasAvionicsShiftsContent,
   removeAvionicsShiftAt,
   removeAvionicsShiftColorAt,
   sanitizeAvionicsAircraftColors,
+  sanitizeAvionicsHeart,
   sanitizeAvionicsShiftColors,
+  sanitizeExtraAvionicsAircraft,
   sanitizeHiddenAvionicsAircraft,
 } from './lib/avionics';
+import { sanitizeHighlightColor } from './lib/highlightColors';
 import {
   BACK_GUARD_ACTIVE,
   BACK_GUARD_BASE,
@@ -51,7 +55,14 @@ import {
   sanitizeMaintenanceNotes,
   stripFlightService,
 } from './lib/maintenance';
-import { buildSharePlanText, getPlanFilename, getPngFilename } from './lib/planCodec';
+import {
+  buildSharePlanText,
+  formatIncludedModulesLabel,
+  getPlanFilename,
+  getPngFilename,
+  inspectDatesExistingData,
+  type IncludedMaintenanceModules,
+} from './lib/planCodec';
 import {
   buildArchiveEntryFromDay,
   computeScheduleSubtitle,
@@ -69,6 +80,7 @@ import {
   parseIsoDate,
   pluralizeDays,
   pluralizeFlights,
+  pruneDayOrphanedAircraftData,
   sanitizeArchiveMap,
   toIsoDate,
 } from './lib/schedule';
@@ -638,7 +650,7 @@ export default function App() {
           sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).length > 0)
     );
     if (touched) {
-      const nextDays = state.days.map((d) =>
+      const nextDays: ScheduleDay[] = state.days.map((d) =>
         d.date === targetDate
           ? {
               ...d,
@@ -650,9 +662,12 @@ export default function App() {
               hiddenMaintenanceAircraft: [],
               avionicsShifts: [],
               avionicsShiftColors: [],
+              avionicsHeart: '',
+              avionicsHeartColor: '',
               avionicsMaintenance: {},
               avionicsAircraftColors: {},
               hiddenAvionicsAircraft: [],
+              extraAvionicsAircraft: [],
             }
           : d
       );
@@ -701,7 +716,9 @@ export default function App() {
     const oldIso = currentDay.date;
     const targetDayFromArchive = createScheduleDayFromArchive(newIso, archive);
     const currentHasPersonnelMaint =
-      hasAnyDayMaintenanceData(currentDay) || hasAvionicsShiftsContent(currentDay.avionicsShifts);
+      hasAnyDayMaintenanceData(currentDay) ||
+      hasAvionicsShiftsContent(currentDay.avionicsShifts) ||
+      hasAvionicsHeartContent(currentDay.avionicsHeart);
 
     // Prevent silently overwriting another archived day when moving a day that already has flights
     if (currentDay.flights.length > 0 && targetDayFromArchive.flights.length > 0) {
@@ -884,6 +901,7 @@ export default function App() {
         if (d.id === originalDayId) {
           const remaining = d.flights.filter((f) => f.id !== finalFlight.id);
           const remainingAircraft = new Set(collectScheduledAircraftForDay({ flights: remaining }));
+          const extraAvionicsSet = new Set(sanitizeExtraAvionicsAircraft(d.extraAvionicsAircraft));
           const nextSourceAircraftMaint = cloneAircraftMaintenance(d.aircraftMaintenance);
           const nextSourceAvionicsMaint = cloneAvionicsMaintenance(d.avionicsMaintenance);
           const nextSourceAvionicsColors = cloneAvionicsAircraftColors(d.avionicsAircraftColors);
@@ -894,21 +912,23 @@ export default function App() {
               clearedAnyMaint = true;
               delete nextSourceAircraftMaint[spNum];
             }
-            if (nextSourceAvionicsMaint[spNum]) {
-              delete nextSourceAvionicsMaint[spNum];
-            }
-            if (nextSourceAvionicsColors[spNum]) {
-              delete nextSourceAvionicsColors[spNum];
+            if (!extraAvionicsSet.has(spNum)) {
+              if (nextSourceAvionicsMaint[spNum]) {
+                delete nextSourceAvionicsMaint[spNum];
+              }
+              if (nextSourceAvionicsColors[spNum]) {
+                delete nextSourceAvionicsColors[spNum];
+              }
             }
           }
 
-          return {
+          return pruneDayOrphanedAircraftData({
             ...d,
             flights: remaining,
             aircraftMaintenance: nextSourceAircraftMaint,
             avionicsMaintenance: nextSourceAvionicsMaint,
             avionicsAircraftColors: nextSourceAvionicsColors,
-          };
+          });
         }
         if (d.id === targetDayId) {
           const nextTargetAvionicsMaint =
@@ -940,12 +960,13 @@ export default function App() {
       }
       if (d.id === targetDayId) {
         const exists = d.flights.some((f) => f.id === finalFlight.id);
-        return {
+        const updatedFlights = exists
+          ? d.flights.map((f) => (f.id === finalFlight.id ? finalFlight : f))
+          : [...d.flights, finalFlight];
+        return pruneDayOrphanedAircraftData({
           ...d,
-          flights: exists
-            ? d.flights.map((f) => (f.id === finalFlight.id ? finalFlight : f))
-            : [...d.flights, finalFlight],
-        };
+          flights: updatedFlights,
+        });
       }
       return d;
     });
@@ -980,7 +1001,12 @@ export default function App() {
     if (!pendingDeleteFlight) return;
     const { dayId, flightId } = pendingDeleteFlight;
     const nextDays = state.days.map((d) =>
-      d.id === dayId ? { ...d, flights: d.flights.filter((f) => f.id !== flightId) } : d
+      d.id === dayId
+        ? pruneDayOrphanedAircraftData({
+            ...d,
+            flights: d.flights.filter((f) => f.id !== flightId),
+          })
+        : d
     );
     setPendingDeleteFlight(null);
     setFlightModalCtx(null);
@@ -1100,10 +1126,13 @@ export default function App() {
   const executeDismissAvionicsAircraft = (dayId: string, sp: string) => {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
-      const nextHidden = sanitizeHiddenAvionicsAircraft([
-        ...(d.hiddenAvionicsAircraft || []),
-        sp,
-      ]);
+      const isScheduled = collectScheduledAircraftForDay(d).includes(sp);
+      const nextHidden = isScheduled
+        ? sanitizeHiddenAvionicsAircraft([...(d.hiddenAvionicsAircraft || []), sp])
+        : sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).filter((num) => num !== sp);
+      const nextExtra = sanitizeExtraAvionicsAircraft(d.extraAvionicsAircraft).filter(
+        (num) => num !== sp
+      );
       const prevMap = cloneAvionicsMaintenance(d.avionicsMaintenance);
       delete prevMap[sp];
       const prevColors = cloneAvionicsAircraftColors(d.avionicsAircraftColors);
@@ -1113,6 +1142,7 @@ export default function App() {
         avionicsMaintenance: prevMap,
         avionicsAircraftColors: prevColors,
         hiddenAvionicsAircraft: nextHidden,
+        extraAvionicsAircraft: nextExtra,
       };
     });
     persistState({ ...state, days: nextDays }, true, true);
@@ -1197,6 +1227,21 @@ export default function App() {
     persistState({ ...state, days: nextDays }, true, true);
   };
 
+  const handleUpdateAvionicsHeart = (dayId: string, value: string) => {
+    const nextDays = state.days.map((d) =>
+      d.id === dayId ? { ...d, avionicsHeart: value } : d
+    );
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleUpdateAvionicsHeartColor = (dayId: string, color: HighlightColor) => {
+    const nextColor = sanitizeHighlightColor(color);
+    const nextDays = state.days.map((d) =>
+      d.id === dayId ? { ...d, avionicsHeartColor: nextColor } : d
+    );
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
   const handleUpdateAvionicsAircraft = (dayId: string, sp: string, value: string) => {
     const nextDays = state.days.map((d) => {
       if (d.id !== dayId) return d;
@@ -1234,6 +1279,27 @@ export default function App() {
       return {
         ...d,
         hiddenAvionicsAircraft: nextHidden,
+      };
+    });
+    persistState({ ...state, days: nextDays }, true, true);
+  };
+
+  const handleAddExtraAvionicsAircraft = (dayId: string, sp: string) => {
+    const cleaned = String(sp ?? '').trim();
+    if (!cleaned) return;
+    const nextDays = state.days.map((d) => {
+      if (d.id !== dayId) return d;
+      const isScheduled = collectScheduledAircraftForDay(d).includes(cleaned);
+      const nextHidden = sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft).filter(
+        (num) => num !== cleaned
+      );
+      const nextExtra = isScheduled
+        ? sanitizeExtraAvionicsAircraft(d.extraAvionicsAircraft)
+        : sanitizeExtraAvionicsAircraft([...(d.extraAvionicsAircraft || []), cleaned]);
+      return {
+        ...d,
+        hiddenAvionicsAircraft: nextHidden,
+        extraAvionicsAircraft: nextExtra,
       };
     });
     persistState({ ...state, days: nextDays }, true, true);
@@ -1318,9 +1384,12 @@ export default function App() {
         hiddenMaintenanceAircraft: [],
         avionicsShifts: [],
         avionicsShiftColors: [],
+        avionicsHeart: '',
+        avionicsHeartColor: '',
         avionicsMaintenance: {},
         avionicsAircraftColors: {},
         hiddenAvionicsAircraft: [],
+        extraAvionicsAircraft: [],
       },
     ];
     persistState(
@@ -1398,10 +1467,17 @@ export default function App() {
     }, 'image/png');
   };
 
+  const getSharePlanOptions = () => ({
+    includePisMaintenance: settings.includePisMaintenanceInShare,
+    includeAvionicsMaintenance: settings.includeAvionicsMaintenanceInShare,
+  });
+
   const handleDownloadPlanFile = () => {
     const filename = getPlanFilename(state.days);
     triggerBlobDownload(
-      new Blob([buildSharePlanText(state)], { type: 'text/plain;charset=utf-8' }),
+      new Blob([buildSharePlanText(state, getSharePlanOptions())], {
+        type: 'text/plain;charset=utf-8',
+      }),
       filename
     );
     setShareModalOpen(false);
@@ -1411,7 +1487,7 @@ export default function App() {
   const handleSharePlanFile = async () => {
     const filename = getPlanFilename(state.days);
     try {
-      const file = new File([buildSharePlanText(state)], filename, {
+      const file = new File([buildSharePlanText(state, getSharePlanOptions())], filename, {
         type: 'text/plain;charset=utf-8',
       });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1431,7 +1507,7 @@ export default function App() {
   };
 
   const handleCopyPlanText = async () => {
-    const content = buildSharePlanText(state);
+    const content = buildSharePlanText(state, getSharePlanOptions());
     let copied = false;
     try {
       if (navigator.clipboard?.writeText) {
@@ -1483,23 +1559,16 @@ export default function App() {
       showToast('Najpierw zaznacz w kalendarzu dzień (lub dni), na który chcesz wgrać plan.', 'error');
       return;
     }
-    const hasExisting =
-      targets.some((iso) => (archive[iso]?.flights?.length ?? 0) > 0) ||
-      (activeTab !== 'calendar' && state.days.some((d) => d.flights.length > 0));
-
-    if (hasExisting) {
-      showToast('Aby wczytać plan z pliku, dzień musi być pusty — usuń najpierw dodane loty.', 'error');
-      return;
-    }
     setImportModalOpen(true);
   };
 
   const handleImportSuccess = (
     days: ScheduleDay[],
     statuses: string[],
-    showSingleDayHeader?: boolean
+    showSingleDayHeader: boolean | undefined,
+    includedModules: IncludedMaintenanceModules
   ) => {
-    const mergedDaysWithLocalMaintenance: ScheduleDay[] = days.map((importedDay) => {
+    const mergedDaysWithMaintenance: ScheduleDay[] = days.map((importedDay) => {
       const activeMatch = state.days.find((d) => d.date === importedDay.date);
       const localAircraftMaint = cloneAircraftMaintenance(
         activeMatch
@@ -1528,6 +1597,14 @@ export default function App() {
           ? activeMatch.avionicsShiftColors
           : archive[importedDay.date]?.avionicsShiftColors
       );
+      const localAvionicsHeart = sanitizeAvionicsHeart(
+        activeMatch ? activeMatch.avionicsHeart : archive[importedDay.date]?.avionicsHeart
+      );
+      const localAvionicsHeartColor = sanitizeHighlightColor(
+        activeMatch
+          ? activeMatch.avionicsHeartColor
+          : archive[importedDay.date]?.avionicsHeartColor
+      );
       const localAvionicsMaint = cloneAvionicsMaintenance(
         activeMatch
           ? activeMatch.avionicsMaintenance
@@ -1543,22 +1620,57 @@ export default function App() {
           ? activeMatch.hiddenAvionicsAircraft
           : archive[importedDay.date]?.hiddenAvionicsAircraft
       );
+      const localExtraAvionics = sanitizeExtraAvionicsAircraft(
+        activeMatch
+          ? activeMatch.extraAvionicsAircraft
+          : archive[importedDay.date]?.extraAvionicsAircraft
+      );
+
       return {
         ...importedDay,
-        aircraftMaintenance: localAircraftMaint,
-        maintenanceShifts: localShifts,
-        maintenanceHeart: localHeart,
-        maintenanceNotes: localNotes,
-        hiddenMaintenanceAircraft: localHiddenAircraft,
-        avionicsShifts: localAvionicsShifts,
-        avionicsShiftColors: localAvionicsShiftColors,
-        avionicsMaintenance: localAvionicsMaint,
-        avionicsAircraftColors: localAvionicsAircraftColors,
-        hiddenAvionicsAircraft: localHiddenAvionics,
+        aircraftMaintenance: includedModules.pis
+          ? cloneAircraftMaintenance(importedDay.aircraftMaintenance)
+          : localAircraftMaint,
+        maintenanceShifts: includedModules.pis
+          ? cloneDayMaintenanceShifts(importedDay.maintenanceShifts)
+          : localShifts,
+        maintenanceHeart: includedModules.pis
+          ? sanitizeMaintenanceHeart(importedDay.maintenanceHeart)
+          : localHeart,
+        maintenanceNotes: includedModules.pis
+          ? sanitizeMaintenanceNotes(importedDay.maintenanceNotes)
+          : localNotes,
+        hiddenMaintenanceAircraft: includedModules.pis
+          ? sanitizeHiddenMaintenanceAircraft(importedDay.hiddenMaintenanceAircraft)
+          : localHiddenAircraft,
+        avionicsShifts: includedModules.avionics
+          ? cloneAvionicsShifts(importedDay.avionicsShifts)
+          : localAvionicsShifts,
+        avionicsShiftColors: includedModules.avionics
+          ? cloneAvionicsShiftColors(importedDay.avionicsShiftColors)
+          : localAvionicsShiftColors,
+        avionicsHeart: includedModules.avionics
+          ? sanitizeAvionicsHeart(importedDay.avionicsHeart)
+          : localAvionicsHeart,
+        avionicsHeartColor: includedModules.avionics
+          ? sanitizeHighlightColor(importedDay.avionicsHeartColor)
+          : localAvionicsHeartColor,
+        avionicsMaintenance: includedModules.avionics
+          ? cloneAvionicsMaintenance(importedDay.avionicsMaintenance)
+          : localAvionicsMaint,
+        avionicsAircraftColors: includedModules.avionics
+          ? cloneAvionicsAircraftColors(importedDay.avionicsAircraftColors)
+          : localAvionicsAircraftColors,
+        hiddenAvionicsAircraft: includedModules.avionics
+          ? sanitizeHiddenAvionicsAircraft(importedDay.hiddenAvionicsAircraft)
+          : localHiddenAvionics,
+        extraAvionicsAircraft: includedModules.avionics
+          ? sanitizeExtraAvionicsAircraft(importedDay.extraAvionicsAircraft)
+          : localExtraAvionics,
       };
     });
 
-    const anchorDate = getStatusAnchorDate(mergedDaysWithLocalMaintenance);
+    const anchorDate = getStatusAnchorDate(mergedDaysWithMaintenance);
     const nextHistory = anchorDate
       ? setStatusesSnapshotAtDate(statusHistory, anchorDate, statuses)
       : statusHistory;
@@ -1567,18 +1679,16 @@ export default function App() {
     const nextState: ScheduleState = {
       showSingleDayHeader:
         typeof showSingleDayHeader === 'boolean' ? showSingleDayHeader : state.showSingleDayHeader,
-      days: mergedDaysWithLocalMaintenance,
-      statuses: resolveStatusesForDays(nextHistory, mergedDaysWithLocalMaintenance),
+      days: mergedDaysWithMaintenance,
+      statuses: resolveStatusesForDays(nextHistory, mergedDaysWithMaintenance),
     };
-    const first = parseIsoDate(mergedDaysWithLocalMaintenance[0].date);
+    const first = parseIsoDate(mergedDaysWithMaintenance[0].date);
     setCalViewYear(first.getFullYear());
     setCalViewMonth(first.getMonth());
-    setCalSelectedDate(mergedDaysWithLocalMaintenance[0].date);
-    setCalMultiMode(mergedDaysWithLocalMaintenance.length > 1);
+    setCalSelectedDate(mergedDaysWithMaintenance[0].date);
+    setCalMultiMode(mergedDaysWithMaintenance.length > 1);
     setCalMultiDates(
-      mergedDaysWithLocalMaintenance.length > 1
-        ? mergedDaysWithLocalMaintenance.map((d) => d.date)
-        : []
+      mergedDaysWithMaintenance.length > 1 ? mergedDaysWithMaintenance.map((d) => d.date) : []
     );
     setCalSelectionPending(false);
     setImportModalOpen(false);
@@ -1586,12 +1696,10 @@ export default function App() {
     setActiveTab('flights');
     window.scrollTo({ top: 0, behavior: 'instant' });
 
-    const totalFlights = mergedDaysWithLocalMaintenance.reduce(
-      (sum, d) => sum + d.flights.length,
-      0
-    );
+    const totalFlights = mergedDaysWithMaintenance.reduce((sum, d) => sum + d.flights.length, 0);
+    const modulesLabel = formatIncludedModulesLabel(includedModules);
     showToast(
-      `Wczytano plan (${pluralizeDays(mergedDaysWithLocalMaintenance.length)}, ${pluralizeFlights(totalFlights)}) i zapisano w Kalendarzu.`,
+      `Wczytano plan (${pluralizeDays(mergedDaysWithMaintenance.length)}, ${pluralizeFlights(totalFlights)}${modulesLabel ? ` + ${modulesLabel}` : ''}) i zapisano w Kalendarzu.`,
       'success'
     );
   };
@@ -1613,8 +1721,13 @@ export default function App() {
       sorted.length === 1
         ? formatDayHeaderLabel(sorted[0])
         : sorted.map(formatDayHeaderLabel).join(' + ');
+    const targetOccupied = inspectDatesExistingData(sorted, archive, state.days).some(
+      (d) => d.hasAny
+    );
     showToast(
-      `Przesunięto kalendarz na: ${humanTarget}. Możesz teraz bezpiecznie wczytać plik.`,
+      targetOccupied
+        ? `Przesunięto kalendarz na: ${humanTarget}. Wyczyść najpierw zapisane dane tego dnia, aby wczytać plik.`
+        : `Przesunięto kalendarz na: ${humanTarget}. Możesz teraz bezpiecznie wczytać plik.`,
       'info'
     );
   };
@@ -1741,10 +1854,13 @@ export default function App() {
             onUpdateAvionicsShift={handleUpdateAvionicsShift}
             onUpdateAvionicsShiftColor={handleUpdateAvionicsShiftColor}
             onRemoveAvionicsShift={handleRemoveAvionicsShift}
+            onUpdateAvionicsHeart={handleUpdateAvionicsHeart}
+            onUpdateAvionicsHeartColor={handleUpdateAvionicsHeartColor}
             onUpdateAvionicsAircraft={handleUpdateAvionicsAircraft}
             onUpdateAvionicsAircraftColor={handleUpdateAvionicsAircraftColor}
             onDismissAvionicsAircraft={handleRequestDismissAvionicsAircraft}
             onRestoreAvionicsAircraft={handleRestoreAvionicsAircraft}
+            onAddExtraAvionicsAircraft={handleAddExtraAvionicsAircraft}
             onAddStatus={handleAddStatus}
             onUpdateStatus={handleUpdateStatus}
             onDeleteStatus={handleDeleteStatus}
@@ -1859,13 +1975,13 @@ export default function App() {
 
       <ConfirmModal
         isOpen={Boolean(pendingDeleteArchiveDate)}
-        title="Usunąć dzień z archiwum?"
+        title="Usunąć cały dzień z archiwum?"
         description={
           pendingDeleteArchiveDate
-            ? `Trwale usuniesz zapisane loty z dnia ${formatDayHeaderLabel(pendingDeleteArchiveDate)} z archiwum kalendarza.`
+            ? `Trwale usuniesz zapisane loty oraz wszystkie dane obsług (PiS i Awionika) z dnia ${formatDayHeaderLabel(pendingDeleteArchiveDate)}.`
             : ''
         }
-        confirmLabel="Usuń z archiwum"
+        confirmLabel="Usuń cały dzień"
         onCancel={() => setPendingDeleteArchiveDate(null)}
         onConfirm={handleExecuteDeleteArchiveDay}
       />
@@ -1926,6 +2042,10 @@ export default function App() {
       <ShareModal
         isOpen={shareModalOpen}
         state={state}
+        includePisMaintenance={settings.includePisMaintenanceInShare}
+        includeAvionicsMaintenance={settings.includeAvionicsMaintenanceInShare}
+        onToggleIncludePis={() => handleToggleSetting('includePisMaintenanceInShare')}
+        onToggleIncludeAvionics={() => handleToggleSetting('includeAvionicsMaintenanceInShare')}
         onClose={() => setShareModalOpen(false)}
         onSharePng={handleSharePng}
         onSharePlanFile={() => void handleSharePlanFile()}
@@ -1936,6 +2056,8 @@ export default function App() {
       <ImportPlanModal
         isOpen={importModalOpen}
         targetDates={getCurrentImportTargetDates()}
+        archive={archive}
+        activeDays={state.days}
         onClose={() => setImportModalOpen(false)}
         onImportSuccess={handleImportSuccess}
         onJumpToDates={handleJumpToMismatchedDates}

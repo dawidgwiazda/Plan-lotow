@@ -23,6 +23,7 @@ import {
   moveFlightBetweenDays,
   pluralizeDays,
   pluralizeFlights,
+  pruneDayOrphanedAircraftData,
   sanitizeArchiveMap,
   sanitizeHighlightColor,
   shiftIsoDate,
@@ -663,6 +664,58 @@ test('emptyHighlightTargets and hasActiveHighlights support independent primary 
     hasActiveHighlights({ highlightColor: '#F59E0B', highlightTargets: primaryOnly }),
     true
   );
+});
+
+test('pruneDayOrphanedAircraftData clears ghost PiS/Avionics entries while preserving scheduled and extra (+++) Avionics aircraft', () => {
+  const cleaned = pruneDayOrphanedAircraftData({
+    id: 'd_clean',
+    date: '2026-12-15',
+    flights: [],
+    aircraftMaintenance: {
+      '020': { pre: 'Kowalski', post: 'Nowak' },
+    },
+    hiddenMaintenanceAircraft: ['020'],
+    avionicsMaintenance: {
+      '020': 'Zaktualizować bazę',
+      '0222': 'Wgrać bazę Anglia (dodany przez +++)',
+    },
+    avionicsAircraftColors: {
+      '020': '#22C55E',
+      '0222': '#38BDF8',
+    },
+    hiddenAvionicsAircraft: ['020'],
+    extraAvionicsAircraft: ['0222'],
+  });
+
+  // Ghost entries for removed flight SP 020 are completely gone
+  assert.deepEqual(cleaned.aircraftMaintenance, {});
+  assert.deepEqual(cleaned.hiddenMaintenanceAircraft, []);
+  assert.equal(cleaned.avionicsMaintenance?.['020'], undefined);
+  assert.equal(cleaned.avionicsAircraftColors?.['020'], undefined);
+  assert.deepEqual(cleaned.hiddenAvionicsAircraft, []);
+
+  // Extra unscheduled aircraft 0222 added via +++ is fully preserved
+  assert.deepEqual(cleaned.extraAvionicsAircraft, ['0222']);
+  assert.deepEqual(cleaned.avionicsMaintenance, {
+    '0222': 'Wgrać bazę Anglia (dodany przez +++)',
+  });
+  assert.deepEqual(cleaned.avionicsAircraftColors, {
+    '0222': '#38BDF8',
+  });
+
+  // When a day has zero flights, zero extra aircraft, and zero day-level maintenance,
+  // pruning ensures buildArchiveEntryFromDay returns null (no invisible ghost blocking imports!)
+  const emptyAfterDelete = pruneDayOrphanedAircraftData({
+    id: 'd_empty',
+    date: '2026-12-16',
+    flights: [],
+    aircraftMaintenance: { '015': { pre: 'Kowalski', post: '' } },
+    avionicsMaintenance: { '015': 'Test radaru' },
+    avionicsAircraftColors: { '015': '#EF4444' },
+    hiddenMaintenanceAircraft: ['015'],
+    hiddenAvionicsAircraft: ['015'],
+  });
+  assert.equal(buildArchiveEntryFromDay(emptyAfterDelete), null);
 });
 
 

@@ -3,21 +3,30 @@ import { ChevronDown, Minus, Palette, Plus, User, Wrench, X } from 'lucide-react
 import { AirplaneIcon } from './AirplaneIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 import { ConfirmModal } from './ConfirmModal';
+import { HeartIcon } from './HeartIcon';
+import { C295_AIRCRAFT_NUMBERS, M28_AIRCRAFT_NUMBERS } from '../lib/aircraftFilter';
 import {
   DEFAULT_AVIONICS_SHIFT_COUNT,
   MAX_AVIONICS_SHIFT_COUNT,
+  collectAvionicsAircraftForDay,
   collectAvionicsRowsForDay,
   collectAvionicsShiftsForDay,
+  hasAvionicsHeartContent,
   hasAvionicsShiftSlotRawContent,
   sanitizeAvionicsAircraftColors,
   sanitizeAvionicsShiftColors,
   sanitizeHiddenAvionicsAircraft,
   toAvionicsShiftRoman,
 } from '../lib/avionics';
-import { getHighlightVisuals } from '../lib/highlightColors';
+import { getHighlightVisuals, sanitizeHighlightColor } from '../lib/highlightColors';
 import { collectScheduledAircraftForDay } from '../lib/maintenance';
 import { formatDayHeaderLabel, getAutoDayColor } from '../lib/schedule';
-import { MULTI_HIGHLIGHT_COLORS, type HighlightColor, type ScheduleDay } from '../lib/types';
+import {
+  AIRCRAFT_LIST,
+  MULTI_HIGHLIGHT_COLORS,
+  type HighlightColor,
+  type ScheduleDay,
+} from '../lib/types';
 
 interface AvionicsMaintenancePanelProps {
   days: ScheduleDay[];
@@ -25,10 +34,13 @@ interface AvionicsMaintenancePanelProps {
   onUpdateAvionicsShift: (dayId: string, index: number, value: string) => void;
   onUpdateAvionicsShiftColor: (dayId: string, index: number, color: HighlightColor) => void;
   onRemoveAvionicsShift: (dayId: string, index: number) => void;
+  onUpdateAvionicsHeart: (dayId: string, value: string) => void;
+  onUpdateAvionicsHeartColor: (dayId: string, color: HighlightColor) => void;
   onUpdateAvionicsAircraft: (dayId: string, sp: string, value: string) => void;
   onUpdateAvionicsAircraftColor: (dayId: string, sp: string, color: HighlightColor) => void;
   onDismissAvionicsAircraft: (dayId: string, sp: string) => void;
   onRestoreAvionicsAircraft: (dayId: string, sp: string) => void;
+  onAddExtraAvionicsAircraft: (dayId: string, sp: string) => void;
 }
 
 export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> = ({
@@ -37,14 +49,18 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
   onUpdateAvionicsShift,
   onUpdateAvionicsShiftColor,
   onRemoveAvionicsShift,
+  onUpdateAvionicsHeart,
+  onUpdateAvionicsHeartColor,
   onUpdateAvionicsAircraft,
   onUpdateAvionicsAircraftColor,
   onDismissAvionicsAircraft,
   onRestoreAvionicsAircraft,
+  onAddExtraAvionicsAircraft,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [shiftRowCountByDay, setShiftRowCountByDay] = useState<Record<string, number>>({});
   const [openColorPickerKey, setOpenColorPickerKey] = useState<string | null>(null);
+  const [openExtraPickerDayId, setOpenExtraPickerDayId] = useState<string | null>(null);
   const [pendingRemoveShift, setPendingRemoveShift] = useState<{
     dayId: string;
     index: number;
@@ -62,16 +78,22 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         setPendingRemoveShift(null);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [pendingRemoveShift]);
 
   const totalDays = days.length;
   const totalCount = days.reduce(
-    (sum, d) => sum + collectAvionicsShiftsForDay(d).length + collectAvionicsRowsForDay(d).length,
+    (sum, d) =>
+      sum +
+      collectAvionicsShiftsForDay(d).length +
+      collectAvionicsRowsForDay(d).length +
+      (hasAvionicsHeartContent(d.avionicsHeart) ? 1 : 0),
     0
   );
 
@@ -201,9 +223,18 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
               );
 
               const scheduledAircraft = collectScheduledAircraftForDay(day);
+              const allAvionicsAircraft = collectAvionicsAircraftForDay(day);
               const hiddenSet = new Set(sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft));
-              const visibleAircraft = scheduledAircraft.filter((sp) => !hiddenSet.has(sp));
+              const visibleAircraft = allAvionicsAircraft.filter((sp) => !hiddenSet.has(sp));
               const dismissedAircraft = scheduledAircraft.filter((sp) => hiddenSet.has(sp));
+              const visibleSet = new Set(visibleAircraft);
+              const availableC295 = AIRCRAFT_LIST.filter(
+                (sp) => C295_AIRCRAFT_NUMBERS.has(sp) && !visibleSet.has(sp)
+              );
+              const availableM28 = AIRCRAFT_LIST.filter(
+                (sp) => M28_AIRCRAFT_NUMBERS.has(sp) && !visibleSet.has(sp)
+              );
+              const isExtraPickerOpen = openExtraPickerDayId === day.id;
               const avionicsMap = day.avionicsMaintenance || {};
               const aircraftColorsMap = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
 
@@ -560,27 +591,257 @@ export const AvionicsMaintenancePanel: React.FC<AvionicsMaintenancePanelProps> =
                       </p>
                     )}
 
-                    {dismissedAircraft.length > 0 && (
-                      <div
-                        data-testid="avionics-dismissed-bar"
-                        className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                    <div
+                      data-testid="avionics-dismissed-bar"
+                      className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                    >
+                      {dismissedAircraft.length > 0 && (
+                        <>
+                          <span className="text-[11px] font-bold text-slate-400 mr-0.5">
+                            Ukryte:
+                          </span>
+                          {dismissedAircraft.map((spNum) => (
+                            <button
+                              key={`restore-avionics-sp-${day.id}-${spNum}`}
+                              type="button"
+                              aria-label={`Przywróć samolot ${spNum} do listy obsługi awioniki`}
+                              onClick={() => onRestoreAvionicsAircraft(day.id, spNum)}
+                              className="min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-xs font-bold text-white inline-flex items-center gap-1 active:scale-95 transition"
+                            >
+                              <Plus className="w-3 h-3 shrink-0 text-teal-300" />
+                              <span>{spNum}</span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        data-testid="avionics-add-extra-aircraft-btn"
+                        aria-expanded={isExtraPickerOpen}
+                        aria-label="Dodaj dowolny samolot do obsługi awioniki"
+                        title="Dodaj samolot spoza planu lotów (C-295 / M-28)"
+                        onClick={() =>
+                          setOpenExtraPickerDayId((prev) => (prev === day.id ? null : day.id))
+                        }
+                        className={`min-h-[26px] px-2.5 rounded-full border text-xs font-bold inline-flex items-center justify-center gap-0.5 active:scale-95 transition ${
+                          isExtraPickerOpen
+                            ? 'bg-teal-900/65 border-teal-400/80 text-teal-100'
+                            : 'bg-[#0D1A26] hover:bg-teal-950/70 border-teal-500/35 text-teal-300'
+                        }`}
                       >
-                        <span className="text-[11px] font-bold text-slate-400 mr-0.5">Ukryte:</span>
-                        {dismissedAircraft.map((spNum) => (
+                        <Plus className="w-3 h-3 shrink-0 stroke-[2.7]" />
+                        <Plus className="w-3 h-3 shrink-0 stroke-[2.7] -ml-1" />
+                        <Plus className="w-3 h-3 shrink-0 stroke-[2.7] -ml-1" />
+                      </button>
+                    </div>
+
+                    {isExtraPickerOpen && (
+                      <div
+                        data-testid="avionics-extra-aircraft-picker"
+                        className="rounded-xl bg-[#07111C] border border-teal-500/40 p-2.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-200">
+                            Dodaj samolot (C-295 / M-28)
+                          </span>
                           <button
-                            key={`restore-avionics-sp-${day.id}-${spNum}`}
                             type="button"
-                            aria-label={`Przywróć samolot ${spNum} do listy obsługi awioniki`}
-                            onClick={() => onRestoreAvionicsAircraft(day.id, spNum)}
-                            className="min-h-[26px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/70 border border-teal-500/35 text-xs font-bold text-white inline-flex items-center gap-1 active:scale-95 transition"
+                            aria-label="Zamknij wybór samolotów"
+                            onClick={() => setOpenExtraPickerDayId(null)}
+                            className="w-6 h-6 rounded-full bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 text-slate-300 hover:text-white flex items-center justify-center active:scale-90 transition shrink-0"
                           >
-                            <Plus className="w-3 h-3 shrink-0 text-teal-300" />
-                            <span>{spNum}</span>
+                            <X className="w-3.5 h-3.5" />
                           </button>
-                        ))}
+                        </div>
+
+                        {availableC295.length === 0 && availableM28.length === 0 ? (
+                          <p className="text-xs text-slate-400 py-1">
+                            Wszystkie samoloty są już na liście.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {availableC295.length > 0 && (
+                              <div className="space-y-1">
+                                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  CASA C-295
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {availableC295.map((spNum) => (
+                                    <button
+                                      key={`add-extra-av-${day.id}-${spNum}`}
+                                      type="button"
+                                      data-testid={`avionics-extra-pick-${spNum}`}
+                                      aria-label={`Dodaj samolot ${spNum} do obsługi awioniki`}
+                                      onClick={() => onAddExtraAvionicsAircraft(day.id, spNum)}
+                                      className="min-h-[28px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/80 border border-teal-500/35 hover:border-teal-400/70 text-xs font-bold tabular-nums text-white inline-flex items-center gap-1 active:scale-95 transition"
+                                    >
+                                      <Plus className="w-3 h-3 shrink-0 text-teal-300" />
+                                      <span>{spNum}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {availableM28.length > 0 && (
+                              <div className="space-y-1">
+                                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                  M-28
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {availableM28.map((spNum) => (
+                                    <button
+                                      key={`add-extra-av-${day.id}-${spNum}`}
+                                      type="button"
+                                      data-testid={`avionics-extra-pick-${spNum}`}
+                                      aria-label={`Dodaj samolot ${spNum} do obsługi awioniki`}
+                                      onClick={() => onAddExtraAvionicsAircraft(day.id, spNum)}
+                                      className="min-h-[28px] px-2.5 rounded-full bg-[#0D1A26] hover:bg-teal-950/80 border border-teal-500/35 hover:border-teal-400/70 text-xs font-bold tabular-nums text-white inline-flex items-center gap-1 active:scale-95 transition"
+                                    >
+                                      <Plus className="w-3 h-3 shrink-0 text-teal-300" />
+                                      <span>{spNum}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
+
+                  {/* Akcja Serce — nazwiska (taki sam wzorzec jak w module Obsługi PiS) */}
+                  {(() => {
+                    const heartVal = day.avionicsHeart ?? '';
+                    const hasHeartData = hasAvionicsHeartContent(heartVal);
+                    const heartColor: HighlightColor = multiColorMode
+                      ? sanitizeHighlightColor(day.avionicsHeartColor)
+                      : '';
+                    const heartVis = getHighlightVisuals(heartColor);
+                    const pickerKey = `heart-${day.id}`;
+                    const isPickerOpen = multiColorMode && openColorPickerKey === pickerKey;
+
+                    return (
+                      <div
+                        data-testid="avionics-day-heart"
+                        data-heart-color={heartColor}
+                        className="pt-2 border-t border-teal-500/20"
+                      >
+                        <div
+                          style={
+                            heartVis
+                              ? {
+                                  backgroundColor: heartVis.softRowBg,
+                                  borderColor: heartVis.softRowBorder,
+                                }
+                              : undefined
+                          }
+                          className={`rounded-xl border px-2 py-1.5 transition ${
+                            heartVis
+                              ? ''
+                              : hasHeartData
+                                ? 'bg-[#102433] border-teal-400/50'
+                                : 'bg-[#0D1A26] border-teal-500/25'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <div
+                              aria-hidden="true"
+                              style={
+                                heartVis
+                                  ? {
+                                      backgroundColor: `${heartVis.hex}22`,
+                                      borderColor: heartVis.softRowBorder,
+                                      color: heartVis.hex,
+                                    }
+                                  : undefined
+                              }
+                              className={`min-h-[34px] w-[46px] rounded-lg border inline-flex items-center justify-center shrink-0 transition ${
+                                heartVis
+                                  ? ''
+                                  : hasHeartData
+                                    ? 'bg-slate-300/15 border-slate-300/45 text-sky-300'
+                                    : 'bg-slate-400/10 border-slate-400/30 text-sky-300'
+                              }`}
+                            >
+                              <HeartIcon className="w-4 h-4 shrink-0" />
+                            </div>
+
+                            <AutoResizeTextarea
+                              id={`avionics-day-heart-${day.id}`}
+                              minHeightPx={34}
+                              aria-label="Obsługa Awionika — serce (nazwiska)"
+                              value={heartVal}
+                              onChange={(e) => onUpdateAvionicsHeart(day.id, e.target.value)}
+                              placeholder="Nazwiska..."
+                              style={
+                                heartVis
+                                  ? {
+                                      color: heartVis.text,
+                                      borderColor: heartVis.softRowBorder,
+                                    }
+                                  : undefined
+                              }
+                              className={`flex-1 bg-[#070E18] border rounded-lg px-2.5 py-1.5 text-[13px] font-semibold leading-[1.35] placeholder-slate-400/80 focus:outline-none ${
+                                heartVis
+                                  ? ''
+                                  : 'border-teal-400/35 text-teal-50 focus:border-teal-400'
+                              }`}
+                            />
+
+                            {multiColorMode && (
+                              <button
+                                type="button"
+                                data-testid="avionics-heart-color-btn"
+                                title="Wyróżnij akcję serce kolorem"
+                                aria-label="Wybierz kolor dla akcji serce"
+                                aria-expanded={isPickerOpen}
+                                onClick={() =>
+                                  setOpenColorPickerKey((prev) =>
+                                    prev === pickerKey ? null : pickerKey
+                                  )
+                                }
+                                style={
+                                  heartVis
+                                    ? {
+                                        backgroundColor: `${heartVis.hex}2b`,
+                                        borderColor: heartVis.hex,
+                                      }
+                                    : undefined
+                                }
+                                className={`w-6 h-6 rounded-full border flex items-center justify-center active:scale-90 transition shrink-0 ${
+                                  heartVis
+                                    ? ''
+                                    : isPickerOpen
+                                      ? 'bg-teal-900/75 border-teal-300 text-teal-200'
+                                      : 'bg-[#07111D] border-teal-500/45 text-teal-300/80 hover:border-teal-400'
+                                }`}
+                              >
+                                {heartVis ? (
+                                  <span
+                                    className="w-3 h-3 rounded-full"
+                                    style={{ backgroundColor: heartVis.hex }}
+                                  />
+                                ) : (
+                                  <Palette className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+
+                          {isPickerOpen &&
+                            renderInlineColorBar(
+                              heartColor,
+                              'avionics-heart',
+                              'akcja serce',
+                              (col) => onUpdateAvionicsHeartColor(day.id, col)
+                            )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

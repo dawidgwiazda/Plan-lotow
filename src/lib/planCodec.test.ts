@@ -224,3 +224,158 @@ test('buildSharePlanText and parseAndValidateImportedPlan preserve reserveSp-onl
   }
 });
 
+test('buildSharePlanText and parseAndValidateImportedPlan round-trip full PiS and Avionics maintenance modules when enabled', async () => {
+  const { inspectDatesExistingData, formatOccupancyDetails } = await import('./planCodec');
+  const fullState: ScheduleState = {
+    showSingleDayHeader: true,
+    days: [
+      {
+        id: 'd1',
+        date: '2026-12-15',
+        flights: [
+          {
+            id: 'f1',
+            sp: '020',
+            reserveSp: '021',
+            startTime: '09:00',
+            endTime: '14:00',
+            route: 'Kraków – Warszawa',
+            task: 'Zapas MSD',
+            crew: 'Kowalski',
+            highlightColor: '',
+            highlightTargets: emptyHighlightTargets(),
+          },
+        ],
+        aircraftMaintenance: {
+          '020': { pre: 'Grabarczyk', post: 'Krygier' },
+        },
+        maintenanceShifts: {
+          shift2: 'Perełka, Łach',
+          shift2Time: '14:00',
+        },
+        maintenanceHeart: 'Nowak',
+        maintenanceNotes: ['Uwaga na tlen'],
+        hiddenMaintenanceAircraft: ['021'],
+        avionicsShifts: ['Kowalski, Mazur', 'Zieliński'],
+        avionicsShiftColors: ['', '#22C55E'],
+        avionicsHeart: 'Wójcik',
+        avionicsHeartColor: '#EF4444',
+        avionicsMaintenance: {
+          '020': 'Sprawdzić radio',
+          '015': 'Wgrać bazę danych',
+        },
+        avionicsAircraftColors: {
+          '015': '#22C55E',
+        },
+        hiddenAvionicsAircraft: ['021'],
+        extraAvionicsAircraft: ['015'],
+      },
+    ],
+    statuses: ['020 gotowy'],
+  };
+
+  // 1. Both ON -> full round-trip
+  const bothTxt = buildSharePlanText(fullState, {
+    includePisMaintenance: true,
+    includeAvionicsMaintenance: true,
+  });
+  assert.ok(bothTxt.includes('Załączone moduły: obsługi PiS oraz obsługi Awionika'));
+  const importedBoth = parseAndValidateImportedPlan(bothTxt, ['2026-12-15'], 'both');
+  assert.equal(importedBoth.ok, true);
+  if (importedBoth.ok) {
+    assert.deepEqual(importedBoth.includedModules, { pis: true, avionics: true });
+    const d = importedBoth.days[0];
+    assert.deepEqual(d.aircraftMaintenance, { '020': { pre: 'Grabarczyk', post: 'Krygier' } });
+    assert.deepEqual(d.maintenanceShifts, { shift2: 'Perełka, Łach', shift2Time: '14:00' });
+    assert.equal(d.maintenanceHeart, 'Nowak');
+    assert.deepEqual(d.maintenanceNotes, ['Uwaga na tlen']);
+    assert.deepEqual(d.hiddenMaintenanceAircraft, ['021']);
+    assert.deepEqual(d.avionicsShifts, ['Kowalski, Mazur', 'Zieliński']);
+    assert.deepEqual(d.avionicsShiftColors, ['', '#22C55E']);
+    assert.equal(d.avionicsHeart, 'Wójcik');
+    assert.equal(d.avionicsHeartColor, '#EF4444');
+    assert.deepEqual(d.avionicsMaintenance, {
+      '020': 'Sprawdzić radio',
+      '015': 'Wgrać bazę danych',
+    });
+    assert.deepEqual(d.avionicsAircraftColors, { '015': '#22C55E' });
+    assert.deepEqual(d.hiddenAvionicsAircraft, ['021']);
+    assert.deepEqual(d.extraAvionicsAircraft, ['015']);
+  }
+
+  // 2. Only PiS ON -> PiS included, Avionics omitted
+  const pisOnlyTxt = buildSharePlanText(fullState, {
+    includePisMaintenance: true,
+    includeAvionicsMaintenance: false,
+  });
+  assert.equal(pisOnlyTxt.includes('Wgrać bazę danych'), false);
+  const importedPisOnly = parseAndValidateImportedPlan(pisOnlyTxt, ['2026-12-15'], 'pis');
+  assert.equal(importedPisOnly.ok, true);
+  if (importedPisOnly.ok) {
+    assert.deepEqual(importedPisOnly.includedModules, { pis: true, avionics: false });
+    assert.equal(importedPisOnly.days[0].maintenanceHeart, 'Nowak');
+    assert.deepEqual(importedPisOnly.days[0].avionicsMaintenance, {});
+    assert.deepEqual(importedPisOnly.days[0].extraAvionicsAircraft, []);
+  }
+
+  // 3. Only Avionics ON -> Avionics included, PiS omitted
+  const avOnlyTxt = buildSharePlanText(fullState, {
+    includePisMaintenance: false,
+    includeAvionicsMaintenance: true,
+  });
+  assert.equal(avOnlyTxt.includes('Grabarczyk'), false);
+  const importedAvOnly = parseAndValidateImportedPlan(avOnlyTxt, ['2026-12-15'], 'av');
+  assert.equal(importedAvOnly.ok, true);
+  if (importedAvOnly.ok) {
+    assert.deepEqual(importedAvOnly.includedModules, { pis: false, avionics: true });
+    assert.equal(importedAvOnly.days[0].maintenanceHeart, '');
+    assert.deepEqual(importedAvOnly.days[0].aircraftMaintenance, {});
+    assert.equal(importedAvOnly.days[0].avionicsHeart, 'Wójcik');
+    assert.deepEqual(importedAvOnly.days[0].extraAvionicsAircraft, ['015']);
+  }
+
+  // 4. Mismatch preserves includedModules and exact imported date
+  const mismatchRes = parseAndValidateImportedPlan(bothTxt, ['2026-12-16'], 'mm2');
+  assert.equal(mismatchRes.ok, false);
+  if (!mismatchRes.ok && mismatchRes.reason === 'mismatch') {
+    assert.deepEqual(mismatchRes.importedDates, ['2026-12-15']);
+    assert.deepEqual(mismatchRes.includedModules, { pis: true, avionics: true });
+  }
+
+  // 5. inspectDatesExistingData detects flights, PiS-only, Avionics-only, and empty days
+  const occ = inspectDatesExistingData(
+    ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'],
+    {
+      '2026-12-15': {
+        date: '2026-12-15',
+        flights: fullState.days[0].flights,
+        maintenanceHeart: 'Nowak',
+        updatedAt: 1,
+      },
+      '2026-12-16': {
+        date: '2026-12-16',
+        flights: [],
+        maintenanceNotes: ['Tylko PiS'],
+        updatedAt: 1,
+      },
+      '2026-12-17': {
+        date: '2026-12-17',
+        flights: [],
+        extraAvionicsAircraft: ['015'],
+        updatedAt: 1,
+      },
+    },
+    []
+  );
+  assert.equal(occ[0].hasAny, true);
+  assert.equal(formatOccupancyDetails(occ[0]), 'plan lotów (1 lot), obsługi PiS');
+  assert.equal(occ[1].hasAny, true);
+  assert.equal(occ[1].hasFlights, false);
+  assert.equal(occ[1].hasPis, true);
+  assert.equal(formatOccupancyDetails(occ[1]), 'obsługi PiS');
+  assert.equal(occ[2].hasAny, true);
+  assert.equal(occ[2].hasAvionics, true);
+  assert.equal(formatOccupancyDetails(occ[2]), 'obsługi Awionika');
+  assert.equal(occ[3].hasAny, false);
+});
+

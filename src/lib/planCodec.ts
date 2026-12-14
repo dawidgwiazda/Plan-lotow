@@ -1,53 +1,173 @@
-import { stripFlightService } from './maintenance';
+import {
+  hasAnyDayAvionicsData,
+  sanitizeAvionicsAircraftColors,
+  sanitizeAvionicsHeart,
+  sanitizeAvionicsMaintenance,
+  sanitizeAvionicsShiftColors,
+  sanitizeAvionicsShifts,
+  sanitizeExtraAvionicsAircraft,
+  sanitizeHiddenAvionicsAircraft,
+} from './avionics';
 import {
   sanitizeFlightInfoSections,
   sanitizeHighlightTargetColors,
 } from './highlightColors';
+import {
+  hasAnyDayMaintenanceData,
+  sanitizeAircraftMaintenance,
+  sanitizeDayMaintenanceShifts,
+  sanitizeHiddenMaintenanceAircraft,
+  sanitizeMaintenanceHeart,
+  sanitizeMaintenanceNotes,
+  stripFlightService,
+} from './maintenance';
 import {
   cleanBackupSp,
   computeScheduleSubtitle,
   emptyHighlightTargets,
   isValidIsoDate,
   mergeDaysByDate,
+  pluralizeFlights,
   sanitizeHighlightColor,
   toIsoDate,
 } from './schedule';
-import type { Flight, ScheduleDay, ScheduleState } from './types';
+import type { ArchiveMap, Flight, ScheduleDay, ScheduleState } from './types';
 
 export const PLAN_START_MARKER = '---DANE-START---';
 export const PLAN_END_MARKER = '---DANE-KONIEC---';
 
-export function buildSharePlanText(state: ScheduleState): string {
-  const shareableDays = state.days.map((day) => ({
-    id: day.id,
-    date: day.date,
-    flights: day.flights.map((flight) => {
-      const { flight: cleaned } = stripFlightService(flight);
-      const {
-        preFlightService: _pre,
-        postFlightService: _post,
-        ...flightWithoutService
-      } = cleaned;
-      return flightWithoutService;
-    }),
-  }));
+export interface SharePlanOptions {
+  includePisMaintenance?: boolean;
+  includeAvionicsMaintenance?: boolean;
+}
+
+export interface IncludedMaintenanceModules {
+  pis: boolean;
+  avionics: boolean;
+}
+
+export interface DateOccupancyInfo {
+  date: string;
+  flightCount: number;
+  hasFlights: boolean;
+  hasPis: boolean;
+  hasAvionics: boolean;
+  hasAny: boolean;
+}
+
+export function inspectDatesExistingData(
+  isoDates: string[],
+  archive: ArchiveMap,
+  activeDays: ScheduleDay[] = []
+): DateOccupancyInfo[] {
+  const uniqueDates = [...new Set(isoDates.filter(isValidIsoDate))].sort();
+  return uniqueDates.map((iso) => {
+    const activeDay = activeDays.find((d) => d.date === iso);
+    const archived = archive[iso];
+    const activeFlights = activeDay?.flights?.length ?? 0;
+    const archiveFlights = archived?.flights?.length ?? 0;
+    const flightCount = Math.max(activeFlights, archiveFlights);
+    const hasFlights = flightCount > 0;
+    const hasPis = hasAnyDayMaintenanceData(activeDay) || hasAnyDayMaintenanceData(archived);
+    const hasAvionics = hasAnyDayAvionicsData(activeDay) || hasAnyDayAvionicsData(archived);
+    return {
+      date: iso,
+      flightCount,
+      hasFlights,
+      hasPis,
+      hasAvionics,
+      hasAny: hasFlights || hasPis || hasAvionics,
+    };
+  });
+}
+
+export function formatOccupancyDetails(info: DateOccupancyInfo): string {
+  const parts: string[] = [];
+  if (info.hasFlights) parts.push(`plan lotów (${pluralizeFlights(info.flightCount)})`);
+  if (info.hasPis) parts.push('obsługi PiS');
+  if (info.hasAvionics) parts.push('obsługi Awionika');
+  return parts.join(', ');
+}
+
+export function formatIncludedModulesLabel(modules: IncludedMaintenanceModules): string {
+  if (modules.pis && modules.avionics) return 'obsługi PiS oraz obsługi Awionika';
+  if (modules.pis) return 'obsługi PiS';
+  if (modules.avionics) return 'obsługi Awionika';
+  return '';
+}
+
+export function buildSharePlanText(
+  state: ScheduleState,
+  options: SharePlanOptions = {}
+): string {
+  const includePis = Boolean(options.includePisMaintenance);
+  const includeAvionics = Boolean(options.includeAvionicsMaintenance);
+
+  const shareableDays = state.days.map((day) => {
+    const baseDay: Record<string, unknown> = {
+      id: day.id,
+      date: day.date,
+      flights: day.flights.map((flight) => {
+        const { flight: cleaned } = stripFlightService(flight);
+        const {
+          preFlightService: _pre,
+          postFlightService: _post,
+          ...flightWithoutService
+        } = cleaned;
+        return flightWithoutService;
+      }),
+    };
+
+    if (includePis) {
+      baseDay.aircraftMaintenance = sanitizeAircraftMaintenance(day.aircraftMaintenance);
+      baseDay.maintenanceShifts = sanitizeDayMaintenanceShifts(day.maintenanceShifts);
+      baseDay.maintenanceHeart = sanitizeMaintenanceHeart(day.maintenanceHeart);
+      baseDay.maintenanceNotes = sanitizeMaintenanceNotes(day.maintenanceNotes);
+      baseDay.hiddenMaintenanceAircraft = sanitizeHiddenMaintenanceAircraft(
+        day.hiddenMaintenanceAircraft
+      );
+    }
+
+    if (includeAvionics) {
+      baseDay.avionicsShifts = sanitizeAvionicsShifts(day.avionicsShifts);
+      baseDay.avionicsShiftColors = sanitizeAvionicsShiftColors(day.avionicsShiftColors);
+      baseDay.avionicsHeart = sanitizeAvionicsHeart(day.avionicsHeart);
+      baseDay.avionicsHeartColor = sanitizeHighlightColor(day.avionicsHeartColor);
+      baseDay.avionicsMaintenance = sanitizeAvionicsMaintenance(day.avionicsMaintenance);
+      baseDay.avionicsAircraftColors = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
+      baseDay.hiddenAvionicsAircraft = sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft);
+      baseDay.extraAvionicsAircraft = sanitizeExtraAvionicsAircraft(day.extraAvionicsAircraft);
+    }
+
+    return baseDay;
+  });
+
+  const includedModules: IncludedMaintenanceModules = {
+    pis: includePis,
+    avionics: includeAvionics,
+  };
 
   const payload = {
     format: 'HARMONOGRAM_LOTOW_PLAN',
-    version: 3,
+    version: 4,
     exportedAt: new Date().toISOString(),
     showSingleDayHeader: Boolean(state.showSingleDayHeader),
+    includedModules,
     days: shareableDays,
     statuses: state.statuses || [],
   };
-  return [
+
+  const modulesLabel = formatIncludedModulesLabel(includedModules);
+  const lines = [
     '=== HARMONOGRAM LOTÓW — PLIK DO EDYCJI ===',
     computeScheduleSubtitle(state.days),
+    ...(modulesLabel ? [`Załączone moduły: ${modulesLabel}`] : []),
     'Zaznacz dokładnie ten dzień w Kalendarzu w aplikacji Harmonogram Lotów -> Wczytaj plan z pliku.',
     PLAN_START_MARKER,
     JSON.stringify(payload),
     PLAN_END_MARKER,
-  ].join('\n');
+  ];
+  return lines.join('\n');
 }
 
 export function getPlanFilename(days: ScheduleDay[]): string {
@@ -72,12 +192,14 @@ export type PlanImportResult =
       days: ScheduleDay[];
       statuses: string[];
       showSingleDayHeader?: boolean;
+      includedModules: IncludedMaintenanceModules;
     }
   | {
       ok: false;
       reason: 'mismatch';
       targetDates: string[];
       importedDates: string[];
+      includedModules: IncludedMaintenanceModules;
     }
   | {
       ok: false;
@@ -105,11 +227,8 @@ export function parseAndValidateImportedPlan(
     }
 
     const parsed = JSON.parse(jsonStr) as {
-      days?: Array<{
-        date?: unknown;
-        flights?: Array<Record<string, unknown>>;
-        maintenanceNotes?: unknown;
-      }>;
+      includedModules?: { pis?: unknown; avionics?: unknown };
+      days?: Array<Record<string, unknown>>;
       statuses?: unknown[];
       showSingleDayHeader?: unknown;
     };
@@ -122,22 +241,48 @@ export function parseAndValidateImportedPlan(
       };
     }
 
+    const includedModules: IncludedMaintenanceModules = {
+      pis: parsed.includedModules?.pis === true,
+      avionics: parsed.includedModules?.avionics === true,
+    };
+
     const sanitizedDays: ScheduleDay[] = mergeDaysByDate(
       parsed.days.map((d, dIdx) => ({
         id: `day_${idPrefix}_${dIdx}`,
         date: isValidIsoDate(d.date) ? d.date : toIsoDate(new Date()),
-        aircraftMaintenance: {},
-        maintenanceShifts: {},
-        maintenanceHeart: '',
-        maintenanceNotes: [],
-        hiddenMaintenanceAircraft: [],
-        avionicsShifts: [],
-        avionicsShiftColors: [],
-        avionicsMaintenance: {},
-        avionicsAircraftColors: {},
-        hiddenAvionicsAircraft: [],
+        aircraftMaintenance: includedModules.pis
+          ? sanitizeAircraftMaintenance(d.aircraftMaintenance)
+          : {},
+        maintenanceShifts: includedModules.pis
+          ? sanitizeDayMaintenanceShifts(d.maintenanceShifts)
+          : {},
+        maintenanceHeart: includedModules.pis ? sanitizeMaintenanceHeart(d.maintenanceHeart) : '',
+        maintenanceNotes: includedModules.pis ? sanitizeMaintenanceNotes(d.maintenanceNotes) : [],
+        hiddenMaintenanceAircraft: includedModules.pis
+          ? sanitizeHiddenMaintenanceAircraft(d.hiddenMaintenanceAircraft)
+          : [],
+        avionicsShifts: includedModules.avionics ? sanitizeAvionicsShifts(d.avionicsShifts) : [],
+        avionicsShiftColors: includedModules.avionics
+          ? sanitizeAvionicsShiftColors(d.avionicsShiftColors)
+          : [],
+        avionicsHeart: includedModules.avionics ? sanitizeAvionicsHeart(d.avionicsHeart) : '',
+        avionicsHeartColor: includedModules.avionics
+          ? sanitizeHighlightColor(d.avionicsHeartColor)
+          : '',
+        avionicsMaintenance: includedModules.avionics
+          ? sanitizeAvionicsMaintenance(d.avionicsMaintenance)
+          : {},
+        avionicsAircraftColors: includedModules.avionics
+          ? sanitizeAvionicsAircraftColors(d.avionicsAircraftColors)
+          : {},
+        hiddenAvionicsAircraft: includedModules.avionics
+          ? sanitizeHiddenAvionicsAircraft(d.hiddenAvionicsAircraft)
+          : [],
+        extraAvionicsAircraft: includedModules.avionics
+          ? sanitizeExtraAvionicsAircraft(d.extraAvionicsAircraft)
+          : [],
         flights: Array.isArray(d.flights)
-          ? d.flights.map((f, fIdx) => {
+          ? (d.flights as Array<Record<string, unknown>>).map((f, fIdx) => {
               const infoSections = sanitizeFlightInfoSections(f.infoSections);
               const targetColors = sanitizeHighlightTargetColors(f.highlightTargetColors);
               const taskStr =
@@ -182,6 +327,7 @@ export function parseAndValidateImportedPlan(
         reason: 'mismatch',
         targetDates: sortedTargets,
         importedDates,
+        includedModules,
       };
     }
 
@@ -195,6 +341,7 @@ export function parseAndValidateImportedPlan(
       statuses,
       showSingleDayHeader:
         typeof parsed.showSingleDayHeader === 'boolean' ? parsed.showSingleDayHeader : undefined,
+      includedModules,
     };
   } catch {
     return {

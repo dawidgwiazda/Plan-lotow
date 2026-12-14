@@ -3,18 +3,22 @@ import assert from 'node:assert/strict';
 import {
   cloneAvionicsAircraftColors,
   cloneAvionicsShiftColors,
+  collectAvionicsAircraftForDay,
   collectAvionicsRowsForDay,
   collectAvionicsSections,
   collectAvionicsShiftsForDay,
   hasAnyDayAvionicsData,
   hasAnyVisibleAvionics,
+  hasAvionicsHeartContent,
   hasAvionicsShiftSlotRawContent,
   removeAvionicsShiftAt,
   removeAvionicsShiftColorAt,
   sanitizeAvionicsAircraftColors,
+  sanitizeAvionicsHeart,
   sanitizeAvionicsMaintenance,
   sanitizeAvionicsShiftColors,
   sanitizeAvionicsShifts,
+  sanitizeExtraAvionicsAircraft,
   toAvionicsShiftRoman,
 } from './avionics';
 import { emptyHighlightTargets } from './schedule';
@@ -148,4 +152,57 @@ test('collectAvionicsSections includes active aircraft even without descriptions
     sanitizeAvionicsMaintenance({ 'Z 015': '  Sprawdzić GPS  ', '012': '   ' }),
     { '015': 'Sprawdzić GPS' }
   );
+});
+
+test('avionics heart helpers sanitize values, detect heart-only days, and propagate heartColor', () => {
+  assert.equal(sanitizeAvionicsHeart('  Nowak, Mazur  '), 'Nowak, Mazur');
+  assert.equal(sanitizeAvionicsHeart('   '), '');
+  assert.equal(hasAvionicsHeartContent('Nowak'), true);
+  assert.equal(hasAvionicsHeartContent('   '), false);
+
+  const heartOnlyDay: ScheduleDay = {
+    id: 'd_av_heart',
+    date: '2026-12-14',
+    flights: [],
+    avionicsHeart: '  Zieliński, Mazur  ',
+    avionicsHeartColor: '#EF4444',
+  };
+
+  assert.equal(hasAnyDayAvionicsData(heartOnlyDay), true);
+  assert.equal(hasAnyVisibleAvionics([heartOnlyDay]), true);
+
+  const sections = collectAvionicsSections([heartOnlyDay]);
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].heart, 'Zieliński, Mazur');
+  assert.equal(sections[0].heartColor, '#EF4444');
+  assert.deepEqual(sections[0].shifts, []);
+  assert.deepEqual(sections[0].rows, []);
+});
+
+test('extraAvionicsAircraft includes unscheduled C-295 and M-28 aircraft in sorted order and archive detection', () => {
+  assert.deepEqual(sanitizeExtraAvionicsAircraft(['0222', '015', '015', '  ']), ['015', '0222']);
+
+  const extraOnlyDay: ScheduleDay = {
+    id: 'd_extra',
+    date: '2026-12-15',
+    flights: [],
+    extraAvionicsAircraft: ['0222', '015'],
+    avionicsMaintenance: { '015': 'Wgrać bazę danych — Nowak' },
+    avionicsAircraftColors: { '015': '#22C55E' },
+  };
+
+  assert.equal(hasAnyDayAvionicsData(extraOnlyDay), true);
+  assert.equal(hasAnyVisibleAvionics([extraOnlyDay]), true);
+  assert.deepEqual(collectAvionicsAircraftForDay(extraOnlyDay), ['015', '0222']);
+  assert.deepEqual(collectAvionicsRowsForDay(extraOnlyDay), [
+    { spPrefix: '015', text: 'Wgrać bazę danych — Nowak', color: '#22C55E' },
+    { spPrefix: '0222', text: '', color: '' },
+  ]);
+
+  // Deduplicates when an extra aircraft also appears in flights
+  const combinedDay: ScheduleDay = {
+    ...extraOnlyDay,
+    flights: [makeFlight({ id: 'f_20', sp: '020', reserveSp: '015' })],
+  };
+  assert.deepEqual(collectAvionicsAircraftForDay(combinedDay), ['015', '020', '0222']);
 });

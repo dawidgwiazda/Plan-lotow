@@ -222,6 +222,8 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
     showAvionicsMaintenance: false,
     colorAircraftNumbers: false,
     swapHeaderOrder: false,
+    includePisMaintenanceInShare: false,
+    includeAvionicsMaintenanceInShare: false,
     pngFormatMode: 'fit9x16',
   });
   assert.deepEqual(
@@ -232,6 +234,8 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showAvionicsMaintenance: true,
       colorAircraftNumbers: true,
       swapHeaderOrder: true,
+      includePisMaintenanceInShare: true,
+      includeAvionicsMaintenanceInShare: true,
       pngFormatMode: 'longScroll',
     }),
     {
@@ -241,6 +245,8 @@ test('sanitizeAppSettings falls back safely to defaults', () => {
       showAvionicsMaintenance: true,
       colorAircraftNumbers: true,
       swapHeaderOrder: true,
+      includePisMaintenanceInShare: true,
+      includeAvionicsMaintenanceInShare: true,
       pngFormatMode: 'longScroll',
     }
   );
@@ -257,7 +263,10 @@ test('filterScheduleState respects showAvionicsMaintenance independently of show
         flights: [makeFlight({ id: 'f1', sp: '012' })],
         aircraftMaintenance: { '012': { pre: 'Grabarczyk', post: 'Krygier' } },
         avionicsShifts: ['Kowalski', 'Nowak'],
+        avionicsHeart: 'Zieliński',
+        avionicsHeartColor: '#EF4444',
         avionicsMaintenance: { '012': 'Wymiana transpondera' },
+        extraAvionicsAircraft: ['015', '0222'],
       },
     ],
     statuses: [],
@@ -271,7 +280,19 @@ test('filterScheduleState respects showAvionicsMaintenance independently of show
   });
   assert.deepEqual(onlyAvionics.days[0].aircraftMaintenance, {});
   assert.deepEqual(onlyAvionics.days[0].avionicsShifts, ['Kowalski', 'Nowak']);
+  assert.equal(onlyAvionics.days[0].avionicsHeart, 'Zieliński');
+  assert.equal(onlyAvionics.days[0].avionicsHeartColor, '#EF4444');
   assert.deepEqual(onlyAvionics.days[0].avionicsMaintenance, { '012': 'Wymiana transpondera' });
+  assert.deepEqual(onlyAvionics.days[0].extraAvionicsAircraft, ['015', '0222']);
+
+  // M-28 OFF filters out manually added M-28 aircraft (0222) while keeping C-295 (015)
+  const c295OnlyAvionics = filterScheduleState(state, {
+    showC295: true,
+    showM28: false,
+    showMaintenance: false,
+    showAvionicsMaintenance: true,
+  });
+  assert.deepEqual(c295OnlyAvionics.days[0].extraAvionicsAircraft, ['015']);
 
   const onlyPis = filterScheduleState(state, {
     showC295: true,
@@ -281,6 +302,9 @@ test('filterScheduleState respects showAvionicsMaintenance independently of show
   });
   assert.equal(onlyPis.days[0].aircraftMaintenance?.['012']?.pre, 'Grabarczyk');
   assert.deepEqual(onlyPis.days[0].avionicsShifts, []);
+  assert.equal(onlyPis.days[0].avionicsHeart, '');
+  assert.equal(onlyPis.days[0].avionicsHeartColor, '');
   assert.deepEqual(onlyPis.days[0].avionicsMaintenance, {});
+  assert.deepEqual(onlyPis.days[0].extraAvionicsAircraft, []);
 });
 

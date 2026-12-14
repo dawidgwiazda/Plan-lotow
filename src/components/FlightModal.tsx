@@ -204,21 +204,17 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   };
 
   const handleApplyMultiColorTarget = (key: HighlightTargetKey) => {
-    setHlTargetColors((prev) => {
-      const next: HighlightTargetColors = { ...prev };
-      if (!activeBrush || next[key] === activeBrush) {
-        delete next[key];
-      } else {
-        next[key] = activeBrush;
-      }
-      if (key === 'task' && infoSections.length === 1) {
-        const newColor = next.task || '';
-        setInfoSections((secs) =>
-          secs.length === 1 ? [{ ...secs[0], color: newColor }] : secs
-        );
-      }
-      return next;
-    });
+    const next: HighlightTargetColors = { ...hlTargetColors };
+    if (!activeBrush || next[key] === activeBrush) {
+      delete next[key];
+    } else {
+      next[key] = activeBrush;
+    }
+    setHlTargetColors(next);
+    if (key === 'task' && infoSections.length === 1) {
+      const newColor = next.task || '';
+      setInfoSections([{ ...infoSections[0], color: newColor }]);
+    }
   };
 
   const handleUpdateInfoSectionText = (idx: number, text: string) => {
@@ -243,19 +239,17 @@ export const FlightModal: React.FC<FlightModalProps> = ({
   };
 
   const removeInfoSectionAt = (idx: number) => {
-    setInfoSections((prev) => {
-      const next = prev.filter((_, i) => i !== idx);
-      if (next.length === 1) {
-        const remainingColor = sanitizeHighlightColor(next[0]?.color);
-        setHlTargetColors((prevColors) => {
-          const updated: HighlightTargetColors = { ...prevColors };
-          if (remainingColor) updated.task = remainingColor;
-          else delete updated.task;
-          return updated;
-        });
-      }
-      return next;
-    });
+    const next = infoSections.filter((_, i) => i !== idx);
+    setInfoSections(next);
+    if (next.length === 1) {
+      const remainingColor = sanitizeHighlightColor(next[0]?.color);
+      setHlTargetColors((prevColors) => {
+        const updated: HighlightTargetColors = { ...prevColors };
+        if (remainingColor) updated.task = remainingColor;
+        else delete updated.task;
+        return updated;
+      });
+    }
   };
 
   const handleRequestRemoveInfoSection = (idx: number) => {

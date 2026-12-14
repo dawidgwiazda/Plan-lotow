@@ -1,59 +1,122 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Calendar, Upload } from 'lucide-react';
-import { parseAndValidateImportedPlan } from '../lib/planCodec';
-import { formatDatesListHuman, formatDayHeaderLabel } from '../lib/schedule';
+import { AlertTriangle, Calendar, Upload } from 'lucide-react';
+import {
+  formatIncludedModulesLabel,
+  formatOccupancyDetails,
+  inspectDatesExistingData,
+  parseAndValidateImportedPlan,
+  type DateOccupancyInfo,
+  type IncludedMaintenanceModules,
+} from '../lib/planCodec';
+import { formatDatesListHuman, formatDayHeaderFull, formatDayHeaderLabel } from '../lib/schedule';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
-import type { ScheduleDay } from '../lib/types';
+import type { ArchiveMap, ScheduleDay } from '../lib/types';
 
 interface ImportPlanModalProps {
   isOpen: boolean;
   targetDates: string[];
+  archive: ArchiveMap;
+  activeDays: ScheduleDay[];
   onClose: () => void;
   onImportSuccess: (
     days: ScheduleDay[],
     statuses: string[],
-    showSingleDayHeader?: boolean
+    showSingleDayHeader: boolean | undefined,
+    includedModules: IncludedMaintenanceModules
   ) => void;
   onJumpToDates: (dates: string[]) => void;
   onShowToast: (msg: string, type: 'info' | 'success' | 'error') => void;
 }
 
+type ImportNoticeState =
+  | {
+      kind: 'mismatch';
+      selected: string[];
+      imported: string[];
+      includedModules: IncludedMaintenanceModules;
+      occupiedOnImported: DateOccupancyInfo[];
+    }
+  | {
+      kind: 'occupied';
+      occupiedDates: DateOccupancyInfo[];
+      includedModules: IncludedMaintenanceModules;
+    };
+
 export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
   isOpen,
   targetDates,
+  archive,
+  activeDays,
   onClose,
   onImportSuccess,
   onJumpToDates,
   onShowToast,
 }) => {
   const [pastedText, setPastedText] = useState('');
-  const [mismatchInfo, setMismatchInfo] = useState<{
-    selected: string[];
-    imported: string[];
-  } | null>(null);
+  const [noticeModal, setNoticeModal] = useState<ImportNoticeState | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setPastedText('');
-    setMismatchInfo(null);
+    setNoticeModal(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     return acquireBodyScrollLock();
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!noticeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setNoticeModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [noticeModal]);
+
   if (!isOpen) return null;
+
+  const currentOccupied = inspectDatesExistingData(targetDates, archive, activeDays).filter(
+    (d) => d.hasAny
+  );
 
   const processRawText = (rawText: string) => {
     const res = parseAndValidateImportedPlan(rawText, targetDates);
     if (res.ok) {
-      setMismatchInfo(null);
-      onImportSuccess(res.days, res.statuses, res.showSingleDayHeader);
+      const occupiedTargets = inspectDatesExistingData(targetDates, archive, activeDays).filter(
+        (d) => d.hasAny
+      );
+      if (occupiedTargets.length > 0) {
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        setNoticeModal({
+          kind: 'occupied',
+          occupiedDates: occupiedTargets,
+          includedModules: res.includedModules,
+        });
+        return;
+      }
+      setNoticeModal(null);
+      onImportSuccess(res.days, res.statuses, res.showSingleDayHeader, res.includedModules);
       return;
     }
     if (res.reason === 'mismatch') {
-      setMismatchInfo({ selected: res.targetDates, imported: res.importedDates });
       if (fileInputRef.current) fileInputRef.current.value = '';
-      onShowToast('Nie na ten dzień — przesuń kalendarz na właściwą datę.', 'error');
+      const occupiedOnImported = inspectDatesExistingData(
+        res.importedDates,
+        archive,
+        activeDays
+      ).filter((d) => d.hasAny);
+      setNoticeModal({
+        kind: 'mismatch',
+        selected: res.targetDates,
+        imported: res.importedDates,
+        includedModules: res.includedModules,
+        occupiedOnImported,
+      });
       return;
     }
     onShowToast(res.message, 'error');
@@ -81,13 +144,17 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
     processRawText(pastedText);
   };
 
+  const noticeModulesLabel = noticeModal
+    ? formatIncludedModulesLabel(noticeModal.includedModules)
+    : '';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="importPlanModalTitle"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !noticeModal) onClose();
       }}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
     >
@@ -98,7 +165,7 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
               Wczytaj plan z pliku
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              Plik wczyta się tylko wtedy, gdy dotyczy zaznaczonego dnia
+              Plik wczyta się tylko wtedy, gdy dotyczy zaznaczonego, pustego dnia
             </p>
           </div>
           <button
@@ -123,52 +190,14 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
           </div>
         </div>
 
-        {mismatchInfo && (
+        {currentOccupied.length > 0 && (
           <div
-            role="alert"
-            className="rounded-2xl bg-rose-950/90 border-2 border-rose-500/80 p-4 space-y-3 shadow-lg"
+            role="status"
+            className="rounded-2xl bg-amber-950/55 border border-amber-500/55 px-3.5 py-2.5 text-xs text-amber-100 leading-snug"
           >
-            <div className="flex items-start gap-2.5">
-              <span className="w-7 h-7 rounded-full bg-rose-500/25 border border-rose-400/60 flex items-center justify-center text-rose-200 font-black text-sm shrink-0">
-                !
-              </span>
-              <div className="min-w-0">
-                <h4 className="text-sm font-extrabold text-rose-100">
-                  Plan dotyczy innego dnia — nie wczytano
-                </h4>
-                <p className="text-xs text-rose-200/90 mt-0.5 leading-snug">
-                  Aby uniknąć pomyłki, plik można wgrać tylko na dzień, dla którego został utworzony.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5 bg-[#0B131E]/85 border border-rose-500/35 rounded-xl p-3 text-xs">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-slate-400 font-semibold">Zaznaczono obecnie:</span>
-                <span className="text-slate-200 font-bold">
-                  {formatDatesListHuman(mismatchInfo.selected)}
-                </span>
-              </div>
-              <div className="h-px bg-rose-500/25 my-1" />
-              <div className="flex flex-col gap-0.5">
-                <span className="text-amber-300 font-semibold">
-                  Ten plik jest przygotowany na:
-                </span>
-                <span className="text-amber-200 font-extrabold text-sm">
-                  {formatDatesListHuman(mismatchInfo.imported)}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onJumpToDates(mismatchInfo.imported)}
-              className="w-full min-h-[50px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-md"
-            >
-              {mismatchInfo.imported.length === 1
-                ? `Przesuń kalendarz na: ${formatDayHeaderLabel(mismatchInfo.imported[0])}`
-                : `Zaznacz w kalendarzu: ${mismatchInfo.imported.map(formatDayHeaderLabel).join(' + ')}`}
-            </button>
+            <span className="font-extrabold text-amber-300">Uwaga:</span> ten dzień zawiera już
+            zapisane dane ({currentOccupied.map(formatOccupancyDetails).join(' • ')}). Aby wgrać
+            plik na ten dzień, trzeba najpierw wyczyścić cały dzień i usunąć wszystkie dane.
           </div>
         )}
 
@@ -227,6 +256,159 @@ export const ImportPlanModal: React.FC<ImportPlanModalProps> = ({
           Anuluj
         </button>
       </div>
+
+      {/* Wyskakujące okienko z informacją o innym dniu lub istniejących danych na ten dzień */}
+      {noticeModal && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="importNoticeModalTitle"
+          data-testid="import-notice-modal"
+          data-notice-kind={noticeModal.kind}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNoticeModal(null);
+          }}
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-[#131F30] border-2 border-rose-500/75 rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-slide-up max-h-[88vh] overflow-y-auto">
+            {noticeModal.kind === 'mismatch' ? (
+              <>
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/55 flex items-center justify-center text-rose-300 shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h4
+                      id="importNoticeModalTitle"
+                      className="text-base font-extrabold text-white leading-snug"
+                    >
+                      Przesuń kalendarz na właściwy dzień
+                    </h4>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      Ten plik{' '}
+                      {noticeModulesLabel ? `(plan lotów + ${noticeModulesLabel}) ` : ''}
+                      dotyczy innego dnia. Przesuń kalendarz na dzień, w którym został zapisany ten
+                      harmonogram planu lotów.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 bg-[#0B131E] border border-rose-500/35 rounded-2xl p-3.5 text-xs">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-slate-400 font-semibold">Zaznaczono w kalendarzu:</span>
+                    <span className="text-slate-200 font-bold">
+                      {formatDatesListHuman(noticeModal.selected)}
+                    </span>
+                  </div>
+                  <div className="h-px bg-slate-800 my-1" />
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-amber-300 font-bold">
+                      Dzień odczytany z harmonogramu:
+                    </span>
+                    <span
+                      data-testid="import-notice-file-date"
+                      className="text-amber-200 font-extrabold text-sm"
+                    >
+                      {formatDatesListHuman(noticeModal.imported)}
+                    </span>
+                  </div>
+                </div>
+
+                {noticeModal.occupiedOnImported.length > 0 && (
+                  <div
+                    data-testid="import-notice-target-occupied-warning"
+                    className="rounded-2xl bg-amber-950/65 border border-amber-500/60 p-3.5 space-y-1.5 text-xs text-amber-100 leading-relaxed"
+                  >
+                    <div className="font-extrabold text-amber-300">
+                      Ten dzień zawiera już zapisane dane!
+                    </div>
+                    <p>
+                      Na dzień{' '}
+                      <span className="font-bold text-white">
+                        {formatDatesListHuman(noticeModal.occupiedOnImported.map((d) => d.date))}
+                      </span>{' '}
+                      zapisano już:{' '}
+                      <span className="font-bold text-amber-200">
+                        {noticeModal.occupiedOnImported.map(formatOccupancyDetails).join(' • ')}
+                      </span>
+                      . Trzeba najpierw wyczyścić cały dzień i usunąć wszystkie dane, żeby móc to
+                      załączyć.
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    data-testid="import-notice-jump-btn"
+                    onClick={() => {
+                      const target = noticeModal.imported;
+                      setNoticeModal(null);
+                      onJumpToDates(target);
+                    }}
+                    className="w-full min-h-[50px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-md"
+                  >
+                    {noticeModal.imported.length === 1
+                      ? `Przesuń kalendarz na: ${formatDayHeaderLabel(noticeModal.imported[0])}`
+                      : `Zaznacz w kalendarzu: ${noticeModal.imported.map(formatDayHeaderLabel).join(' + ')}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNoticeModal(null)}
+                    className="w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition"
+                  >
+                    Zamknij
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/55 flex items-center justify-center text-rose-300 shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h4
+                      id="importNoticeModalTitle"
+                      className="text-base font-extrabold text-white leading-snug"
+                    >
+                      Najpierw wyczyść cały dzień
+                    </h4>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      Na ten dzień są już zapisane informacje o planie lotów lub obsługach. Musisz
+                      najpierw wyczyścić cały dzień i usunąć wszystkie dane, żeby móc załączyć ten
+                      plik{noticeModulesLabel ? ` (${noticeModulesLabel})` : ''}.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2 bg-[#0B131E] border border-rose-500/35 rounded-2xl p-3.5 text-xs">
+                  {noticeModal.occupiedDates.map((item) => (
+                    <div key={item.date} className="space-y-0.5">
+                      <div className="text-amber-200 font-extrabold">
+                        {formatDayHeaderFull(item.date)}
+                      </div>
+                      <div className="text-slate-300">
+                        Zapisane dane:{' '}
+                        <span className="text-white font-bold">{formatOccupancyDetails(item)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="import-notice-close-btn"
+                  onClick={() => setNoticeModal(null)}
+                  className="w-full min-h-[48px] rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-extrabold text-sm transition"
+                >
+                  Rozumiem
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

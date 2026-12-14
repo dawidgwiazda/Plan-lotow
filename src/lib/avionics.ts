@@ -1,5 +1,6 @@
 import {
   collectScheduledAircraftForDay,
+  compareAircraftNumbers,
   sanitizeHiddenMaintenanceAircraft,
 } from './maintenance';
 import { sanitizeHighlightColor } from './highlightColors';
@@ -138,11 +139,38 @@ export function sanitizeHiddenAvionicsAircraft(raw: unknown): string[] {
   return sanitizeHiddenMaintenanceAircraft(raw);
 }
 
+export function sanitizeExtraAvionicsAircraft(raw: unknown): string[] {
+  return sanitizeHiddenMaintenanceAircraft(raw);
+}
+
+export function collectAvionicsAircraftForDay(
+  day: Pick<ScheduleDay, 'flights' | 'extraAvionicsAircraft'>
+): string[] {
+  const unique = new Set<string>(collectScheduledAircraftForDay(day));
+  for (const sp of sanitizeExtraAvionicsAircraft(day.extraAvionicsAircraft)) {
+    unique.add(sp);
+  }
+  return Array.from(unique).sort(compareAircraftNumbers);
+}
+
+export function sanitizeAvionicsHeart(raw: unknown): string {
+  return String(raw ?? '').trim();
+}
+
+export function hasAvionicsHeartContent(heart?: string | null): boolean {
+  return sanitizeAvionicsHeart(heart).length > 0;
+}
+
 export function hasAnyDayAvionicsData(
-  day?: Pick<ScheduleDay, 'avionicsShifts' | 'avionicsMaintenance'> | null
+  day?: Pick<
+    ScheduleDay,
+    'avionicsShifts' | 'avionicsHeart' | 'avionicsMaintenance' | 'extraAvionicsAircraft'
+  > | null
 ): boolean {
   if (!day) return false;
   if (hasAvionicsShiftsContent(day.avionicsShifts)) return true;
+  if (hasAvionicsHeartContent(day.avionicsHeart)) return true;
+  if (sanitizeExtraAvionicsAircraft(day.extraAvionicsAircraft).length > 0) return true;
   return Object.keys(sanitizeAvionicsMaintenance(day.avionicsMaintenance)).length > 0;
 }
 
@@ -163,6 +191,8 @@ export interface AvionicsDaySection {
   date: string;
   shifts: AvionicsShiftRenderItem[];
   rows: AvionicsAircraftRenderItem[];
+  heart?: string;
+  heartColor?: HighlightColor;
 }
 
 export function collectAvionicsShiftsForDay(
@@ -190,7 +220,7 @@ export function collectAvionicsRowsForDay(day: ScheduleDay): AvionicsAircraftRen
   const colorsMap = sanitizeAvionicsAircraftColors(day.avionicsAircraftColors);
   const hiddenSet = new Set(sanitizeHiddenAvionicsAircraft(day.hiddenAvionicsAircraft));
 
-  for (const spNum of collectScheduledAircraftForDay(day)) {
+  for (const spNum of collectAvionicsAircraftForDay(day)) {
     if (hiddenSet.has(spNum)) continue;
     const text = String(map[spNum] ?? '').trim();
     rows.push({ spPrefix: spNum, text, color: colorsMap[spNum] || '' });
@@ -203,8 +233,15 @@ export function collectAvionicsSections(days: ScheduleDay[]): AvionicsDaySection
   for (const day of days) {
     const shifts = collectAvionicsShiftsForDay(day);
     const rows = collectAvionicsRowsForDay(day);
-    if (shifts.length > 0 || rows.length > 0) {
-      sections.push({ date: day.date, shifts, rows });
+    const heart = sanitizeAvionicsHeart(day.avionicsHeart);
+    const heartColor = sanitizeHighlightColor(day.avionicsHeartColor);
+    if (shifts.length > 0 || rows.length > 0 || heart.length > 0) {
+      const section: AvionicsDaySection = { date: day.date, shifts, rows };
+      if (heart) {
+        section.heart = heart;
+        if (heartColor) section.heartColor = heartColor;
+      }
+      sections.push(section);
     }
   }
   return sections;
@@ -213,7 +250,9 @@ export function collectAvionicsSections(days: ScheduleDay[]): AvionicsDaySection
 export function hasAnyVisibleAvionics(days: ScheduleDay[]): boolean {
   return days.some(
     (day) =>
-      collectAvionicsShiftsForDay(day).length > 0 || collectAvionicsRowsForDay(day).length > 0
+      collectAvionicsShiftsForDay(day).length > 0 ||
+      collectAvionicsRowsForDay(day).length > 0 ||
+      hasAvionicsHeartContent(day.avionicsHeart)
   );
 }
 

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { AirplaneIcon } from './AirplaneIcon';
 import { FlightDirectionIcon } from './FlightDirectionIcon';
+import { formatOccupancyDetails, inspectDatesExistingData } from '../lib/planCodec';
 import {
   formatDayHeaderFull,
   formatDayHeaderLabel,
@@ -52,7 +53,9 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
   onOpenImportPlanModal,
 }) => {
   const archivedDaysCount = useMemo(
-    () => Object.keys(archive).filter((k) => (archive[k]?.flights?.length ?? 0) > 0).length,
+    () =>
+      inspectDatesExistingData(Object.keys(archive), archive).filter((entry) => entry.hasAny)
+        .length,
     [archive]
   );
 
@@ -64,7 +67,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
 
   const selSaved = archive[calSelectedDate]?.flights ?? [];
   const count = selSaved.length;
-  const multiHasFlights = calMultiDates.some((iso) => (archive[iso]?.flights?.length ?? 0) > 0);
+  const selOccupancy = inspectDatesExistingData([calSelectedDate], archive, activeDays)[0];
+  const selHasAnyData = Boolean(selOccupancy?.hasAny);
 
   return (
     <section aria-label="Kalendarz i Archiwum" className="space-y-4">
@@ -154,6 +158,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
             const d = idx + 1;
             const iso = `${calViewYear}-${String(calViewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             const savedCount = archive[iso]?.flights?.length ?? 0;
+            const dayOcc = inspectDatesExistingData([iso], archive, activeDays)[0];
+            const hasMaintOnly = savedCount === 0 && Boolean(dayOcc?.hasPis || dayOcc?.hasAvionics);
             const multiIdx = calMultiDates.indexOf(iso);
             const isSelected = calMultiMode ? multiIdx !== -1 : iso === calSelectedDate;
 
@@ -174,6 +180,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
               }
             } else if (savedCount > 0) {
               bgClass = 'bg-slate-800/80 border-sky-500/45 text-white font-bold';
+            } else if (hasMaintOnly) {
+              bgClass = 'bg-teal-950/55 border-teal-500/45 text-teal-100 font-bold';
             }
 
             const todayRing = iso === todayIso && !isSelected ? 'ring-2 ring-amber-400/75' : '';
@@ -182,7 +190,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
               <button
                 key={iso}
                 type="button"
-                aria-label={`${formatDayHeaderLabel(iso)}${savedCount ? `, ${pluralizeFlights(savedCount)}` : ''}`}
+                aria-label={`${formatDayHeaderLabel(iso)}${savedCount ? `, ${pluralizeFlights(savedCount)}` : hasMaintOnly ? ', zapisane obsługi' : ''}`}
                 aria-pressed={isSelected}
                 onClick={() => onDayClick(iso)}
                 style={customStyle}
@@ -193,6 +201,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
                   <span className="text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-full bg-sky-500/25 text-sky-200">
                     {savedCount}
                   </span>
+                ) : hasMaintOnly ? (
+                  <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
                 ) : activeDayDates.has(iso) ? (
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                 ) : (
@@ -251,7 +261,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
             Otwórz wybrane dni w edytorze
           </button>
 
-          {calMultiDates.length > 0 && !multiHasFlights && (
+          {calMultiDates.length > 0 && (
             <button
               type="button"
               onClick={onOpenImportPlanModal}
@@ -269,10 +279,12 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
                 {formatDayHeaderFull(calSelectedDate)}
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                {count > 0 ? (
+                {selHasAnyData && selOccupancy ? (
                   <>
                     Zapisane w archiwum:{' '}
-                    <span className="text-white font-bold">{pluralizeFlights(count)}</span>
+                    <span className="text-white font-bold">
+                      {formatOccupancyDetails(selOccupancy)}
+                    </span>
                   </>
                 ) : (
                   'Pusty dzień — gotowy do ułożenia lub wczytania planu'
@@ -280,7 +292,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
               </p>
             </div>
 
-            {count > 0 && (
+            {selHasAnyData && (
               <button
                 type="button"
                 onClick={() => onRequestDeleteArchiveDay(calSelectedDate)}
@@ -292,7 +304,11 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
           </div>
 
           {count === 0 ? (
-            <p className="text-xs text-slate-400">Brak zapisanych lotów w archiwum dla tego dnia.</p>
+            <p className="text-xs text-slate-400">
+              {selHasAnyData
+                ? 'Brak lotów — zapisane wyłącznie dane obsług na ten dzień.'
+                : 'Brak zapisanych lotów w archiwum dla tego dnia.'}
+            </p>
           ) : (
             <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
               {selSaved.map((f) => {
@@ -350,6 +366,16 @@ export const CalendarTab: React.FC<CalendarTabProps> = React.memo(({
               </button>
             )}
           </div>
+
+          {count > 0 && (
+            <button
+              type="button"
+              onClick={onOpenImportPlanModal}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-[#0B131E] hover:bg-slate-800 active:scale-95 border border-emerald-500/45 text-emerald-300 font-bold text-xs flex items-center justify-center transition"
+            >
+              Wczytaj plan z pliku
+            </button>
+          )}
         </div>
       )}
     </section>

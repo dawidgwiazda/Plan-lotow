@@ -1569,6 +1569,50 @@ function drawAvionicsSection(
 
       rowY += row.lines.length * b.rowLineH + (rIdx < sec.rows.length - 1 ? b.rowGap : 0);
     });
+
+    if (sec.heartLines && sec.heartLines.length > 0) {
+      if (sec.shifts.length > 0 || sec.rows.length > 0) {
+        rowY += b.rowGap;
+      }
+
+      const heartVis = multiColorEnabled ? getHighlightVisuals(sec.heartColor) : null;
+      const heartCenterY = rowY + Math.round(b.rowFontSize * 0.54);
+      drawHeartVector(
+        ctx,
+        x + 2,
+        heartCenterY - b.iconRadius,
+        iconSize,
+        heartVis ? heartVis.hex : '#7DD3FC'
+      );
+
+      ctx.font = `${heartVis ? '700' : '600'} ${b.rowFontSize}px ${CANVAS_FONT_STACK}`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+
+      if (heartVis) {
+        sec.heartLines.forEach((hLine, hLineIdx) => {
+          const ly = rowY + hLineIdx * b.rowLineH;
+          const lineW = ctx.measureText(hLine).width;
+          roundRectPath(
+            ctx,
+            textX - hlPadX,
+            ly - hlPadY,
+            lineW + hlPadX * 2,
+            b.rowFontSize + hlPadY * 2 + 2,
+            hlRadius
+          );
+          ctx.fillStyle = heartVis.pillBg;
+          ctx.fill();
+        });
+      }
+
+      ctx.fillStyle = heartVis ? heartVis.text : '#F8FAFC';
+      sec.heartLines.forEach((hLine, hLineIdx) => {
+        ctx.fillText(hLine, textX, rowY + hLineIdx * b.rowLineH);
+      });
+
+      rowY += sec.heartLines.length * b.rowLineH;
+    }
   });
 }
 

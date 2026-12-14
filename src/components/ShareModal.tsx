@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { FileText, Image as ImageIcon } from 'lucide-react';
+import { FileText, Image as ImageIcon, Wrench } from 'lucide-react';
 import { computeScheduleSubtitle, pluralizeFlights } from '../lib/schedule';
 import { acquireBodyScrollLock } from '../lib/scrollLock';
 import type { ScheduleState } from '../lib/types';
@@ -7,6 +7,10 @@ import type { ScheduleState } from '../lib/types';
 interface ShareModalProps {
   isOpen: boolean;
   state: ScheduleState;
+  includePisMaintenance: boolean;
+  includeAvionicsMaintenance: boolean;
+  onToggleIncludePis: () => void;
+  onToggleIncludeAvionics: () => void;
   onClose: () => void;
   onSharePng: () => void;
   onSharePlanFile: () => void;
@@ -17,6 +21,10 @@ interface ShareModalProps {
 export const ShareModal: React.FC<ShareModalProps> = ({
   isOpen,
   state,
+  includePisMaintenance,
+  includeAvionicsMaintenance,
+  onToggleIncludePis,
+  onToggleIncludeAvionics,
   onClose,
   onSharePng,
   onSharePlanFile,
@@ -31,6 +39,31 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   if (!isOpen) return null;
 
   const totalFlights = state.days.reduce((sum, d) => sum + d.flights.length, 0);
+  const includedSummary =
+    includePisMaintenance && includeAvionicsMaintenance
+      ? 'z obsługami PiS i awioniki'
+      : includePisMaintenance
+        ? 'z obsługami PiS'
+        : includeAvionicsMaintenance
+          ? 'z obsługami awioniki'
+          : 'bez obsług SP';
+
+  const maintenanceToggles = [
+    {
+      id: 'pis',
+      label: 'Załącz obsługi PiS',
+      checked: includePisMaintenance,
+      onToggle: onToggleIncludePis,
+      testId: 'share-toggle-pis',
+    },
+    {
+      id: 'avionics',
+      label: 'Załącz obsługi awionika',
+      checked: includeAvionicsMaintenance,
+      onToggle: onToggleIncludeAvionics,
+      testId: 'share-toggle-avionics',
+    },
+  ];
 
   return (
     <div
@@ -42,7 +75,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       }}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
     >
-      <div className="bg-[#131F30] border border-slate-700 rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-slide-up">
+      <div className="bg-[#131F30] border border-slate-700 rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 space-y-4 shadow-2xl animate-slide-up">
         <div className="flex items-start justify-between gap-3 border-b border-slate-700/80 pb-3">
           <div>
             <h3 id="shareModalTitle" className="text-lg font-extrabold text-white">
@@ -92,7 +125,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 </div>
                 <div className="text-xs text-slate-200 mt-0.5 leading-snug">
                   Tworzy edytowalny plik <span className="font-bold text-white">.txt</span> z
-                  lotami, datami i kolorami zmian (bez obsług SP). Odbiorca wgra go u siebie
+                  lotami, datami i kolorami zmian ({includedSummary}). Odbiorca wgra go u siebie
                   przyciskiem{' '}
                   <span className="font-bold text-emerald-300">„Wczytaj plan z pliku”</span>.
                 </div>
@@ -123,6 +156,66 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             >
               Lub skopiuj plan jako wiadomość tekstową
             </button>
+
+            <div className="pt-2.5 border-t border-emerald-500/25 space-y-2">
+              {maintenanceToggles.map((item) => (
+                <div
+                  key={item.id}
+                  className={`rounded-2xl border px-2.5 py-2 flex items-center justify-between gap-2 transition ${
+                    item.checked
+                      ? 'bg-[#0F1927] border-teal-500/55'
+                      : 'bg-[#0B131E]/85 border-slate-800/90'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div
+                      className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition ${
+                        item.checked
+                          ? 'bg-teal-500/20 border-teal-400/45 text-teal-300'
+                          : 'bg-slate-800/80 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      <Wrench className="w-4 h-4" />
+                    </div>
+                    <span className="text-[13px] font-extrabold text-white leading-tight">
+                      {item.label}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.checked}
+                    aria-label={item.label}
+                    data-testid={item.testId}
+                    onClick={item.onToggle}
+                    className="min-h-[42px] pl-1 pr-0.5 flex items-center gap-1.5 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 rounded-xl active:scale-95 transition"
+                  >
+                    <span
+                      className={`text-[11px] font-extrabold uppercase tracking-wider w-7 text-right ${
+                        item.checked ? 'text-slate-100' : 'text-slate-500'
+                      }`}
+                    >
+                      {item.checked ? 'Wł.' : 'Wył.'}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-7 w-12 items-center rounded-full border transition-colors ${
+                        item.checked
+                          ? 'bg-teal-500 border-teal-400'
+                          : 'bg-slate-800 border-slate-600'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform ${
+                          item.checked ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 

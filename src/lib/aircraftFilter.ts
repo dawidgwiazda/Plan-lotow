@@ -7,6 +7,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showAvionicsMaintenance: false,
   colorAircraftNumbers: false,
   swapHeaderOrder: false,
+  includePisMaintenanceInShare: false,
+  includeAvionicsMaintenanceInShare: false,
   pngFormatMode: 'fit9x16',
 };
 
@@ -64,6 +66,14 @@ export function sanitizeAppSettings(raw: unknown): AppSettings {
       typeof obj.swapHeaderOrder === 'boolean'
         ? obj.swapHeaderOrder
         : DEFAULT_APP_SETTINGS.swapHeaderOrder,
+    includePisMaintenanceInShare:
+      typeof obj.includePisMaintenanceInShare === 'boolean'
+        ? obj.includePisMaintenanceInShare
+        : DEFAULT_APP_SETTINGS.includePisMaintenanceInShare,
+    includeAvionicsMaintenanceInShare:
+      typeof obj.includeAvionicsMaintenanceInShare === 'boolean'
+        ? obj.includeAvionicsMaintenanceInShare
+        : DEFAULT_APP_SETTINGS.includeAvionicsMaintenanceInShare,
     pngFormatMode:
       obj.pngFormatMode === 'longScroll' || obj.pngFormatMode === 'fit9x16'
         ? obj.pngFormatMode
@@ -135,6 +145,21 @@ export function filterFlights(
   return flights.filter((f) => shouldShowFlight(f, settings));
 }
 
+function filterExtraAvionicsAircraftByFleet(
+  extra: string[] | undefined,
+  settings: Pick<AppSettings, 'showC295' | 'showM28'>
+): string[] {
+  if (!Array.isArray(extra) || extra.length === 0) return [];
+  if (!settings.showC295 && !settings.showM28) return [];
+  if (settings.showC295 && settings.showM28) return extra;
+  return extra.filter((sp) => {
+    const isC295 = C295_AIRCRAFT_NUMBERS.has(sp);
+    const isM28 = M28_AIRCRAFT_NUMBERS.has(sp);
+    if (!isC295 && !isM28) return true;
+    return (settings.showC295 && isC295) || (settings.showM28 && isM28);
+  });
+}
+
 export function filterScheduleDays(
   days: ScheduleDay[],
   settings: Pick<AppSettings, 'showC295' | 'showM28'> & {
@@ -155,9 +180,12 @@ export function filterScheduleDays(
       hiddenMaintenanceAircraft: [],
       avionicsShifts: [],
       avionicsShiftColors: [],
+      avionicsHeart: '',
+      avionicsHeartColor: '',
       avionicsMaintenance: {},
       avionicsAircraftColors: {},
       hiddenAvionicsAircraft: [],
+      extraAvionicsAircraft: [],
     }));
   }
   if (settings.showC295 && settings.showM28 && showMaintenance && showAvionics) return days;
@@ -171,9 +199,14 @@ export function filterScheduleDays(
     hiddenMaintenanceAircraft: showMaintenance ? d.hiddenMaintenanceAircraft : [],
     avionicsShifts: showAvionics ? d.avionicsShifts : [],
     avionicsShiftColors: showAvionics ? d.avionicsShiftColors : [],
+    avionicsHeart: showAvionics ? d.avionicsHeart : '',
+    avionicsHeartColor: showAvionics ? d.avionicsHeartColor : '',
     avionicsMaintenance: showAvionics ? d.avionicsMaintenance : {},
     avionicsAircraftColors: showAvionics ? d.avionicsAircraftColors : {},
     hiddenAvionicsAircraft: showAvionics ? d.hiddenAvionicsAircraft : [],
+    extraAvionicsAircraft: showAvionics
+      ? filterExtraAvionicsAircraftByFleet(d.extraAvionicsAircraft, settings)
+      : [],
   }));
 }
 
@@ -199,9 +232,12 @@ export function filterScheduleState(
         hiddenMaintenanceAircraft: [],
         avionicsShifts: [],
         avionicsShiftColors: [],
+        avionicsHeart: '',
+        avionicsHeartColor: '',
         avionicsMaintenance: {},
         avionicsAircraftColors: {},
         hiddenAvionicsAircraft: [],
+        extraAvionicsAircraft: [],
       })),
       statuses: [],
     };
